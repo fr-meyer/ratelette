@@ -14,7 +14,7 @@ project_v2:
   url: null
   number: null
 current_task:
-  id: pr-006-nowistay-readonly-adapter
+  id: pr-007-airbnb-evidence-ingestion
   issue: null
   pull_request: null
   project_item: null

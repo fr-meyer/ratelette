@@ -1,0 +1,24 @@
+id: pr-007-airbnb-evidence-ingestion
+title: Airbnb evidence ingestion
+status: local-implementation
+scope:
+  - add CSV parser for manual/browser-produced Airbnb price-tip evidence
+  - normalize optional screenshot references
+  - build a versioned Airbnb evidence snapshot
+  - document that live browser automation is out of scope
+out_of_scope:
+  - Airbnb API integration
+  - browser automation
+  - screenshot storage in git
+  - Airbnb settings writes
+  - guest messaging
+acceptance:
+  - parser requires a date column
+  - parser normalizes currency and numeric price tips
+  - invalid price tips fail closed
+  - evidence snapshots are versioned
+  - tests pass without network or browser access
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-007-airbnb-evidence-ingestion
