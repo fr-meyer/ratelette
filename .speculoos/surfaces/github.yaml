@@ -3,12 +3,14 @@ project: Ratelette
 status: planned
 repository:
   slug: null
-  visibility: undecided
+  visibility: private
   default_branch: main
   integration_branch: dev
   stable_branch: main
+  license: proprietary-all-rights-reserved
 project_v2:
   enabled: planned
+  visibility: private
   url: null
   number: null
 current_task:
@@ -19,5 +21,6 @@ current_task:
 notes:
   - No GitHub repository has been created yet.
   - Local branches `main` and `dev` currently point to the same bootstrap commit.
-  - Decide visibility and license before publication.
+  - Publish as a private repository first.
+  - Do not add an open-source license unless a future sanitized public package is explicitly approved.
   - Production write code is out of scope for the first task.

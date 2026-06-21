@@ -17,6 +17,15 @@ status:
   blocker_summary:
     - No GitHub repository or Project surface has been created yet.
     - No production write code is allowed in the current task.
+publication_policy:
+  repository_visibility: private
+  github_project_visibility: private
+  license: proprietary-all-rights-reserved
+  license_file: none
+  rationale:
+    - Ratelette will touch production pricing, revenue, and provider automation.
+    - Safety-critical write paths should mature before any public release is considered.
+    - Public artifacts, if any, must be sanitized and split from operational strategy and production data.
 release_policy:
   branch_model: feature-branch-to-dev
   stable_branch: main
@@ -82,8 +91,8 @@ lanes:
 gates:
   before_publish:
     - human-approval
-    - repository-visibility-decision
-    - license-decision
+    - private-repository-target-confirmed
+    - proprietary-notice-present
     - tests-pass
     - private-data-check-pass
   before_any_write_code:
