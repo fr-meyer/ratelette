@@ -46,3 +46,19 @@ price-history/
 - Markdown: audit reports and decision summaries.
 
 SQLite is enough for one or several properties. A heavier database is not needed for the MVP.
+
+## SQLite MVP Tables
+
+The first SQLite schema is intentionally small:
+
+- `schema_meta`: stores the schema version.
+- `snapshots`: immutable raw evidence envelopes from PriceLabs, Nowistay, Airbnb, manual review, or fixtures.
+- `date_price_history`: normalized date-level prices and local range evidence derived from snapshots.
+- `plans`: machine-readable future plan payloads, before any apply workflow exists.
+- `audit_events`: append-only decision and validation events.
+
+The schema is created by `ratelette.storage.initialize`. Tests use in-memory SQLite databases only.
+
+## Snapshot Envelope
+
+Snapshot JSON envelopes are versioned separately from provider payloads. The first schema lives at `schemas/snapshot-v1.schema.json` and keeps provider-specific data inside `payload`.
