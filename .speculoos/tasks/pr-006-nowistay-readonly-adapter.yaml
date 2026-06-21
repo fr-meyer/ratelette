@@ -1,0 +1,24 @@
+id: pr-006-nowistay-readonly-adapter
+title: Nowistay read-only adapter
+status: local-implementation
+scope:
+  - define internal Nowistay read-only operation names
+  - add transport-injected Nowistay adapter
+  - build a read-only snapshot payload
+  - document forbidden write behavior
+  - test operation allowlist behavior
+out_of_scope:
+  - live Nowistay MCP calls
+  - hard-coding unverified MCP tool names
+  - availability/rate/calendar writes
+  - guest-message writes
+  - persisting real provider payloads
+acceptance:
+  - adapter rejects non-allowlisted operations
+  - adapter snapshot uses only read-only operations
+  - tests pass without network/MCP access
+  - docs state that live mapping is deferred until verified
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-006-nowistay-readonly-adapter

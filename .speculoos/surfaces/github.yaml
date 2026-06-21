@@ -14,7 +14,7 @@ project_v2:
   url: null
   number: null
 current_task:
-  id: pr-005-pricelabs-readonly-connector
+  id: pr-006-nowistay-readonly-adapter
   issue: null
   pull_request: null
   project_item: null

@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-005-pricelabs-readonly-connector
+  id: pr-006-nowistay-readonly-adapter
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
