@@ -1,0 +1,21 @@
+# Ratelette
+
+Ratelette is a future Airbnb/Nowistay/PriceLabs automation CLI for safe short-term-rental pricing operations.
+
+The first objective is deliberately narrow:
+
+- collect read-only pricing, market, availability, discount, and booking evidence;
+- maintain a per-open-date `local_min`, `target`, and `local_max` price range;
+- use Airbnb price tips as bounded target anchors when they are compatible with the safe range;
+- preserve per-date pricing history before proposing changes;
+- produce reviewable plans, diffs, and audit logs before any production write exists.
+
+Ratelette must not start as an autonomous pricing writer. Production writes are out of scope until a later explicitly approved Speculoos task.
+
+## Current State
+
+This repository currently contains the project charter, safety model, storage model, and Speculoos metadata only. It does not contain live API write code.
+
+## Safety Rule
+
+No live PriceLabs, Nowistay, or Airbnb pricing update should be made directly from chat or raw LLM output. Future write paths must require a fresh snapshot, policy validation, human approval, before/after evidence, and an audit log.
