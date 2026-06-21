@@ -62,6 +62,7 @@ surfaces:
     enabled: planned
     status: no-active-pr
     base_branch: dev
+    default_branch_when_published: main
   vibe_kanban:
     enabled: planned
     status: not-created

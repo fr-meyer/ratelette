@@ -4,7 +4,9 @@ status: planned
 repository:
   slug: null
   visibility: undecided
-  default_branch: dev
+  default_branch: main
+  integration_branch: dev
+  stable_branch: main
 project_v2:
   enabled: planned
   url: null
@@ -16,5 +18,6 @@ current_task:
   project_item: null
 notes:
   - No GitHub repository has been created yet.
+  - Local branches `main` and `dev` currently point to the same bootstrap commit.
   - Decide visibility and license before publication.
   - Production write code is out of scope for the first task.
