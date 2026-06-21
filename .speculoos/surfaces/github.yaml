@@ -14,7 +14,7 @@ project_v2:
   url: null
   number: null
 current_task:
-  id: pr-001-project-charter-and-safety-spec
+  id: pr-003-read-only-cli-skeleton
   issue: null
   pull_request: null
   project_item: null
