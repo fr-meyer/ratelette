@@ -24,3 +24,4 @@ notes:
   - Publish as a private repository first.
   - Do not add an open-source license unless a future sanitized public package is explicitly approved.
   - Production write code is out of scope for the first task.
+  - 2026-06-22 publication attempt: `fr-meyer/ratelette` does not exist; container gh is unauthenticated; GitHub connector has no repository-create tool; Mergeguez user token is unauthorized; Mac node gh check timed out; project-token lane is authorized but the broker exposes only project actions.

@@ -16,6 +16,7 @@ status:
   pret_a_coder: satisfied-local
   blocker_summary:
     - No GitHub repository or Project surface has been created yet.
+    - Private GitHub publication is blocked until a repo-create auth path is available.
     - No production write code is allowed in the current task.
 publication_policy:
   repository_visibility: private
@@ -64,11 +65,11 @@ surfaces:
     authority: canonical
   github_issue:
     enabled: planned
-    status: not-created
+    status: blocked-until-repository-exists
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: planned
-    status: not-created
+    status: blocked-until-repository-exists
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: planned
