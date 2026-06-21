@@ -14,7 +14,7 @@ project_v2:
   url: null
   number: null
 current_task:
-  id: pr-004-storage-schema
+  id: pr-005-pricelabs-readonly-connector
   issue: null
   pull_request: null
   project_item: null
