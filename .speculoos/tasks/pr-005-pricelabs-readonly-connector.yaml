@@ -1,0 +1,24 @@
+id: pr-005-pricelabs-readonly-connector
+title: PriceLabs read-only connector
+status: local-implementation
+scope:
+  - add a PriceLabs connector module
+  - allow only read-only Customer API routes
+  - build a read-only snapshot payload
+  - document forbidden write behavior
+  - test route allowlist behavior
+out_of_scope:
+  - storing credentials
+  - live API smoke tests
+  - min/base/max writes
+  - date-specific override writes
+  - persisting real provider payloads
+acceptance:
+  - connector rejects non-allowlisted routes
+  - connector snapshot uses only read-only calls
+  - API key is accepted only as runtime input and never stored
+  - tests pass without network access
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-005-pricelabs-readonly-connector
