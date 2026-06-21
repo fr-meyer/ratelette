@@ -1,0 +1,26 @@
+id: pr-003-read-only-cli-skeleton
+title: Read-only CLI skeleton
+status: local-implementation
+scope:
+  - add a Python package skeleton
+  - expose `ratelette` console entry point
+  - provide read-only `snapshot`, `analyze`, `plan`, and `diff` commands
+  - make every command report that writes are disabled
+  - add focused CLI tests
+out_of_scope:
+  - provider API calls
+  - snapshot persistence
+  - pricing calculations
+  - approval workflow
+  - production write code
+  - `apply` command
+acceptance:
+  - `ratelette snapshot --format json` reports read-only mode
+  - `snapshot`, `analyze`, `plan`, and `diff` commands exist
+  - no `apply` command exists
+  - unit tests pass
+  - Python files compile
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-003-read-only-cli-skeleton

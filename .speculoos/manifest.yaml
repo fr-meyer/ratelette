@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-001-project-charter-and-safety-spec
+canonical_task: pr-003-read-only-cli-skeleton
 repository:
   upstream: null
   fork: null
   local_path: null
   base_branch: dev
-  working_branch: speculoos/pr-001-project-charter-and-safety-spec
+  working_branch: speculoos/pr-003-read-only-cli-skeleton
   local_branches:
     dev: aligned-with-main
     main: aligned-with-dev
 status:
-  phase: charter-baseline-created
+  phase: read-only-cli-skeleton
   pret_a_coder: satisfied-local
   blocker_summary:
     - No GitHub repository or Project surface has been created yet.
