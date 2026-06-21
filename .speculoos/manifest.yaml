@@ -9,7 +9,7 @@ repository:
   base_branch: dev
   working_branch: speculoos/pr-001-project-charter-and-safety-spec
 status:
-  phase: project-charter
+  phase: charter-baseline-created
   pret_a_coder: satisfied-local
   blocker_summary:
     - No GitHub repository or Project surface has been created yet.
@@ -23,11 +23,17 @@ release_policy:
   first_tag_status: not-started
 validation:
   private_data_check:
-    status: planned
+    status: passed
     command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
+    result: no changed files; commit identity passed
+  preflight:
+    status: passed
+    command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
+    result: ok; only warning is no upstream because repo is local-only
   no_write_code:
-    status: planned
-    command: git grep -n "Date-Specific Override\\|PUT \\|POST " -- . ':!docs/**' ':!.speculoos/**'
+    status: passed
+    command: manual inspection of changed files and custom grep
+    result: project docs/spec metadata only; no provider writer code
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only

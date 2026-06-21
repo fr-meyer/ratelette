@@ -5,6 +5,6 @@
 - [x] Add project charter.
 - [x] Add safety model.
 - [x] Add storage model.
-- [ ] Run Speculoos preflight.
-- [ ] Run Speculoos validation.
-- [ ] Create local bootstrap commit.
+- [x] Run Speculoos preflight.
+- [x] Run Speculoos validation.
+- [x] Create local bootstrap commit.
