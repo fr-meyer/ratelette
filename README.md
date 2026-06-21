@@ -29,7 +29,7 @@ ratelette diff
 
 There is intentionally no `apply` command yet. Provider writes are deferred to a later explicitly approved Speculoos task.
 
-The first provider connector is also read-only. See `docs/pricelabs-readonly.md`.
+The first provider connectors are also read-only. See `docs/pricelabs-readonly.md` and `docs/nowistay-readonly.md`.
 
 ## Publication Policy
 

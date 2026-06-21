@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-005-pricelabs-readonly-connector
+canonical_task: pr-006-nowistay-readonly-adapter
 repository:
   upstream: null
   fork: null
   local_path: null
   base_branch: dev
-  working_branch: speculoos/pr-005-pricelabs-readonly-connector
+  working_branch: speculoos/pr-006-nowistay-readonly-adapter
   local_branches:
     dev: aligned-with-main
     main: aligned-with-dev
 status:
-  phase: pricelabs-readonly-connector
+  phase: nowistay-readonly-adapter
   pret_a_coder: satisfied-local
   blocker_summary:
     - No GitHub repository or Project surface has been created yet.
