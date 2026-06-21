@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-003-read-only-cli-skeleton
+canonical_task: pr-004-storage-schema
 repository:
   upstream: null
   fork: null
   local_path: null
   base_branch: dev
-  working_branch: speculoos/pr-003-read-only-cli-skeleton
+  working_branch: speculoos/pr-004-storage-schema
   local_branches:
     dev: aligned-with-main
     main: aligned-with-dev
 status:
-  phase: read-only-cli-skeleton
+  phase: storage-schema
   pret_a_coder: satisfied-local
   blocker_summary:
     - No GitHub repository or Project surface has been created yet.
