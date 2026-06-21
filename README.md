@@ -31,6 +31,8 @@ There is intentionally no `apply` command yet. Provider writes are deferred to a
 
 The first provider connectors are also read-only. See `docs/pricelabs-readonly.md` and `docs/nowistay-readonly.md`.
 
+Airbnb price tips start as evidence ingestion, not browser automation. See `docs/airbnb-evidence.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
