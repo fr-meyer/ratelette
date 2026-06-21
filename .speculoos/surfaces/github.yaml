@@ -1,0 +1,20 @@
+schema_version: 0.1
+project: Ratelette
+status: planned
+repository:
+  slug: null
+  visibility: undecided
+  default_branch: dev
+project_v2:
+  enabled: planned
+  url: null
+  number: null
+current_task:
+  id: pr-001-project-charter-and-safety-spec
+  issue: null
+  pull_request: null
+  project_item: null
+notes:
+  - No GitHub repository has been created yet.
+  - Decide visibility and license before publication.
+  - Production write code is out of scope for the first task.

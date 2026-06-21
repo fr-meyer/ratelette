@@ -1,0 +1,9 @@
+schema_version: 0.1
+project: Ratelette
+status: planned
+current_task:
+  id: pr-001-project-charter-and-safety-spec
+  vibe_task_id: null
+notes:
+  - Vibe surface not created yet.
+  - Local Speculoos metadata is canonical for the bootstrap phase.
