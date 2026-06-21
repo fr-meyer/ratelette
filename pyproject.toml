@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ratelette"
+version = "0.0.0"
+description = "Safe read-only planning CLI for short-term-rental pricing automation."
+requires-python = ">=3.10"
+readme = "README.md"
+
+[project.scripts]
+ratelette = "ratelette.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
