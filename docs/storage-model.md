@@ -4,7 +4,7 @@ Ratelette should keep code and real operational data separate.
 
 ## Repository Contents
 
-This public-or-shareable repository may contain:
+This private repository may contain:
 
 - schemas;
 - fake fixtures;
@@ -14,6 +14,8 @@ This public-or-shareable repository may contain:
 - Speculoos metadata.
 
 It must not contain real Example Lodge production price history, API keys, raw guest data, owner exports, or provider secrets.
+
+If a public/shared package is created later, it must be split from this repository or filtered so it contains only sanitized generic code and documentation.
 
 ## Private Operational Data
 

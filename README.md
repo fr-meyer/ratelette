@@ -16,6 +16,15 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 This repository currently contains the project charter, safety model, storage model, and Speculoos metadata only. It does not contain live API write code.
 
+## Publication Policy
+
+Ratelette should stay private while the safety-critical pricing core is being built.
+
+- GitHub visibility: private.
+- GitHub Project: private and linked only after the private repository exists.
+- License: proprietary / all rights reserved for now; no open-source license is granted.
+- Future public release: only after separating harmless reusable code from operational strategy, production traces, provider payloads, and account-specific behavior.
+
 ## Safety Rule
 
 No live PriceLabs, Nowistay, or Airbnb pricing update should be made directly from chat or raw LLM output. Future write paths must require a fresh snapshot, policy validation, human approval, before/after evidence, and an audit log.
