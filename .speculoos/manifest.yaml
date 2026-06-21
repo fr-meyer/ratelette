@@ -9,8 +9,8 @@ repository:
   base_branch: dev
   working_branch: speculoos/pr-001-project-charter-and-safety-spec
   local_branches:
-    dev: 35db8f2
-    main: 35db8f2
+    dev: aligned-with-main
+    main: aligned-with-dev
 status:
   phase: charter-baseline-created
   pret_a_coder: satisfied-local
@@ -28,7 +28,7 @@ validation:
   private_data_check:
     status: passed
     command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
-    result: no changed files; commit identity passed over 3 commits
+    result: no changed files; commit identity passed
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec

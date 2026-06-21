@@ -24,16 +24,15 @@ acceptance:
   - speculoos-loop preflight passes for the local task
   - speculoos-loop validate passes or reports only expected no-code warnings
 evidence:
-  commit: 35db8f2
   local_branches:
-    dev: 35db8f2
-    main: 35db8f2
+    dev: aligned-with-main
+    main: aligned-with-dev
   preflight:
     status: passed
     note: no blockers; expected no-upstream warning because the repo is local-only
   validation:
     status: passed
-    note: git diff check passed; private-data scan passed; commit identity passed over 3 commits
+    note: git diff check passed; private-data scan passed; commit identity passed
 validation:
   - scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec --base dev --title "Project charter and safety spec" --summary "Create the Ratelette Speculoos project charter, storage model, and production-write safety model before any real writer code." --acceptance "README explains Ratelette safety-first objective" --acceptance "Safety model blocks production writes until future approved task" --write-path README.md --write-path docs/ --write-path .speculoos/ --validation "scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec" --executor codex-only --branch-plan "local dev bootstrap; no remote branch until visibility/license decision" --private-data-scan "no secrets, no real price history, no guest data" --publish-authority pending
   - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
