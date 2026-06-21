@@ -14,7 +14,7 @@ project_v2:
   url: null
   number: null
 current_task:
-  id: pr-003-read-only-cli-skeleton
+  id: pr-004-storage-schema
   issue: null
   pull_request: null
   project_item: null
