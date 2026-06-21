@@ -16,6 +16,19 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 This repository currently contains the project charter, safety model, storage model, and Speculoos metadata only. It does not contain live API write code.
 
+## CLI Shape
+
+The initial CLI surface is read-only:
+
+```bash
+ratelette snapshot
+ratelette analyze
+ratelette plan
+ratelette diff
+```
+
+There is intentionally no `apply` command yet. Provider writes are deferred to a later explicitly approved Speculoos task.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
