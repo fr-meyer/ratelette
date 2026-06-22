@@ -1,10 +1,11 @@
 id: pr-022-plan-safety-policy-v2
 title: Plan safety policy V2
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/45
-  pull_request: null
-  project_status: In Progress
+  pull_request: https://github.com/fr-meyer/ratelette/pull/46
+  merge_commit: 39e712d43259de57a9509d1611308119ed0f8037
+  project_status: Done
 scope:
   - add plan safety policy evaluation
   - mark plans reviewable or approval-blocked
