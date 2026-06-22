@@ -1,12 +1,16 @@
 id: pr-037-pricelabs-write-contract
 title: PriceLabs write contract and approval boundaries
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/74
   pull_request: https://github.com/fr-meyer/ratelette/pull/75
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfaOY
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfbUM
-  project_status: In Progress
+  project_status: Done
+merge:
+  base: dev
+  merge_commit: 6224126266d8e713ce102505477e26353dee1843
+  merged_at: 2026-06-23
 scope:
   - document official PriceLabs Customer API write candidate
   - document payload shape and restricted first-writer subset
@@ -28,3 +32,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-037-pricelabs-write-contract
 notes:
   - Franck approved building write-capable machinery while requiring fresh explicit approval before live writes.
+  - PR #75 merged to dev and ProjectV2 items were marked Done.
