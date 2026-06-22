@@ -52,6 +52,7 @@ from ratelette.report_pack import (
     render_report_pack_json,
     render_report_pack_text,
 )
+from ratelette.strategy import load_strategy_config_file, render_strategy_ranges_json, render_strategy_ranges_text
 from ratelette.trust import (
     build_evidence_trust_report,
     render_evidence_trust_json,
@@ -76,6 +77,7 @@ ANALYZE_REPORTS = (
     "trust",
     "booking-history",
     "generated-ranges",
+    "strategy-ranges",
 )
 
 
@@ -137,6 +139,10 @@ def build_parser() -> argparse.ArgumentParser:
                 "--range-ceiling-ratio",
                 default="1.20",
                 help="Ceiling ratio used by --report generated-ranges.",
+            )
+            command_parser.add_argument(
+                "--strategy-config",
+                help="Private strategy config JSON used by --report strategy-ranges.",
             )
         if command == "snapshot":
             command_parser.add_argument(
@@ -526,6 +532,27 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
             render_generated_ranges_json(report)
             if args.format == "json"
             else render_generated_ranges_text(report)
+        )
+        return 0
+
+    if args.report == "strategy-ranges":
+        if not args.strategy_config:
+            stderr.write("ratelette analyze: --strategy-config is required with --report strategy-ranges\n")
+            return 2
+        try:
+            config = load_strategy_config_file(args.strategy_config)
+            report = bundle.generate_strategy_ranges(
+                config,
+                floor_ratio=args.range_floor_ratio,
+                ceiling_ratio=args.range_ceiling_ratio,
+            )
+        except ValueError as exc:
+            stderr.write(f"ratelette analyze: {exc}\n")
+            return 2
+        stdout.write(
+            render_strategy_ranges_json(report)
+            if args.format == "json"
+            else render_strategy_ranges_text(report)
         )
         return 0
 

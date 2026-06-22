@@ -534,6 +534,64 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("floor_ratio", stderr)
 
+    def test_analyze_evidence_manifest_strategy_ranges_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            strategy_path = root / "strategy.json"
+            strategy_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.strategy/v1",
+                        "event_windows": [
+                            {
+                                "name": "christmas-market",
+                                "start_date": "2026-12-01",
+                                "end_date": "2026-12-31",
+                                "target_multiplier": "1.20",
+                            }
+                        ],
+                        "cost_constraints": {
+                            "minimum_price_by_currency": {"EUR": "200"},
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "analyze",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "strategy-ranges",
+                "--strategy-config",
+                str(strategy_path),
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["schema_version"], "ratelette.strategy_ranges/v1")
+        self.assertFalse(payload["writes_enabled"])
+        self.assertEqual(payload["summary"]["ranges"], 1)
+
+    def test_analyze_strategy_ranges_requires_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = self.write_evidence_bundle(Path(tmp))
+
+            code, _output, stderr = self.run_cli_with_stderr(
+                "analyze",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "strategy-ranges",
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--strategy-config", stderr)
+
     def test_plan_refuses_stale_current_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
