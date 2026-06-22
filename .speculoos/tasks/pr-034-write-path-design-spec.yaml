@@ -3,8 +3,9 @@ title: Write-path design spec only
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/68
-  pull_request: null
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfHYk
+  pull_request: https://github.com/fr-meyer/ratelette/pull/69
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfHYk
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfKfo
   project_status: In Progress
 scope:
   - document future write-path architecture
