@@ -194,6 +194,12 @@ def build_parser() -> argparse.ArgumentParser:
                 default=20,
                 help="Maximum number of top actions in review reports.",
             )
+            command_parser.add_argument(
+                "--bucket-limit",
+                type=int,
+                default=10,
+                help="Maximum number of items per action bucket in review reports.",
+            )
     return parser
 
 
@@ -442,6 +448,7 @@ def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: Tex
                 plan,
                 reference_date=args.reference_date,
                 top_limit=args.top_limit,
+                bucket_limit=args.bucket_limit,
             )
         except ValueError as exc:
             stderr.write(f"ratelette plan: {exc}\n")
