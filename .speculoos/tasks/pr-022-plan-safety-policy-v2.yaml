@@ -1,0 +1,27 @@
+id: pr-022-plan-safety-policy-v2
+title: Plan safety policy V2
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/45
+  pull_request: null
+  project_status: In Progress
+scope:
+  - add plan safety policy evaluation
+  - mark plans reviewable or approval-blocked
+  - block approval readiness when previous-state evidence is missing
+  - block approval readiness on absolute, percentage, and stricter near-term delta thresholds
+out_of_scope:
+  - provider writes
+  - apply command
+  - approval export packaging
+  - live provider refresh
+acceptance:
+  - synthetic tests cover reviewable, missing previous-state, large-delta, and near-term cases
+  - plan envelopes expose approval_status and approval_blockers
+  - safety reports are JSON/text renderable
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-022-plan-safety-policy-v2

@@ -15,8 +15,8 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-021-price-history-store
-  issue: https://github.com/fr-meyer/ratelette/issues/43
+  id: pr-022-plan-safety-policy-v2
+  issue: https://github.com/fr-meyer/ratelette/issues/45
   pull_request: null
   project_item: https://github.com/users/fr-meyer/projects/3
 notes:
@@ -41,3 +41,4 @@ notes:
   - "2026-06-22 PR #38 added the approval/audit ledger and merged to `dev` at `8ce4fd118dc1a81804dd8f8302f9f519f735c45f`; Issue #37 and ProjectV2 items were marked Done."
   - "2026-06-22 PR #40 added review report action buckets and merged to `dev` at `d217231296c6ca90fff7f18f074e35767c317c65`; Issue #39 and ProjectV2 items were marked Done."
   - "2026-06-22 PR #42 added current-state report packs and merged to `dev` at `6f3fdad7f19b3ab4c0a8e94a59664bcd2983c139`; Issue #41 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #44 added append-only price history storage and merged to `dev` at `64d1509621ec72cd9abaaa8fab3952792df297b8`; Issue #43 and ProjectV2 items were marked Done."
