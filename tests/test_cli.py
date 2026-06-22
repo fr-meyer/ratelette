@@ -147,6 +147,74 @@ class CliTests(unittest.TestCase):
         self.assertIn("normalization failed", stderr)
         self.assertIn("row 1", stderr)
 
+    def test_approval_record_and_list_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path = root / "plan.json"
+            ledger_path = root / "approvals.jsonl"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.plan_envelope/v1",
+                        "id": "plan-1",
+                        "mode": "review-only",
+                        "writes_enabled": False,
+                        "changes": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "approval",
+                "--ledger",
+                str(ledger_path),
+                "--record",
+                "--plan",
+                str(plan_path),
+                "--approver",
+                "demo-approver",
+                "--decision",
+                "approved",
+                "--decided-at",
+                "2026-06-22T10:00:00Z",
+                "--evidence-ref",
+                "review:1",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["summary"]["records"], 1)
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["records"][0]["plan_id"], "plan-1")
+
+            code, output = self.run_cli(
+                "approval",
+                "--ledger",
+                str(ledger_path),
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["summary"]["counts"]["approved"], 1)
+
+    def test_approval_record_requires_local_metadata(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "approval",
+            "--ledger",
+            "approvals.jsonl",
+            "--record",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--plan", stderr)
+        self.assertIn("--approver", stderr)
+        self.assertIn("--decision", stderr)
+
     def test_all_planned_commands_are_available(self):
         for command in ("snapshot", "analyze", "plan", "diff"):
             with self.subTest(command=command):

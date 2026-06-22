@@ -53,6 +53,8 @@ Prioritized review reports group review-only plans by urgency, risk, date contex
 
 Evidence trust reports classify private bundles as reviewable or not reviewable before planning. See `docs/evidence-trust.md`.
 
+Local approval decisions can be recorded as audit-only JSONL entries. See `docs/approval-audit-ledger.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
