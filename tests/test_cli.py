@@ -15,6 +15,13 @@ class CliTests(unittest.TestCase):
             code = main(args)
         return code, stdout.getvalue()
 
+    def run_cli_with_stderr(self, *args):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = main(args)
+        return code, stdout.getvalue(), stderr.getvalue()
+
     def write_evidence_bundle(self, root):
         (root / "ranges.csv").write_text(
             "listing_id,stay_date,currency,local_min,target,local_max,source,evidence_ref,evidence_observed_at,valid_from,valid_to,note\n"
@@ -54,6 +61,91 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["mode"], "read-only")
         self.assertFalse(payload["writes_enabled"])
         self.assertEqual(payload["listing"], "demo-listing")
+
+    def test_snapshot_nowistay_export_writes_normalized_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            export_path = root / "nowistay.json"
+            current_prices_path = root / "current-prices.csv"
+            state_path = root / "nowistay-state.json"
+            export_path.write_text(
+                json.dumps(
+                    {
+                        "calendar_ari": {
+                            "days": [
+                                {
+                                    "date": "2026-12-01",
+                                    "rate": 180,
+                                    "currency": "EUR",
+                                    "min_stay": 2,
+                                    "available": True,
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "snapshot",
+                "--listing",
+                "demo-listing",
+                "--property-id",
+                "demo-property",
+                "--nowistay-export",
+                str(export_path),
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+                "--output-current-prices",
+                str(current_prices_path),
+                "--output-state",
+                str(state_path),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["summary"]["current_prices"], 1)
+            self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(state["summary"]["items"], 1)
+
+    def test_snapshot_nowistay_export_requires_listing_and_observed_at(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "snapshot",
+            "--nowistay-export",
+            "nowistay.json",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--listing", stderr)
+        self.assertIn("--observed-at", stderr)
+
+    def test_snapshot_nowistay_export_reports_bad_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            export_path = Path(tmp) / "nowistay.json"
+            export_path.write_text(
+                json.dumps({"days": [{"date": "not-a-date", "rate": 180}]}),
+                encoding="utf-8",
+            )
+
+            code, _output, stderr = self.run_cli_with_stderr(
+                "snapshot",
+                "--listing",
+                "demo-listing",
+                "--nowistay-export",
+                str(export_path),
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("normalization failed", stderr)
+        self.assertIn("row 1", stderr)
 
     def test_all_planned_commands_are_available(self):
         for command in ("snapshot", "analyze", "plan", "diff"):
