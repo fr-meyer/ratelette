@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-024-read-only-provider-refresh-contracts
-  issue: https://github.com/fr-meyer/ratelette/issues/49
+  id: null
+  issue: null
   pull_request: null
-  project_item: https://github.com/users/fr-meyer/projects/3
+  project_item: null
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -44,3 +44,5 @@ notes:
   - "2026-06-22 PR #44 added append-only price history storage and merged to `dev` at `64d1509621ec72cd9abaaa8fab3952792df297b8`; Issue #43 and ProjectV2 items were marked Done."
   - "2026-06-22 PR #46 added plan safety policy V2 and merged to `dev` at `39e712d43259de57a9509d1611308119ed0f8037`; Issue #45 and ProjectV2 items were marked Done."
   - "2026-06-22 PR #48 added approval-ready plan export and merged to `dev` at `14d49ec1df8e469c931202cf64ed1dd59169a656`; Issue #47 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #50 added read-only provider refresh contracts and merged to `dev` at `fb27accc277e21c5e23200976fae00d6977a4d3f`; Issue #49 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #51 promoted the safety/approval/read-only-contract snapshot to `main`; `main` ended at `f7475eecad6501b86841c3686271682d50b26cea`; ProjectV2 item was marked Done."

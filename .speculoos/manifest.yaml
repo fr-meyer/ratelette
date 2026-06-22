@@ -1,23 +1,23 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-024-read-only-provider-refresh-contracts
+canonical_task: null
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-024-read-only-provider-refresh-contracts
+  working_branch: null
   local_branches:
-    dev: published
-    main: published-evidence-trust-snapshot
+    dev: ready-for-next-task
+    main: published-safety-approval-contract-snapshot
 status:
-  phase: read-only-provider-refresh-contracts
+  phase: ready-for-next-task
   pret_a_coder: satisfied-local
   blocker_summary:
-    - Private GitHub repository and Project surface have been created.
-    - Private GitHub ProjectV2 #3 is linked to the repository.
-    - No production write code is allowed in the current task.
+    - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
+    - No active Speculoos task remains after the PR-026 closeout.
+    - Production write code still requires a later explicit Speculoos task.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -37,16 +37,16 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-024-read-only-provider-refresh-contracts
-    result: pending final validation for current branch
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-026-speculoos-milestone-closeout
+    result: passed for PR-026 metadata closeout
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
-    result: ok during local bootstrap; rerun after publication metadata update
+    result: ready for the next approved Speculoos task
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
-    result: project docs/spec metadata only; no provider writer code
+    result: metadata/spec updates only; no provider writer code
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -65,15 +65,15 @@ surfaces:
     authority: canonical
   github_issue:
     enabled: true
-    status: created
+    status: no-active-issue
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: true
     status: created-repository-linked
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
-    enabled: planned
-    status: not-created
+    enabled: true
+    status: no-active-pr
     base_branch: dev
     default_branch_when_published: main
   vibe_kanban:

@@ -2,8 +2,9 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-024-read-only-provider-refresh-contracts
+  id: null
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
-  - Local Speculoos metadata is canonical for the bootstrap phase.
+  - Local Speculoos metadata is canonical for Ratelette until a local Vibe task is explicitly created.
+  - PR-026 leaves no active Vibe task pointer.
