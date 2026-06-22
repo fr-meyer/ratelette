@@ -1,7 +1,9 @@
 schema_version: 0.1
 project: Ratelette
-status: awaiting-write-capable-approval
-current_task: null
+status: planned
+current_task:
+  id: pr-037-pricelabs-write-contract
+  vibe_task_id: null
 notes:
   - Vibe surface not created yet.
   - Local Speculoos metadata is canonical for Ratelette until a local Vibe task is explicitly created.
@@ -16,3 +18,4 @@ notes:
   - PR-034 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-035 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - After PR-035, no active Vibe task is open; Ratelette is paused at the write-capable approval gate.
+  - PR-037 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.

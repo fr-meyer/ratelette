@@ -69,6 +69,8 @@ Provider refresh contracts define the read-only PriceLabs/Nowistay live-caller b
 
 Disabled dry-run apply artifacts preview future execution envelopes without provider writes. See `docs/dry-run-apply.md`.
 
+The PriceLabs write contract documents the future date-specific override boundary and approval gates. See `docs/pricelabs-write-contract.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
