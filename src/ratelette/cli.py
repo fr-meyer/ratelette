@@ -13,6 +13,11 @@ from ratelette.airbnb_reconciliation import (
 )
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
+from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
+from ratelette.recommendations import (
+    build_price_recommendations,
+    recommendations_to_proposed_targets,
+)
 
 
 READ_ONLY_COMMANDS = {
@@ -73,6 +78,25 @@ def build_parser() -> argparse.ArgumentParser:
                 "--max-evidence-age-days",
                 type=int,
                 help="Flag or reject stale evidence older than this many days.",
+            )
+        if command == "plan":
+            command_parser.add_argument(
+                "--evidence-manifest",
+                help="Path to a private local evidence manifest JSON file.",
+            )
+            command_parser.add_argument(
+                "--reference-date",
+                help="ISO date used for freshness checks.",
+            )
+            command_parser.add_argument(
+                "--max-evidence-age-days",
+                type=int,
+                help="Refuse plan proposals whose evidence is older than this many days.",
+            )
+            command_parser.add_argument(
+                "--large-delta-percent",
+                default="0.20",
+                help="Decimal threshold for large-delta risk flags, for example 0.20.",
             )
     return parser
 
@@ -161,11 +185,36 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
     return 2
 
 
+def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    try:
+        bundle = load_local_evidence_bundle(args.evidence_manifest)
+        comparison = bundle.compare_prices(
+            reference_date=args.reference_date,
+            max_evidence_age_days=args.max_evidence_age_days,
+        )
+        airbnb = bundle.reconcile_airbnb_tips()
+        recommendations = build_price_recommendations(comparison, airbnb)
+        plan = build_plan_envelope(
+            comparison,
+            recommendations_to_proposed_targets(recommendations),
+            trusted_current_state=True,
+            large_delta_percent=args.large_delta_percent,
+        )
+    except (EvidenceWorkspaceError, PlanRefusal, ValueError) as exc:
+        stderr.write(f"ratelette plan: {exc}\n")
+        return 2
+
+    stdout.write(render_plan_json(plan) if args.format == "json" else render_plan_text(plan))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "analyze" and args.evidence_manifest:
         return run_analyze_from_manifest(args, sys.stdout, sys.stderr)
+    if args.command == "plan" and args.evidence_manifest:
+        return run_plan_from_manifest(args, sys.stdout, sys.stderr)
     result = build_result(args)
     write_result(result, args.format, sys.stdout)
     return 0
