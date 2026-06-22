@@ -7,7 +7,7 @@ repository:
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-002-publication-metadata
+  working_branch: speculoos/pr-002-project-link-confirmed
   local_branches:
     dev: published
     main: published-stable-baseline
@@ -16,7 +16,7 @@ status:
   pret_a_coder: satisfied-local
   blocker_summary:
     - Private GitHub repository and Project surface have been created.
-    - Repository-level Project linking is blocked by current GitHub token capabilities.
+    - Private GitHub ProjectV2 #3 is linked to the repository.
     - No production write code is allowed in the current task.
 publication_policy:
   repository_visibility: private
@@ -69,7 +69,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: true
-    status: created-repository-link-blocked
+    status: created-repository-linked
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: planned
