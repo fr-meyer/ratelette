@@ -1,12 +1,13 @@
 id: pr-027-pricelabs-live-readonly-refresh
 title: PriceLabs live read-only refresh caller
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/54
   pull_request: https://github.com/fr-meyer/ratelette/pull/55
+  merge_commit: e3fc9cf08b7452a109e718d61538cdf04a74a040
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweZ4E
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwefO4
-  project_status: In Progress
+  project_status: Done
 scope:
   - add a PriceLabs live snapshot caller inside the read-only provider refresh contract
   - read the PriceLabs API key only from a caller-named environment variable
@@ -33,3 +34,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-027-pricelabs-live-readonly-refresh
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #55 merged the PriceLabs live read-only refresh caller into dev.

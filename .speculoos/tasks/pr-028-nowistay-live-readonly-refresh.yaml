@@ -1,0 +1,35 @@
+id: pr-028-nowistay-live-readonly-refresh
+title: Nowistay live read-only refresh caller
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/56
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgweh0Y
+  project_status: In Progress
+scope:
+  - add a live-ready Nowistay read-only tool transport
+  - map only approved internal operations to named Nowistay read-only tool names
+  - reject unmapped operations instead of using generic Gateway invocation
+  - collect property, calendar, rates, and optional reservation evidence
+  - normalize calendar evidence into current-price rows
+out_of_scope:
+  - Nowistay writes
+  - generic Gateway invocation
+  - direct CLI invocation of OpenClaw/MCP tools
+  - channel settings live calls without an approved named tool mapping
+  - apply command
+  - real Nowistay payloads in git
+acceptance:
+  - transport maps operations only to approved read-only Nowistay tools
+  - unmapped operations fail closed
+  - live refresh function returns a read-only snapshot and normalized current state
+  - synthetic tests cover tool mapping, refusal paths, and normalization
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-028-nowistay-live-readonly-refresh
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - No Nowistay MCP tool is exposed to this Codex runtime, so PR-028 adds the safe runtime binding layer without a direct live smoke.

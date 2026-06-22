@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-027-pricelabs-live-readonly-refresh
-  issue: https://github.com/fr-meyer/ratelette/issues/54
-  pull_request: https://github.com/fr-meyer/ratelette/pull/55
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgweZ4E
+  id: pr-028-nowistay-live-readonly-refresh
+  issue: https://github.com/fr-meyer/ratelette/issues/56
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgweh0Y
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -49,3 +49,5 @@ notes:
   - "2026-06-22 PR #53 closed the Speculoos milestone metadata and merged to `dev` at `eed6b7fb8f6e29fd54e914207f1425dd60a204e1`; Issue #52 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #54 opened PR-027 for a PriceLabs live read-only refresh caller; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweZ4E` is In Progress."
   - "2026-06-22 PR #55 opened for PR-027; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwefO4` is In Progress."
+  - "2026-06-22 PR #55 added the PriceLabs live read-only refresh caller and merged to `dev` at `e3fc9cf08b7452a109e718d61538cdf04a74a040`; Issue #54 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #56 opened PR-028 for a Nowistay live read-only refresh caller; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweh0Y` is In Progress."

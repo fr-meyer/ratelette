@@ -1,22 +1,23 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-027-pricelabs-live-readonly-refresh
+canonical_task: pr-028-nowistay-live-readonly-refresh
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-027-pricelabs-live-readonly-refresh
+  working_branch: speculoos/pr-028-nowistay-live-readonly-refresh
   local_branches:
-    dev: active-pr-027-base
+    dev: active-pr-028-base
     main: published-safety-approval-contract-snapshot
 status:
-  phase: pricelabs-live-readonly-refresh
+  phase: nowistay-live-readonly-refresh
   pret_a_coder: satisfied-local
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
-    - PR-027 is active for a PriceLabs live read-only refresh caller.
+    - PR-027 merged the PriceLabs live read-only refresh caller to dev.
+    - PR-028 is active for a Nowistay live read-only refresh caller.
     - Production write code still requires a later explicit Speculoos task.
 publication_policy:
   repository_visibility: private
@@ -37,8 +38,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-027-pricelabs-live-readonly-refresh
-    result: passed for PR-027 local implementation
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-028-nowistay-live-readonly-refresh
+    result: passed for PR-028 local implementation
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -73,7 +74,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: open
+    status: not-opened
     base_branch: dev
     default_branch_when_published: main
   vibe_kanban:
