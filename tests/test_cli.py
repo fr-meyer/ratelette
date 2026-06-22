@@ -592,6 +592,53 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--strategy-config", stderr)
 
+    def test_workflow_daily_snapshot_writes_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "daily-workflow.json"
+
+            code, output = self.run_cli(
+                "workflow",
+                "--daily-snapshot",
+                "--listing",
+                "demo-listing",
+                "--property-id",
+                "demo-property",
+                "--work-dir",
+                str(root),
+                "--run-date",
+                "2026-06-22",
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+                "--evidence-manifest",
+                str(root / "manifest.json"),
+                "--strategy-config",
+                str(root / "strategy.json"),
+                "--pricelabs-api-key-env",
+                "RATELETTE_TEST_PRICELABS_KEY",
+                "--output-workflow",
+                str(output_path),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            written = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(payload["schema_version"], "ratelette.daily_workflow/v1")
+        self.assertFalse(payload["writes_enabled"])
+        self.assertEqual(payload["steps"][0]["provider_writes_enabled"], False)
+        self.assertEqual(written["outputs"]["workflow_manifest"], payload["outputs"]["workflow_manifest"])
+        self.assertNotIn("super-secret", output)
+
+    def test_workflow_daily_snapshot_requires_listing_and_work_dir(self):
+        code, _output, stderr = self.run_cli_with_stderr("workflow", "--daily-snapshot")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--listing", stderr)
+        self.assertIn("--work-dir", stderr)
+
     def test_plan_refuses_stale_current_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
