@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-040-after-snapshot-rollback-evidence
+  id: null
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
@@ -22,3 +22,4 @@ notes:
   - PR-038 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-039 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-040 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
+  - PR-041 closes the write-capable machinery status locally through Speculoos and GitHub Project #3; no Vibe task has been created.

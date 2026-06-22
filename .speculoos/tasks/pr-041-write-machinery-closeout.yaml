@@ -1,0 +1,28 @@
+id: pr-041-write-machinery-closeout
+title: Close write-capable machinery status
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/82
+  pull_request: null
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfq7M
+  project_status: In Progress
+scope:
+  - clear active Speculoos task pointers
+  - record PR-040 as merged to dev
+  - record pause before any live provider write or rollback execution
+out_of_scope:
+  - runtime code
+  - provider write execution
+  - provider credentials
+  - production pilot
+acceptance:
+  - canonical task is null
+  - phase is awaiting explicit live-write approval
+  - no live write is implied by merged machinery
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette
+notes:
+  - This closeout intentionally stops before any live PriceLabs write, rollback-capable work, or production pilot.

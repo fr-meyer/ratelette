@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-040-after-snapshot-rollback-evidence
-  issue: https://github.com/fr-meyer/ratelette/issues/80
-  pull_request: https://github.com/fr-meyer/ratelette/pull/81
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfmrg
+  id: null
+  issue: null
+  pull_request: null
+  project_item: null
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -88,3 +88,5 @@ notes:
   - "2026-06-23 PR #79 added live apply gate checks without execution and merged to `dev` at `9f51b15ea3f00058f16094d4f19907caf9a76a0d`; Issue #78 and ProjectV2 items were marked Done."
   - "2026-06-23 Issue #80 opened PR-040 for after-snapshot and rollback evidence scaffolding; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfmrg` is In Progress."
   - "2026-06-23 PR #81 opened for PR-040; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfp3U` is In Progress."
+  - "2026-06-23 PR #81 added after-snapshot and rollback evidence scaffolding and merged to `dev` at `5eb6736b2598432dcfa68d4255fe561d3a7f9e64`; Issue #80 and ProjectV2 items were marked Done."
+  - "2026-06-23 Issue #82 opened PR-041 to close write-capable machinery status; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfq7M` is In Progress."

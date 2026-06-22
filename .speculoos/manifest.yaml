@@ -1,19 +1,19 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-040-after-snapshot-rollback-evidence
+canonical_task: null
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-040-after-snapshot-rollback-evidence
+  working_branch: null
   local_branches:
-    dev: active-pr-040-base
+    dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: after-snapshot-rollback-evidence
-  pret_a_coder: satisfied-local
+  phase: awaiting-explicit-live-write-approval
+  pret_a_coder: blocked-by-explicit-approval
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
     - PR-027 merged the PriceLabs live read-only refresh caller to dev.
@@ -30,7 +30,10 @@ status:
     - PR-037 merged the PriceLabs write contract to dev.
     - PR-038 merged the disabled PriceLabs writer adapter to dev.
     - PR-039 merged live apply gate checks without provider execution to dev.
-    - PR-040 is active for after-snapshot and rollback evidence scaffolding.
+    - PR-040 merged after-snapshot and rollback evidence scaffolding to dev.
+    - Approved write-capable machinery is complete through local gates and evidence reports.
+    - No live provider write, rollback execution, production pilot, provider write credentials, or live apply run is approved.
+    - Next step requires fresh explicit Franck approval before any live PriceLabs write or rollback-capable work.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -50,8 +53,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-040-after-snapshot-rollback-evidence
-    result: passed for PR-040 after-snapshot evidence implementation; 179 tests, compileall, diff check, and Speculoos validation passed
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette
+    result: passed for PR-041 closeout; 179 tests, compileall, diff check, and repo-level Speculoos validation passed
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -59,7 +62,7 @@ validation:
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
-    result: local after-snapshot evidence scaffolding only; no provider execution or production calls
+    result: write-capable machinery only; no live provider write, rollback execution, production pilot, or production call approved
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -78,7 +81,7 @@ surfaces:
     authority: canonical
   github_issue:
     enabled: true
-    status: active
+    status: idle
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: true
@@ -86,7 +89,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: open
+    status: not-opened
     base_branch: dev
     default_branch_when_published: main
   vibe_kanban:
