@@ -15,8 +15,8 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-008-price-range-model
-  issue: https://github.com/fr-meyer/ratelette/issues/11
+  id: pr-009-range-import-export
+  issue: https://github.com/fr-meyer/ratelette/issues/13
   pull_request: null
   project_item: null
 notes:

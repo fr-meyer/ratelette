@@ -35,6 +35,8 @@ Airbnb price tips start as evidence ingestion, not browser automation. See `docs
 
 Per-date local pricing guardrails are modeled as `local_min`, `target`, and `local_max` ranges. See `docs/price-ranges.md`.
 
+Range CSV/JSON import and normalized export helpers are documented in `docs/range-import-export.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
