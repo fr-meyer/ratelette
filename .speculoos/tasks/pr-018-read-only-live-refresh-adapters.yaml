@@ -1,6 +1,11 @@
 id: pr-018-read-only-live-refresh-adapters
 title: Read-only live refresh adapters
-status: local-implementation
+status: merged-to-dev
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/33
+  pull_request: https://github.com/fr-meyer/ratelette/pull/34
+  merge_commit: 9b961185d87743a468424b5ded79ee9eb34ee1a8
+  project_status: Done
 scope:
   - add a safe Nowistay current-state refresh normalizer for private read-only exports
   - normalize calendar/ARI rows into Ratelette current-price evidence
