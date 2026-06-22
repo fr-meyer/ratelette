@@ -39,6 +39,8 @@ Range CSV/JSON import and normalized export helpers are documented in `docs/rang
 
 Current/exported prices can be compared against local ranges with the report shape in `docs/price-comparison.md`.
 
+Airbnb price-tip evidence can be reconciled against local ranges without auto-following tips. See `docs/airbnb-tip-reconciliation.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
