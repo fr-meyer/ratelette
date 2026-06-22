@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import csv
+import json
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 from io import StringIO
-from typing import Iterable
+from typing import Any, Iterable
 
 
 REQUIRED_COLUMNS = {"date"}
@@ -38,6 +39,40 @@ def parse_price_tip_csv(text: str) -> list[AirbnbPriceTipEvidence]:
             continue
         evidence.append(parse_price_tip_row(row, line_number=index))
     return evidence
+
+
+def parse_price_tip_json(text: str) -> list[AirbnbPriceTipEvidence]:
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise AirbnbEvidenceError(f"invalid JSON: {exc.msg}") from exc
+
+    rows = payload.get("price_tips") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        raise AirbnbEvidenceError("JSON payload must be a list or contain price_tips")
+
+    evidence = []
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise AirbnbEvidenceError(f"entry {index}: price-tip entry must be an object")
+        evidence.append(parse_price_tip_mapping(row, entry_number=index))
+    return evidence
+
+
+def parse_price_tip_mapping(row: dict[str, Any], *, entry_number: int) -> AirbnbPriceTipEvidence:
+    date = require_text(row.get("date"), "date", line_number=entry_number)
+    currency = optional_text(row.get("currency"))
+    if currency is not None and len(currency) != 3:
+        raise AirbnbEvidenceError(f"entry {entry_number}: currency must be a 3-letter code")
+
+    return AirbnbPriceTipEvidence(
+        date=date,
+        price_tip=parse_optional_decimal(row.get("price_tip"), line_number=entry_number),
+        currency=currency.upper() if currency else None,
+        captured_at=optional_text(row.get("captured_at")),
+        screenshot_ref=optional_text(row.get("screenshot_ref")),
+        note=optional_text(row.get("note")),
+    )
 
 
 def parse_price_tip_row(row: dict[str, str | None], *, line_number: int) -> AirbnbPriceTipEvidence:
@@ -76,7 +111,7 @@ def serialize_evidence(evidence: AirbnbPriceTipEvidence) -> dict[str, object]:
     return data
 
 
-def parse_optional_decimal(value: str | None, *, line_number: int) -> Decimal | None:
+def parse_optional_decimal(value: Any, *, line_number: int) -> Decimal | None:
     text = optional_text(value)
     if text is None:
         return None
@@ -86,15 +121,15 @@ def parse_optional_decimal(value: str | None, *, line_number: int) -> Decimal | 
         raise AirbnbEvidenceError(f"line {line_number}: price_tip must be numeric") from exc
 
 
-def require_text(value: str | None, name: str, *, line_number: int) -> str:
+def require_text(value: Any, name: str, *, line_number: int) -> str:
     text = optional_text(value)
     if text is None:
         raise AirbnbEvidenceError(f"line {line_number}: {name} is required")
     return text
 
 
-def optional_text(value: str | None) -> str | None:
+def optional_text(value: Any) -> str | None:
     if value is None:
         return None
-    text = value.strip()
+    text = str(value).strip()
     return text or None

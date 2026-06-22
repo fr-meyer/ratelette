@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-007-airbnb-evidence-ingestion
+  id: pr-013-private-evidence-workspace
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.

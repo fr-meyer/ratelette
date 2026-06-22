@@ -1,0 +1,26 @@
+id: pr-013-private-evidence-workspace
+title: Private evidence workspace and local reports
+status: local-implementation
+scope:
+  - define ignored private evidence workspace folders
+  - add JSON manifest loader for local private evidence bundles
+  - load manual range files, current price exports, and Airbnb price-tip files
+  - expose read-only analyze reports from private local evidence
+  - document the real-data boundary
+out_of_scope:
+  - provider writes
+  - live provider fetching
+  - committing real Le Reubell operational source files
+  - screenshot storage in git
+  - persistent approval workflow storage
+acceptance:
+  - private evidence paths are ignored by git
+  - manifest paths resolve relative to the manifest file
+  - synthetic tests cover bundle loading
+  - CLI can render summary, price comparison, and Airbnb reconciliation from a manifest
+  - stale range evidence is reported as stale-evidence instead of blocking comparison reports
+  - provider writes remain absent
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-013-private-evidence-workspace
