@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ratelette.local/schemas/snapshot-v1.schema.json",
+  "title": "Ratelette Snapshot Envelope",
+  "type": "object",
+  "required": ["schema_version", "id", "created_at", "source", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["pricelabs", "nowistay", "airbnb", "manual", "fixture"]
+    },
+    "property_id": {
+      "type": ["string", "null"]
+    },
+    "listing_id": {
+      "type": ["string", "null"]
+    },
+    "currency": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Z]{3}$"
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}
