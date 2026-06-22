@@ -14,6 +14,22 @@ READ_ONLY_OPERATIONS = frozenset(
     }
 )
 
+READ_ONLY_MCP_TOOLS = frozenset(
+    {
+        "nowistay__get_property",
+        "nowistay__get_calendar_ari",
+        "nowistay__list_bookings",
+        "nowistay__list_properties",
+    }
+)
+
+MCP_TOOL_BY_OPERATION = {
+    "property.get": "nowistay__get_property",
+    "calendar.get": "nowistay__get_calendar_ari",
+    "rates.get": "nowistay__get_calendar_ari",
+    "reservations.list": "nowistay__list_bookings",
+}
+
 
 class NowistayError(RuntimeError):
     pass
@@ -98,6 +114,19 @@ class NowistayClient:
 def assert_read_only_operation(operation: str) -> None:
     if operation not in READ_ONLY_OPERATIONS:
         raise UnsafeNowistayOperation(f"Nowistay operation is not in the read-only allowlist: {operation}")
+
+
+def assert_read_only_mcp_tool(tool_name: str) -> None:
+    if tool_name not in READ_ONLY_MCP_TOOLS:
+        raise UnsafeNowistayOperation(f"Nowistay MCP tool is not in the read-only allowlist: {tool_name}")
+
+
+def mcp_tool_for_operation(operation: str) -> str:
+    assert_read_only_operation(operation)
+    try:
+        return MCP_TOOL_BY_OPERATION[operation]
+    except KeyError as exc:
+        raise UnsafeNowistayOperation(f"Nowistay operation has no safe MCP mapping: {operation}") from exc
 
 
 def require_value(value: str, name: str) -> str:
