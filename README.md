@@ -64,6 +64,8 @@ Plan safety policy marks review-only plans as reviewable or approval-blocked bas
 
 Approval-ready exports package a plan, safety status, evidence links, risk flags, and approval form stub for private human review. See `docs/approval-ready-export.md`.
 
+Provider refresh contracts define the read-only PriceLabs/Nowistay live-caller boundary and reject generic invocation/write-capable tools. See `docs/provider-refresh-contracts.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.

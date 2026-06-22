@@ -52,3 +52,5 @@ A future live caller may feed JSON into this CLI only after it uses a narrow rea
 - `nowistay__list_properties`
 
 Do not use a generic Gateway `/tools/invoke` bridge for production PMS operations. Write-capable calendar, rate, reservation, messaging, upload, confirm, cancel, or update tools are outside the PR-018 scope.
+
+The shared provider refresh contract in `docs/provider-refresh-contracts.md` makes this boundary testable for future live callers.

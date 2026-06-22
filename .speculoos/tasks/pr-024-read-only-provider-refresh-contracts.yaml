@@ -1,0 +1,27 @@
+id: pr-024-read-only-provider-refresh-contracts
+title: Read-only provider refresh contracts
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/49
+  pull_request: null
+  project_status: In Progress
+scope:
+  - add shared provider refresh contract helpers
+  - formalize PriceLabs and Nowistay read-only operations and tool names
+  - reject generic Gateway invocation
+  - reject write-capable operations and tools
+out_of_scope:
+  - provider writes
+  - apply command
+  - live provider invocation implementation
+  - committing real provider payloads
+acceptance:
+  - tests reject generic invocation tools
+  - tests reject write-capable operations and tools
+  - docs describe the contract boundary for future live callers
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-024-read-only-provider-refresh-contracts
