@@ -3,8 +3,9 @@ title: Airbnb read-only evidence capture workflow
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/58
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/59
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwen4A
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwereo
   project_status: In Progress
 scope:
   - add a read-only Airbnb capture workflow generator

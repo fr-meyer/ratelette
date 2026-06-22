@@ -17,7 +17,7 @@ project_v2:
 current_task:
   id: pr-029-airbnb-readonly-capture-workflow
   issue: https://github.com/fr-meyer/ratelette/issues/58
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/59
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwen4A
 notes:
   - Private GitHub repository has been created.
@@ -54,3 +54,4 @@ notes:
   - "2026-06-22 PR #57 opened for PR-028; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwek1c` is In Progress."
   - "2026-06-22 PR #57 added the Nowistay live read-only refresh caller and merged to `dev` at `54f8486713580eaece17f67e5f034ef5ca9ec59f`; Issue #56 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #58 opened PR-029 for a read-only Airbnb evidence capture workflow; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwen4A` is In Progress."
+  - "2026-06-22 PR #59 opened for PR-029; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwereo` is In Progress."
