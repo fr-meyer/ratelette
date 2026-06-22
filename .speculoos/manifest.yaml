@@ -1,25 +1,26 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-030-booking-history-adr-occupancy-import
+canonical_task: pr-031-evidence-to-range-generation
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-030-booking-history-adr-occupancy-import
+  working_branch: speculoos/pr-031-evidence-to-range-generation
   local_branches:
-    dev: active-pr-030-base
+    dev: active-pr-031-base
     main: published-safety-approval-contract-snapshot
 status:
-  phase: booking-history-adr-occupancy-import
+  phase: evidence-to-range-generation
   pret_a_coder: satisfied-local
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
     - PR-027 merged the PriceLabs live read-only refresh caller to dev.
     - PR-028 merged the Nowistay live read-only refresh caller to dev.
     - PR-029 merged the Airbnb read-only evidence capture workflow to dev.
-    - PR-030 is active for booking history, ADR, and occupancy imports.
+    - PR-030 merged booking history, ADR, and occupancy imports to dev.
+    - PR-031 is active for evidence-to-range generation.
     - Production write code still requires a later explicit Speculoos task.
 publication_policy:
   repository_visibility: private
@@ -40,8 +41,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-030-booking-history-adr-occupancy-import
-    result: passed for PR-030 local implementation
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-031-evidence-to-range-generation
+    result: passed for PR-031 local implementation
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -76,7 +77,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: open
+    status: not-opened
     base_branch: dev
     default_branch_when_published: main
   vibe_kanban:

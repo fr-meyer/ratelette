@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-030-booking-history-adr-occupancy-import
-  issue: https://github.com/fr-meyer/ratelette/issues/60
-  pull_request: https://github.com/fr-meyer/ratelette/pull/61
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgweuV0
+  id: pr-031-evidence-to-range-generation
+  issue: https://github.com/fr-meyer/ratelette/issues/62
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe1hY
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -58,3 +58,5 @@ notes:
   - "2026-06-22 PR #59 added the Airbnb read-only evidence capture workflow and merged to `dev` at `b77306dc33fd0dddeddb2bc297c2d14ae3673149`; Issue #58 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #60 opened PR-030 for booking history, ADR, and occupancy imports; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweuV0` is In Progress."
   - "2026-06-22 PR #61 opened for PR-030; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwezBQ` is In Progress."
+  - "2026-06-22 PR #61 added booking history, ADR, and occupancy imports and merged to `dev` at `b836cd5e74ae31bab69473ff0d3cde9ce9649d96`; Issue #60 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #62 opened PR-031 for evidence-to-range generation; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwe1hY` is In Progress."
