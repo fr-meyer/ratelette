@@ -13,6 +13,7 @@ from ratelette.airbnb_reconciliation import (
     render_airbnb_reconciliation_json,
     render_airbnb_reconciliation_text,
 )
+from ratelette.airbnb_capture import build_airbnb_capture_workflow, render_airbnb_capture_csv
 from ratelette.approval_ledger import (
     append_approval_entry,
     approval_entry_from_plan_file,
@@ -126,6 +127,11 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Call the live PriceLabs read-only snapshot routes.",
             )
             command_parser.add_argument(
+                "--airbnb-capture-workflow",
+                action="store_true",
+                help="Create a read-only Airbnb price-tip capture workflow template.",
+            )
+            command_parser.add_argument(
                 "--pms",
                 help="PriceLabs PMS identifier for the listing, for example channex.",
             )
@@ -159,8 +165,32 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Default 3-letter currency for rows that omit a currency.",
             )
             command_parser.add_argument(
+                "--date",
+                action="append",
+                dest="capture_dates",
+                default=[],
+                help="Airbnb stay date to include in a capture template. May be repeated.",
+            )
+            command_parser.add_argument(
+                "--start-date",
+                help="First Airbnb stay date to include in a capture template.",
+            )
+            command_parser.add_argument(
+                "--end-date",
+                help="Last Airbnb stay date to include in a capture template.",
+            )
+            command_parser.add_argument(
+                "--screenshot-prefix",
+                default="screenshots/airbnb",
+                help="Local screenshot reference prefix for Airbnb capture templates.",
+            )
+            command_parser.add_argument(
                 "--evidence-ref",
                 help="Private evidence reference to record in normalized outputs.",
+            )
+            command_parser.add_argument(
+                "--output-airbnb-template",
+                help="Write Airbnb price-tip capture CSV template to this private path.",
             )
             command_parser.add_argument(
                 "--output-current-prices",
@@ -386,6 +416,23 @@ def write_pricelabs_snapshot_text(payload: dict[str, object], stdout: TextIO) ->
         stdout.write(f"State output: {outputs['state']}\n")
 
 
+def write_airbnb_capture_workflow_text(payload: dict[str, object], stdout: TextIO) -> None:
+    summary = payload["summary"]
+    outputs = payload["outputs"]
+    stdout.write("Ratelette Airbnb capture workflow\n")
+    stdout.write("Mode: read-only\n")
+    stdout.write("Writes enabled: no\n")
+    stdout.write(f"Listing: {payload['listing_id']}\n")
+    if payload.get("property_id"):
+        stdout.write(f"Property: {payload['property_id']}\n")
+    stdout.write(f"Dates: {summary['dates']}\n")
+    stdout.write(f"Window: {summary['date_window']['start']} to {summary['date_window']['end']}\n")
+    if outputs.get("template"):
+        stdout.write(f"Template output: {outputs['template']}\n")
+    if outputs.get("state"):
+        stdout.write(f"State output: {outputs['state']}\n")
+
+
 def write_text_file(path: str | Path, text: str) -> Path:
     output_path = Path(path).expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -563,6 +610,53 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
     return 0
 
 
+def run_snapshot_from_airbnb_capture_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.listing:
+        missing.append("--listing")
+    if not args.observed_at:
+        missing.append("--observed-at")
+    if missing:
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --airbnb-capture-workflow\n")
+        return 2
+
+    try:
+        workflow = build_airbnb_capture_workflow(
+            listing_id=args.listing,
+            property_id=args.property_id,
+            observed_at=args.observed_at,
+            dates=args.capture_dates,
+            start_date=args.start_date,
+            end_date=args.end_date,
+            currency=args.currency,
+            screenshot_prefix=args.screenshot_prefix,
+            evidence_ref=args.evidence_ref or "airbnb-capture-workflow",
+        )
+    except ValueError as exc:
+        stderr.write(f"ratelette snapshot: {exc}\n")
+        return 2
+
+    outputs: dict[str, str | None] = {"template": None, "state": None}
+    try:
+        if args.output_airbnb_template:
+            outputs["template"] = str(write_text_file(args.output_airbnb_template, render_airbnb_capture_csv(workflow)))
+        if args.output_state:
+            outputs["state"] = str(
+                write_text_file(
+                    args.output_state,
+                    json.dumps(workflow.as_dict(), indent=2, sort_keys=True) + "\n",
+                )
+            )
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
+        return 2
+
+    payload = workflow.as_dict()
+    payload["outputs"] = outputs
+    write_json(payload, stdout) if args.format == "json" else write_airbnb_capture_workflow_text(payload, stdout)
+    return 0
+
+
 def run_approval_ledger(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     if not args.ledger:
         stderr.write("ratelette approval: --ledger is required\n")
@@ -704,13 +798,23 @@ def run_approval_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "snapshot" and args.nowistay_export and args.pricelabs_live:
-        sys.stderr.write("ratelette snapshot: choose only one provider input: --nowistay-export or --pricelabs-live\n")
-        return 2
-    if args.command == "snapshot" and args.nowistay_export:
-        return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
-    if args.command == "snapshot" and args.pricelabs_live:
-        return run_snapshot_from_pricelabs_live(args, sys.stdout, sys.stderr)
+    if args.command == "snapshot":
+        snapshot_modes = [
+            bool(args.nowistay_export),
+            bool(args.pricelabs_live),
+            bool(args.airbnb_capture_workflow),
+        ]
+        if sum(snapshot_modes) > 1:
+            sys.stderr.write(
+                "ratelette snapshot: choose only one provider input: --nowistay-export, --pricelabs-live, or --airbnb-capture-workflow\n"
+            )
+            return 2
+        if args.nowistay_export:
+            return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
+        if args.pricelabs_live:
+            return run_snapshot_from_pricelabs_live(args, sys.stdout, sys.stderr)
+        if args.airbnb_capture_workflow:
+            return run_snapshot_from_airbnb_capture_workflow(args, sys.stdout, sys.stderr)
     if args.command == "approval":
         return run_approval_ledger(args, sys.stdout, sys.stderr)
     if args.command == "analyze" and args.evidence_manifest:
