@@ -1,10 +1,11 @@
 id: pr-017-approval-audit-ledger
 title: Approval/audit ledger
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/37
-  pull_request: null
-  project_status: In Progress
+  pull_request: https://github.com/fr-meyer/ratelette/pull/38
+  merge_commit: 8ce4fd118dc1a81804dd8f8302f9f519f735c45f
+  project_status: Done
 scope:
   - store local human approval decisions for review-only plan envelopes
   - include plan id, plan hash, approver, decision, timestamp, notes, and evidence refs
