@@ -71,6 +71,8 @@ Disabled dry-run apply artifacts preview future execution envelopes without prov
 
 The PriceLabs write contract documents the future date-specific override boundary and approval gates. See `docs/pricelabs-write-contract.md`.
 
+The disabled PriceLabs writer adapter is separated from the read-only connector and remains behind hard approval gates. See `docs/pricelabs-writer.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
