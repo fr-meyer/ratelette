@@ -17,7 +17,7 @@ project_v2:
 current_task:
   id: pr-037-pricelabs-write-contract
   issue: https://github.com/fr-meyer/ratelette/issues/74
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/75
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfaOY
 notes:
   - Private GitHub repository has been created.
@@ -78,3 +78,4 @@ notes:
   - "After PR-035, Ratelette is paused at the write-capable approval gate. The next provider writer/pilot task requires fresh explicit Franck approval."
   - "2026-06-23 Franck approved building write-capable machinery in sequence, while requiring fresh explicit approval before any live provider write or production pilot."
   - "2026-06-23 Issue #74 opened PR-037 for the PriceLabs write contract; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfaOY` is In Progress."
+  - "2026-06-23 PR #75 opened for PR-037; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfbUM` is In Progress."

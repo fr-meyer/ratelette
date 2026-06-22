@@ -3,8 +3,9 @@ title: PriceLabs write contract and approval boundaries
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/74
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/75
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfaOY
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfbUM
   project_status: In Progress
 scope:
   - document official PriceLabs Customer API write candidate
