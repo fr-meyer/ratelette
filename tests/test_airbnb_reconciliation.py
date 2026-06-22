@@ -1,0 +1,94 @@
+import json
+import unittest
+
+from ratelette.airbnb_reconciliation import (
+    FLAG_ABOVE_MAX,
+    FLAG_BELOW_FLOOR,
+    FLAG_MISSING_RANGE,
+    STATUS_CANDIDATE_TARGET,
+    STATUS_CONFLICT,
+    STATUS_NEEDS_REVIEW,
+    reconcile_airbnb_tips,
+    render_airbnb_reconciliation_json,
+)
+from ratelette.evidence.airbnb import parse_price_tip_csv
+from ratelette.ranges import PriceRange
+
+
+class AirbnbReconciliationTests(unittest.TestCase):
+    def make_range(self, **overrides):
+        data = {
+            "listing_id": "demo-listing",
+            "stay_date": "2026-12-24",
+            "currency": "EUR",
+            "local_min": "180",
+            "target": "240",
+            "local_max": "320",
+            "source": "manual",
+            "evidence_ref": "review:1",
+            "evidence_observed_at": "2026-06-20T09:00:00Z",
+        }
+        data.update(overrides)
+        return PriceRange(**data)
+
+    def tips(self, price_tip="240", date="2026-12-24"):
+        return parse_price_tip_csv(f"date,price_tip,currency\n{date},{price_tip},EUR\n")
+
+    def test_compatible_tip_becomes_candidate_target(self):
+        report = reconcile_airbnb_tips(
+            self.tips("250"),
+            [self.make_range()],
+            listing_id="demo-listing",
+        )
+
+        decision = report.decisions[0]
+        self.assertEqual(decision.status, STATUS_CANDIDATE_TARGET)
+        self.assertEqual(str(decision.candidate_target), "250")
+        self.assertFalse(report.auto_follow_enabled)
+
+    def test_below_floor_tip_is_conflict(self):
+        report = reconcile_airbnb_tips(
+            self.tips("170"),
+            [self.make_range()],
+            listing_id="demo-listing",
+        )
+
+        self.assertEqual(report.decisions[0].status, STATUS_CONFLICT)
+        self.assertIn(FLAG_BELOW_FLOOR, report.decisions[0].flags)
+
+    def test_above_max_tip_is_conflict(self):
+        report = reconcile_airbnb_tips(
+            self.tips("350"),
+            [self.make_range()],
+            listing_id="demo-listing",
+        )
+
+        self.assertEqual(report.decisions[0].status, STATUS_CONFLICT)
+        self.assertIn(FLAG_ABOVE_MAX, report.decisions[0].flags)
+
+    def test_missing_range_needs_review(self):
+        report = reconcile_airbnb_tips(
+            self.tips("250", date="2026-12-25"),
+            [self.make_range()],
+            listing_id="demo-listing",
+        )
+
+        self.assertEqual(report.decisions[0].status, STATUS_NEEDS_REVIEW)
+        self.assertIn(FLAG_MISSING_RANGE, report.decisions[0].flags)
+
+    def test_json_report_is_versioned(self):
+        report = reconcile_airbnb_tips(
+            self.tips("250"),
+            [self.make_range()],
+            listing_id="demo-listing",
+        )
+
+        payload = json.loads(render_airbnb_reconciliation_json(report))
+
+        self.assertEqual(payload["schema_version"], "ratelette.airbnb_tip_reconciliation/v1")
+        self.assertFalse(payload["auto_follow_enabled"])
+        self.assertEqual(payload["summary"]["counts"][STATUS_CANDIDATE_TARGET], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
