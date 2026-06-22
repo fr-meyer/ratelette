@@ -1,10 +1,13 @@
 id: pr-024-read-only-provider-refresh-contracts
 title: Read-only provider refresh contracts
-status: local-implementation
+status: merged-to-dev-promoted-to-main
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/49
-  pull_request: null
-  project_status: In Progress
+  pull_request: https://github.com/fr-meyer/ratelette/pull/50
+  merge_commit: fb27accc277e21c5e23200976fae00d6977a4d3f
+  promotion_pull_request: https://github.com/fr-meyer/ratelette/pull/51
+  promotion_merge_commit: f7475eecad6501b86841c3686271682d50b26cea
+  project_status: Done
 scope:
   - add shared provider refresh contract helpers
   - formalize PriceLabs and Nowistay read-only operations and tool names
@@ -25,3 +28,6 @@ validation:
   - python3 -m compileall src tests
   - git diff --check
   - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-024-read-only-provider-refresh-contracts
+notes:
+  - PR #50 merged the provider refresh contract implementation into dev.
+  - PR #51 promoted the safety/approval/read-only-contract snapshot, including PR-024, to main.
