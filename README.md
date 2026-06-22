@@ -14,7 +14,7 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 ## Current State
 
-This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, and Speculoos metadata. It does not contain live API write code.
+This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, disabled write machinery, and Speculoos metadata. It does not contain a live provider execution path.
 
 ## CLI Shape
 
@@ -27,9 +27,10 @@ ratelette plan
 ratelette diff
 ratelette pack
 ratelette apply --dry-run
+ratelette apply --live-gate
 ```
 
-`ratelette apply` is intentionally disabled for live writes. Its only supported mode is `--dry-run`, which writes local preview artifacts and keeps `provider_writes_enabled=false`. Provider writes are deferred to a later explicitly approved Speculoos task.
+`ratelette apply` is intentionally disabled for live writes. Its supported modes write local evidence artifacts and keep `provider_writes_enabled=false`. Provider writes are deferred to a later explicitly approved run.
 
 The first provider connectors are also read-only. See `docs/pricelabs-readonly.md` and `docs/nowistay-readonly.md`.
 
@@ -72,6 +73,8 @@ Disabled dry-run apply artifacts preview future execution envelopes without prov
 The PriceLabs write contract documents the future date-specific override boundary and approval gates. See `docs/pricelabs-write-contract.md`.
 
 The disabled PriceLabs writer adapter is separated from the read-only connector and remains behind hard approval gates. See `docs/pricelabs-writer.md`.
+
+Live apply gate reports validate approval, safety, current-state freshness, exact scope, and after-snapshot prerequisites without provider execution. See `docs/live-apply-gate.md`.
 
 ## Publication Policy
 

@@ -1,6 +1,6 @@
 # Dry-Run Apply
 
-`ratelette apply` is disabled for live provider writes. Its only supported mode is `--dry-run`, which writes local preview artifacts for review.
+`ratelette apply` is disabled for live provider writes. `--dry-run` writes local preview artifacts for review.
 
 The command does not call provider write endpoints, does not need write credentials, and does not mutate PriceLabs, Nowistay, Airbnb, or any provider settings.
 
@@ -14,7 +14,7 @@ ratelette apply \
   --provider pricelabs
 ```
 
-Without `--dry-run`, the command exits with an approval-gate error.
+Without `--dry-run` or `--live-gate`, the command exits with an approval-gate error.
 
 ## Outputs
 
