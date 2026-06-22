@@ -1,0 +1,25 @@
+id: pr-008-price-range-model
+title: Per-date price-range model
+status: local-implementation
+scope:
+  - add local_min, target, and local_max price range model
+  - attach ranges to listing, stay date, source, and evidence metadata
+  - validate ordered positive ranges
+  - reject stale, missing, invalid, and overlapping range records
+  - document private data boundary
+out_of_scope:
+  - CSV or JSON import/export helpers
+  - price comparison reports
+  - provider writes
+  - storing real operational data in git
+acceptance:
+  - model normalizes ISO dates, datetimes, currency, and decimal values
+  - local_min <= target <= local_max is enforced
+  - evidence_ref and source are required
+  - stale evidence fails when a freshness window is supplied
+  - overlapping ranges for the same listing/date/source fail closed
+  - tests use synthetic listing and evidence identifiers only
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-008-price-range-model
