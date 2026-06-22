@@ -1,12 +1,13 @@
 id: pr-031-evidence-to-range-generation
 title: Evidence-to-range generation engine
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/62
   pull_request: https://github.com/fr-meyer/ratelette/pull/63
+  merge_commit: a839871a52a6f73e28794b0d350c0cc1f76cac13
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe1hY
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe58c
-  project_status: In Progress
+  project_status: Done
 scope:
   - generate reviewable local price ranges from private evidence
   - use current prices, Airbnb tips, and booked-history ADR evidence
@@ -33,3 +34,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-031-evidence-to-range-generation
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #63 merged evidence-to-range generation into dev.

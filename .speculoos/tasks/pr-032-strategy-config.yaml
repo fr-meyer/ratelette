@@ -1,0 +1,34 @@
+id: pr-032-strategy-config
+title: Strategy config for events, weekdays, costs, and owner constraints
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/64
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe71c
+  project_status: In Progress
+scope:
+  - load and validate private strategy JSON config
+  - support event/date-window rules
+  - support weak weekday rules
+  - support cost floors and owner min/max constraints by currency
+  - apply strategy adjustments to generated ranges in read-only reports
+out_of_scope:
+  - provider writes
+  - apply command
+  - real Le Reubell strategy config in git
+  - automatic event discovery
+  - production pilot decisions
+acceptance:
+  - strategy config schema is validated
+  - event windows and weekday rules adjust ranges
+  - floors/caps preserve valid min/target/max ordering
+  - conflicting constraints warn and keep original ranges
+  - CLI can render strategy-ranges text and JSON reports
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-032-strategy-config
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
