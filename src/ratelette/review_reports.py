@@ -27,6 +27,14 @@ TAG_EVENT_OR_HOLIDAY = "event-or-holiday"
 TAG_WEAK_WEEKDAY = "weak-weekday"
 TAG_WEEKEND = "weekend"
 
+BUCKET_NEAR_TERM = "near-term"
+BUCKET_LARGE_DELTA = "large-delta"
+BUCKET_CHRISTMAS_MARKET = "christmas-market"
+BUCKET_EVENT_OR_HOLIDAY = "event-or-holiday"
+BUCKET_WEAK_WEEKDAY = "weak-weekday"
+BUCKET_BELOW_FLOOR = "below-floor"
+BUCKET_AIRBNB_TIP_LARGE_DELTA = "airbnb-tip-large-delta"
+
 
 @dataclass(frozen=True)
 class PrioritizedPlanChange:
@@ -52,9 +60,14 @@ class PlanReviewReport:
     total_changes: int
     top_actions: list[PrioritizedPlanChange]
     needs_human_review: list[PrioritizedPlanChange]
+    action_buckets: dict[str, list[PrioritizedPlanChange]]
     counts: dict[str, dict[str, int]]
 
     def as_dict(self) -> dict[str, Any]:
+        bucket_counts = {
+            bucket: len(items)
+            for bucket, items in self.action_buckets.items()
+        }
         return {
             "schema_version": PLAN_REVIEW_REPORT_SCHEMA,
             "plan_id": self.plan_id,
@@ -63,10 +76,15 @@ class PlanReviewReport:
                 "total_changes": self.total_changes,
                 "top_actions": len(self.top_actions),
                 "needs_human_review": len(self.needs_human_review),
+                "action_buckets": bucket_counts,
                 "counts": self.counts,
             },
             "top_actions": [item.as_dict() for item in self.top_actions],
             "needs_human_review": [item.as_dict() for item in self.needs_human_review],
+            "action_buckets": {
+                bucket: [item.as_dict() for item in items]
+                for bucket, items in self.action_buckets.items()
+            },
         }
 
 
@@ -75,9 +93,12 @@ def build_plan_review_report(
     *,
     reference_date: date | str | None = None,
     top_limit: int = 20,
+    bucket_limit: int = 10,
 ) -> PlanReviewReport:
     if top_limit < 0:
         raise ValueError("top_limit must be non-negative")
+    if bucket_limit < 0:
+        raise ValueError("bucket_limit must be non-negative")
     ref_date = parse_reference_date(reference_date)
     prioritized = [
         prioritize_change(change, reference_date=ref_date)
@@ -98,6 +119,7 @@ def build_plan_review_report(
         total_changes=len(plan.changes),
         top_actions=prioritized[:top_limit],
         needs_human_review=needs_review,
+        action_buckets=build_action_buckets(prioritized, bucket_limit=bucket_limit),
         counts=build_counts(prioritized),
     )
 
@@ -211,6 +233,49 @@ def build_counts(items: list[PrioritizedPlanChange]) -> dict[str, dict[str, int]
     return counts
 
 
+def build_action_buckets(
+    items: list[PrioritizedPlanChange],
+    *,
+    bucket_limit: int,
+) -> dict[str, list[PrioritizedPlanChange]]:
+    candidates = {
+        BUCKET_NEAR_TERM: [
+            item for item in items
+            if item.urgency in {URGENCY_IMMEDIATE, URGENCY_NEAR_TERM}
+        ],
+        BUCKET_LARGE_DELTA: [
+            item for item in items
+            if RISK_LARGE_DELTA in item.change.risk_flags
+        ],
+        BUCKET_CHRISTMAS_MARKET: [
+            item for item in items
+            if TAG_CHRISTMAS_MARKET in item.tags
+        ],
+        BUCKET_EVENT_OR_HOLIDAY: [
+            item for item in items
+            if TAG_EVENT_OR_HOLIDAY in item.tags
+        ],
+        BUCKET_WEAK_WEEKDAY: [
+            item for item in items
+            if TAG_WEAK_WEEKDAY in item.tags
+        ],
+        BUCKET_BELOW_FLOOR: [
+            item for item in items
+            if item.change.reason == REASON_CURRENT_BELOW_LOCAL_MIN
+        ],
+        BUCKET_AIRBNB_TIP_LARGE_DELTA: [
+            item for item in items
+            if item.change.reason == REASON_AIRBNB_TIP_COMPATIBLE
+            and RISK_LARGE_DELTA in item.change.risk_flags
+        ],
+    }
+    return {
+        bucket: bucket_items[:bucket_limit]
+        for bucket, bucket_items in candidates.items()
+        if bucket_items
+    }
+
+
 def render_plan_review_json(report: PlanReviewReport) -> str:
     return json.dumps(report.as_dict(), indent=2, sort_keys=True) + "\n"
 
@@ -231,6 +296,9 @@ def render_plan_review_text(report: PlanReviewReport) -> str:
         "",
         "Counts by tag:",
         *render_counts(report.counts["tag"]),
+        "",
+        "Action buckets:",
+        *render_action_buckets(report.action_buckets),
         "",
         "Top actions:",
     ]
@@ -260,6 +328,22 @@ def render_items(items: list[PrioritizedPlanChange]) -> list[str]:
             f"{change.before_price}->{change.after_price} {change.currency} "
             f"[{item.urgency}; {change.reason}; risk={risks}; tags={tags}; review={review}; score={item.priority_score}]"
         )
+    return lines
+
+
+def render_action_buckets(action_buckets: dict[str, list[PrioritizedPlanChange]]) -> list[str]:
+    if not action_buckets:
+        return ["- none"]
+    lines: list[str] = []
+    for bucket in sorted(action_buckets):
+        lines.append(f"- {bucket}: {len(action_buckets[bucket])}")
+        for item in action_buckets[bucket][:5]:
+            change = item.change
+            lines.append(
+                f"  - {change.stay_date.isoformat()} {change.listing_id} "
+                f"{change.before_price}->{change.after_price} {change.currency} "
+                f"[{item.urgency}; score={item.priority_score}]"
+            )
     return lines
 
 

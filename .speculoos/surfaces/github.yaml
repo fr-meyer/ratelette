@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: null
-  issue: null
+  id: pr-024-read-only-provider-refresh-contracts
+  issue: https://github.com/fr-meyer/ratelette/issues/49
   pull_request: null
-  project_item: null
+  project_item: https://github.com/users/fr-meyer/projects/3
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -36,3 +36,11 @@ notes:
   - "2026-06-22 PR #29 promoted prioritized review reports to `main`; `main` and `dev` were aligned at `d43c684670f4b977b3e529d2df7a0fa5c088a974`."
   - "2026-06-22 PR #32 promoted freshness/current-state hardening to `main`; `main` and `dev` were aligned at `ff1a5154902daaa10f2c17efc25386ee7f90b241`."
   - "2026-06-22 PR #34 added Nowistay read-only refresh normalization and merged to `dev` at `9b961185d87743a468424b5ded79ee9eb34ee1a8`; Issue #33 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #35 closed PR-018 metadata and merged to `dev` at `91fbf6a3f8a8d70b5b11b5555eb8bfbb17ea8cb1`."
+  - "2026-06-22 PR #36 promoted the Nowistay refresh snapshot to `main`; `main` ended at `370cc17d09191246fbe41517d22f6f7002ba29aa`."
+  - "2026-06-22 PR #38 added the approval/audit ledger and merged to `dev` at `8ce4fd118dc1a81804dd8f8302f9f519f735c45f`; Issue #37 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #40 added review report action buckets and merged to `dev` at `d217231296c6ca90fff7f18f074e35767c317c65`; Issue #39 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #42 added current-state report packs and merged to `dev` at `6f3fdad7f19b3ab4c0a8e94a59664bcd2983c139`; Issue #41 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #44 added append-only price history storage and merged to `dev` at `64d1509621ec72cd9abaaa8fab3952792df297b8`; Issue #43 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #46 added plan safety policy V2 and merged to `dev` at `39e712d43259de57a9509d1611308119ed0f8037`; Issue #45 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #48 added approval-ready plan export and merged to `dev` at `14d49ec1df8e469c931202cf64ed1dd59169a656`; Issue #47 and ProjectV2 items were marked Done."

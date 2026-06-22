@@ -1,0 +1,29 @@
+id: pr-019-review-report-v2
+title: Review report V2
+status: merged-to-dev
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/39
+  pull_request: https://github.com/fr-meyer/ratelette/pull/40
+  merge_commit: d217231296c6ca90fff7f18f074e35767c317c65
+  project_status: Done
+scope:
+  - add explicit action buckets to prioritized review reports
+  - group near-term, large-delta, Christmas-market, event, weak-weekday, below-floor, and Airbnb-tip large-delta cases
+  - keep existing top_actions and needs_human_review report fields
+  - expose a bucket limit for CLI review reports
+  - keep real report outputs in ignored private storage
+out_of_scope:
+  - provider writes
+  - apply command
+  - live provider refresh changes
+  - committing real operational report outputs
+acceptance:
+  - JSON reports include action_buckets and bucket counts
+  - text reports include an Action buckets section
+  - CLI accepts --bucket-limit for review reports
+  - synthetic tests cover V2 buckets and validation
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-019-review-report-v2

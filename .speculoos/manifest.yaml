@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: null
+canonical_task: pr-024-read-only-provider-refresh-contracts
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: null
+  working_branch: speculoos/pr-024-read-only-provider-refresh-contracts
   local_branches:
     dev: published
     main: published-evidence-trust-snapshot
 status:
-  phase: ready-for-next-task
+  phase: read-only-provider-refresh-contracts
   pret_a_coder: satisfied-local
   blocker_summary:
     - Private GitHub repository and Project surface have been created.
@@ -37,8 +37,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-018-read-only-live-refresh-adapters
-    result: passed on dev after PR #34 merge
+    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-024-read-only-provider-refresh-contracts
+    result: pending final validation for current branch
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec

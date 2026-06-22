@@ -1,0 +1,28 @@
+id: pr-020-current-state-report-pack
+title: Current-state report pack
+status: merged-to-dev
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/41
+  pull_request: https://github.com/fr-meyer/ratelette/pull/42
+  merge_commit: 6f3fdad7f19b3ab4c0a8e94a59664bcd2983c139
+  project_status: Done
+scope:
+  - add one read-only pack command for private current-state evidence
+  - generate trust, comparison, plan, review, and manifest artifacts
+  - write only caller-selected local/private output files
+  - record not-reviewable and failed states in the manifest
+out_of_scope:
+  - provider writes
+  - apply command
+  - live provider invocation
+  - committing real provider exports or generated private packs
+acceptance:
+  - pack command writes JSON and text report artifacts for reviewable evidence
+  - stale or inconsistent evidence writes a manifest and skips plan/review outputs
+  - missing evidence manifests fail closed with a local manifest when possible
+  - synthetic tests cover success and failure paths
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-020-current-state-report-pack

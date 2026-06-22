@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Iterable
@@ -17,6 +17,8 @@ from ratelette.ranges import parse_date, parse_datetime, parse_money
 
 PLAN_ENVELOPE_SCHEMA = "ratelette.plan_envelope/v1"
 RISK_LARGE_DELTA = "large-delta"
+APPROVAL_STATUS_REVIEWABLE = "reviewable"
+APPROVAL_STATUS_BLOCKED = "approval-blocked"
 
 
 class PlanRefusal(ValueError):
@@ -94,6 +96,8 @@ class PlanEnvelope:
     requires_human_approval: bool
     changes: list[PlanChange]
     approvals: list[ApprovalRecord]
+    approval_status: str = APPROVAL_STATUS_REVIEWABLE
+    approval_blockers: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -104,6 +108,8 @@ class PlanEnvelope:
             "writes_enabled": self.writes_enabled,
             "trusted_current_state": self.trusted_current_state,
             "requires_human_approval": self.requires_human_approval,
+            "approval_status": self.approval_status,
+            "approval_blockers": self.approval_blockers,
             "changes": [change.as_dict() for change in self.changes],
             "approvals": [approval.as_dict() for approval in self.approvals],
         }
