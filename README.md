@@ -33,6 +33,8 @@ The first provider connectors are also read-only. See `docs/pricelabs-readonly.m
 
 Airbnb price tips start as evidence ingestion, not browser automation. See `docs/airbnb-evidence.md`.
 
+Per-date local pricing guardrails are modeled as `local_min`, `target`, and `local_max` ranges. See `docs/price-ranges.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
