@@ -1,0 +1,25 @@
+id: pr-011-airbnb-tip-reconciliation
+title: Airbnb price-tip reconciliation
+status: local-implementation
+scope:
+  - compare Airbnb price-tip evidence against local ranges
+  - mark compatible tips as candidate targets
+  - flag below-floor tips as conflicts
+  - flag above-max tips as conflicts
+  - keep auto-follow disabled
+out_of_scope:
+  - Airbnb browser automation
+  - Airbnb setting writes
+  - screenshot storage in git
+  - provider writes
+  - committing real operational source files
+acceptance:
+  - in-range tips become candidate-target decisions
+  - below-floor tips become conflicts
+  - above-max tips become conflicts
+  - missing-range tips need review
+  - reconciliation report states auto_follow_enabled=false
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-011-airbnb-tip-reconciliation
