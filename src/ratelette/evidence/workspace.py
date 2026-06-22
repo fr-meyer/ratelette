@@ -6,6 +6,12 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from ratelette.airbnb_reconciliation import AirbnbReconciliationReport, reconcile_airbnb_tips
+from ratelette.booking_history import (
+    BookingHistoryRecord,
+    import_booking_history_csv,
+    import_booking_history_json,
+    summarize_booking_history,
+)
 from ratelette.comparison import (
     CurrentPrice,
     PriceComparisonReport,
@@ -33,6 +39,7 @@ class EvidenceWorkspaceManifest:
     ranges: tuple[Path, ...]
     current_prices: tuple[Path, ...]
     airbnb_tips: tuple[Path, ...]
+    booking_history: tuple[Path, ...]
 
     @property
     def root(self) -> Path:
@@ -50,6 +57,9 @@ class EvidenceWorkspaceManifest:
                     path.name if path.parent == self.root else str(path) for path in self.current_prices
                 ],
                 "airbnb_tips": [path.name if path.parent == self.root else str(path) for path in self.airbnb_tips],
+                "booking_history": [
+                    path.name if path.parent == self.root else str(path) for path in self.booking_history
+                ],
             },
         }
 
@@ -60,6 +70,7 @@ class LocalEvidenceBundle:
     ranges: list[PriceRange]
     current_prices: list[CurrentPrice]
     airbnb_tips: list[AirbnbPriceTipEvidence]
+    booking_history: list[BookingHistoryRecord]
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -71,6 +82,7 @@ class LocalEvidenceBundle:
                 "ranges": len(self.ranges),
                 "current_prices": len(self.current_prices),
                 "airbnb_tips": len(self.airbnb_tips),
+                "booking_history": len(self.booking_history),
             },
             "manifest": self.manifest.as_dict(),
         }
@@ -94,6 +106,12 @@ class LocalEvidenceBundle:
             self.ranges,
             listing_id=self.manifest.listing_id,
         )
+
+    def summarize_booking_history(self) -> dict[str, Any]:
+        payload = summarize_booking_history(self.booking_history)
+        payload["listing_id"] = self.manifest.listing_id
+        payload["property_id"] = self.manifest.property_id
+        return payload
 
 
 def load_evidence_workspace_manifest(path: str | Path) -> EvidenceWorkspaceManifest:
@@ -133,6 +151,11 @@ def load_evidence_workspace_manifest(path: str | Path) -> EvidenceWorkspaceManif
             root=manifest_path.parent,
             name="files.airbnb_tips",
         ),
+        booking_history=resolve_file_list(
+            files.get("booking_history"),
+            root=manifest_path.parent,
+            name="files.booking_history",
+        ),
     )
 
 
@@ -146,11 +169,13 @@ def load_local_evidence_bundle(
     ranges = load_price_ranges(manifest.ranges)
     current_prices = load_current_prices(manifest.current_prices)
     airbnb_tips = load_airbnb_tips(manifest.airbnb_tips)
+    booking_history = load_booking_history(manifest.booking_history)
     return LocalEvidenceBundle(
         manifest=manifest,
         ranges=ranges,
         current_prices=current_prices,
         airbnb_tips=airbnb_tips,
+        booking_history=booking_history,
     )
 
 
@@ -207,6 +232,23 @@ def load_airbnb_tips(paths: Iterable[Path]) -> list[AirbnbPriceTipEvidence]:
             raise EvidenceWorkspaceError(f"{path}: {exc}") from exc
         tips.extend(loaded)
     return tips
+
+
+def load_booking_history(paths: Iterable[Path]) -> list[BookingHistoryRecord]:
+    records: list[BookingHistoryRecord] = []
+    errors: list[str] = []
+    for path in paths:
+        text = read_text_file(path)
+        result = (
+            import_booking_history_json(text)
+            if path.suffix.lower() == ".json"
+            else import_booking_history_csv(text)
+        )
+        records.extend(result.booking_history)
+        errors.extend(format_import_errors(path, result.errors))
+    if errors:
+        raise EvidenceWorkspaceError("booking history import failed: " + "; ".join(errors))
+    return records
 
 
 def resolve_file_list(value: Any, *, root: Path, name: str) -> tuple[Path, ...]:

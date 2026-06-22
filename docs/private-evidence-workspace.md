@@ -24,7 +24,8 @@ Create a JSON manifest next to the private files:
   "files": {
     "ranges": ["ranges.csv"],
     "current_prices": ["current-prices.csv"],
-    "airbnb_tips": ["airbnb-tips.csv"]
+    "airbnb_tips": ["airbnb-tips.csv"],
+    "booking_history": ["booking-history.csv"]
   }
 }
 ```
@@ -56,6 +57,20 @@ Paths are resolved relative to the manifest file. Absolute paths are accepted fo
 
 Screenshot files themselves should remain private and ignored. The committed code stores only references supplied in private manifests or report output.
 
+`booking_history` accepts CSV or JSON rows with:
+
+- `listing_id`
+- `stay_date` or `date`
+- `occupancy_status` or `status`
+- `currency`
+- `adr` and/or `revenue` for booked rows
+- `nights`
+- `source`
+- `evidence_ref`
+- `observed_at` or `evidence_observed_at`
+
+The booking-history importer rejects guest/private columns such as guest names, emails, phone numbers, message text, and addresses.
+
 ## CLI
 
 Generate a private evidence summary:
@@ -75,6 +90,12 @@ Generate Airbnb price-tip reconciliation:
 
 ```bash
 ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report airbnb-reconciliation
+```
+
+Generate a booking-history, ADR, and occupancy summary:
+
+```bash
+ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report booking-history
 ```
 
 Normalize a private Nowistay read-only export into a current-price CSV that can be referenced by the manifest:
