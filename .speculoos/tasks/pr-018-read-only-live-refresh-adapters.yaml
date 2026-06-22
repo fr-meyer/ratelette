@@ -1,0 +1,32 @@
+id: pr-018-read-only-live-refresh-adapters
+title: Read-only live refresh adapters
+status: merged-to-dev
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/33
+  pull_request: https://github.com/fr-meyer/ratelette/pull/34
+  merge_commit: 9b961185d87743a468424b5ded79ee9eb34ee1a8
+  project_status: Done
+scope:
+  - add a safe Nowistay current-state refresh normalizer for private read-only exports
+  - normalize calendar/ARI rows into Ratelette current-price evidence
+  - record a narrow Nowistay MCP read-only tool allowlist for future live callers
+  - reject generic invocation and write-capable Nowistay tools
+  - keep real provider payloads and generated reports out of git
+out_of_scope:
+  - provider writes
+  - direct live Nowistay Gateway invocation from the CLI
+  - browser-based Airbnb tip scraping
+  - approval/audit ledger persistence
+  - committing real operational exports, screenshots, listing IDs, or reservation details
+acceptance:
+  - "`ratelette snapshot --nowistay-export ...` normalizes private JSON exports"
+  - normalized current-price CSV can feed private evidence manifests
+  - normalized state JSON remains a local review artifact
+  - malformed or empty Nowistay payloads fail closed"
+  - MCP tool allowlist rejects write-capable and generic invocation tools
+  - synthetic tests cover the CLI, normalizer, and allowlist"
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - PYTHONPATH=src python3 -m ratelette.cli snapshot --listing demo-listing --property-id demo-property --nowistay-export private/pr-018-smoke/nowistay-refresh-smoke.json --observed-at 2026-06-22T06:00:00Z --output-current-prices private/pr-018-smoke/nowistay-current-prices-smoke.csv --output-state private/pr-018-smoke/nowistay-current-state-smoke.json --format json
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-018-read-only-live-refresh-adapters
