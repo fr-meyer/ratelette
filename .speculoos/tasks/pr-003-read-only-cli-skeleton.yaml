@@ -13,11 +13,11 @@ out_of_scope:
   - pricing calculations
   - approval workflow
   - production write code
-  - `apply` command
+  - "`apply` command"
 acceptance:
-  - `ratelette snapshot --format json` reports read-only mode
-  - `snapshot`, `analyze`, `plan`, and `diff` commands exist
-  - no `apply` command exists
+  - "`ratelette snapshot --format json` reports read-only mode"
+  - "`snapshot`, `analyze`, `plan`, and `diff` commands exist"
+  - "no `apply` command exists"
   - unit tests pass
   - Python files compile
 validation:

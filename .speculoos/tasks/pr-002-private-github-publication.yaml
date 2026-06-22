@@ -1,10 +1,10 @@
 id: pr-002-private-github-publication
 title: Private GitHub publication
-status: blocked-auth
+status: partial-project-link-blocked
 scope:
-  - create private GitHub repository `fr-meyer/ratelette`
-  - push local `main` and `dev`
-  - set `main` as the default branch
+  - "create private GitHub repository `fr-meyer/ratelette`"
+  - "push local `main` and `dev`"
+  - "set `main` as the default branch"
   - create or link a private GitHub Project
   - mirror Speculoos task state to GitHub Issue/Project surfaces
 out_of_scope:
@@ -13,25 +13,41 @@ out_of_scope:
   - production write code
   - committing real Le Reubell operational data
 acceptance:
-  - repository exists at `fr-meyer/ratelette`
+  - "repository exists at `fr-meyer/ratelette`"
   - repository visibility is private
-  - `main` and `dev` are present remotely
-  - default branch is `main`
-  - GitHub Project is private and linked to the repository
-  - Speculoos GitHub surface metadata contains repo, issue, PR, and project references
+  - "`main` and `dev` are present remotely"
+  - "default branch is `main`"
+  - "GitHub Project is private and linked to the repository (blocked: Project exists, repository link rejected by available GitHub token lanes)"
+  - Speculoos GitHub surface metadata contains repo and project references
 attempts:
   - timestamp: 2026-06-22T01:31:00+09:00
     result: blocked
     evidence:
-      - GitHub connector profile is `fr-meyer`, but `fr-meyer/ratelette` returns 404.
+      - "GitHub connector profile is `fr-meyer`, but `fr-meyer/ratelette` returns 404."
       - GitHub connector exposes repository, branch, issue, file, and PR operations, but no repository-create operation.
-      - Container `gh auth status` reports unauthenticated.
+      - "Container `gh auth status` reports unauthenticated."
       - Mergeguez host bridge is healthy, but its repo allowlist does not include Ratelette and it has no repo-create command.
       - Mergeguez user token lane is not authorized.
       - Mergeguez project-token lane is authorized and can list user projects, but it only supports project operations.
       - Mac node `gh` check timed out through Gateway.
+  - timestamp: 2026-06-22T09:21:00+09:00
+    result: repository-created
+    evidence:
+      - Mergeguez user-token lane was authorized through GitHub device flow for `fr-meyer`.
+      - "`mergeguez repo-bootstrap ratelette --json` created private repo `fr-meyer/ratelette`."
+      - "Remote `main` was pushed at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
+      - "Remote `dev` was pushed at `abe9ad6eaf7d712f0448eb17debadd21be8288a4`."
+      - "GitHub reports visibility `private` and default branch `main`."
+      - "`mergeguez token-smoke ratelette --stateless enabled` minted a Ratelette installation token."
+  - timestamp: 2026-06-22T09:45:00+09:00
+    result: project-created-link-blocked
+    evidence:
+      - "`mergeguez project-create ratelette --title \"Ratelette\" --with-project-token --json` created ProjectV2 #3."
+      - "Project URL is `https://github.com/users/fr-meyer/projects/3`."
+      - "`project-link-repo ratelette 3 --as-user` failed because GitHub App user token cannot access the user ProjectV2."
+      - "`project-link-repo ratelette 3 --with-project-token` failed because the project-scoped token cannot resolve private repository `fr-meyer/ratelette`."
 next_steps:
-  - authorize a repo-create lane, or
-  - manually create the private empty GitHub repo `fr-meyer/ratelette`, then let Ratelette push and link surfaces.
+  - "link ProjectV2 #3 to `fr-meyer/ratelette` manually in GitHub UI, or add a token lane that can access both the personal ProjectV2 and the private repository."
+  - create GitHub issue/PR mirrors only after deciding the desired task-surface shape.
 validation:
   - scripts/speculoos-loop status --repo /home/node/.openclaw/repos/ratelette
