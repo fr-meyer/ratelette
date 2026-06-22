@@ -162,6 +162,63 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("choose only one provider input", stderr)
 
+    def test_snapshot_airbnb_capture_workflow_writes_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template_path = root / "airbnb-tips.csv"
+            state_path = root / "airbnb-capture.json"
+
+            code, output = self.run_cli(
+                "snapshot",
+                "--airbnb-capture-workflow",
+                "--listing",
+                "demo-listing",
+                "--property-id",
+                "demo-property",
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+                "--start-date",
+                "2026-12-24",
+                "--end-date",
+                "2026-12-25",
+                "--screenshot-prefix",
+                "screenshots/demo",
+                "--output-airbnb-template",
+                str(template_path),
+                "--output-state",
+                str(state_path),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.airbnb.capture_workflow/v1")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["summary"]["dates"], 2)
+            self.assertIn("2026-12-24,,EUR,2026-06-22T10:00:00+00:00,screenshots/demo/2026-12-24.png", template_path.read_text(encoding="utf-8"))
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertFalse(state["capture_rules"]["browser_automation_enabled"])
+
+    def test_snapshot_airbnb_capture_workflow_requires_listing_observed_at_and_dates(self):
+        code, _output, stderr = self.run_cli_with_stderr("snapshot", "--airbnb-capture-workflow")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--listing", stderr)
+        self.assertIn("--observed-at", stderr)
+
+        code, _output, stderr = self.run_cli_with_stderr(
+            "snapshot",
+            "--airbnb-capture-workflow",
+            "--listing",
+            "demo-listing",
+            "--observed-at",
+            "2026-06-22T10:00:00Z",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("at least one --date", stderr)
+
     def test_snapshot_pricelabs_live_writes_normalized_outputs(self):
         class FakePriceLabsClient:
             def __init__(self, credentials, *, base_url, timeout=30.0):
