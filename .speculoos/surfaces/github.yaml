@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-033-private-daily-workflow
-  issue: https://github.com/fr-meyer/ratelette/issues/66
-  pull_request: https://github.com/fr-meyer/ratelette/pull/67
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfB94
+  id: pr-034-write-path-design-spec
+  issue: https://github.com/fr-meyer/ratelette/issues/68
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfHYk
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -67,3 +67,5 @@ notes:
   - "2026-06-22 PR #65 added strategy configuration and merged to `dev` at `32f8b7269f7e865101aabb34a4a8d2da586584d9`; Issue #64 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #66 opened PR-033 for private daily workflow manifests; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfB94` is In Progress."
   - "2026-06-22 PR #67 opened for PR-033; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfFpM` is In Progress."
+  - "2026-06-22 PR #67 added private daily workflow manifests and merged to `dev` at `2d28c5453cdba79cd185d4296c6db43bc410f99b`; Issue #66 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #68 opened PR-034 for a write-path design spec; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfHYk` is In Progress."

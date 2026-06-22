@@ -1,12 +1,13 @@
 id: pr-033-private-daily-workflow
 title: Private daily snapshot and report workflow
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/66
   pull_request: https://github.com/fr-meyer/ratelette/pull/67
+  merge_commit: 2d28c5453cdba79cd185d4296c6db43bc410f99b
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfB94
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfFpM
-  project_status: In Progress
+  project_status: Done
 scope:
   - build private daily workflow manifests
   - include read-only snapshot and capture-template steps
@@ -33,3 +34,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-033-private-daily-workflow
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #67 merged private daily workflow manifests into dev.
