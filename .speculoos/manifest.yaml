@@ -1,19 +1,19 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-035-disabled-dry-run-apply
+canonical_task: null
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-035-disabled-dry-run-apply
+  working_branch: null
   local_branches:
-    dev: active-pr-035-base
+    dev: awaiting-write-capable-approval
     main: published-safety-approval-contract-snapshot
 status:
-  phase: disabled-dry-run-apply
-  pret_a_coder: satisfied-local
+  phase: awaiting-write-capable-approval
+  pret_a_coder: blocked-by-explicit-approval
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
     - PR-027 merged the PriceLabs live read-only refresh caller to dev.
@@ -24,8 +24,9 @@ status:
     - PR-032 merged strategy configuration to dev.
     - PR-033 merged private daily workflow manifests to dev.
     - PR-034 merged write-path design documentation to dev.
-    - PR-035 is active for a disabled dry-run apply skeleton only.
-    - Write-capable provider adapters still require a later explicit approval gate.
+    - PR-035 merged the disabled dry-run apply skeleton to dev.
+    - Ratelette remains private, read-only, and dry-run-only for execution.
+    - Write-capable provider adapters require a fresh explicit approval gate before work starts.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -45,8 +46,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-035-disabled-dry-run-apply
-    result: passed for PR-035 local implementation
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette
+    result: passed for write-approval-gate closeout
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -73,7 +74,7 @@ surfaces:
     authority: canonical
   github_issue:
     enabled: true
-    status: active
+    status: no-active-task
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: true
@@ -81,7 +82,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: open
+    status: no-active-pr
     base_branch: dev
     default_branch_when_published: main
   vibe_kanban:

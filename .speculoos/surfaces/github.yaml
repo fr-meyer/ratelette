@@ -1,6 +1,6 @@
 schema_version: 0.1
 project: Ratelette
-status: active
+status: awaiting-write-capable-approval
 repository:
   slug: fr-meyer/ratelette
   visibility: private
@@ -14,11 +14,7 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task:
-  id: pr-035-disabled-dry-run-apply
-  issue: https://github.com/fr-meyer/ratelette/issues/70
-  pull_request: https://github.com/fr-meyer/ratelette/pull/71
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfMek
+current_task: null
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -73,3 +69,6 @@ notes:
   - "2026-06-22 PR #69 added the write-path design spec and merged to `dev` at `7d57154dc38cb1a6835aff4314981e4b7611a766`; Issue #68 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #70 opened PR-035 for a disabled dry-run apply skeleton; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfMek` is In Progress."
   - "2026-06-22 PR #71 opened for PR-035; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfPpY` is In Progress."
+  - "2026-06-22 PR #71 added the disabled dry-run apply skeleton and merged to `dev` at `56074d1b0802e457db18cf9e1644d6a30719b38c`; Issue #70 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #72 opened a finite status closeout for the write-capable approval gate; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfRdo` is In Progress."
+  - "After PR-035, Ratelette is paused at the write-capable approval gate. The next provider writer/pilot task requires fresh explicit Franck approval."
