@@ -45,6 +45,8 @@ Review-only plan/diff envelopes are documented in `docs/plan-diff-envelope.md`.
 
 Private local evidence workspaces are supported for ignored CSV/JSON source files. See `docs/private-evidence-workspace.md`.
 
+Read-only recommendation plans can turn local reports into review-only target changes. See `docs/recommendation-plans.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
