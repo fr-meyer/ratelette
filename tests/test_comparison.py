@@ -9,6 +9,8 @@ from ratelette.comparison import (
     CurrentPrice,
     compare_prices,
     current_price_from_mapping,
+    import_current_prices_csv,
+    import_current_prices_json,
     render_price_comparison_json,
     render_price_comparison_text,
 )
@@ -60,6 +62,37 @@ class PriceComparisonTests(unittest.TestCase):
         self.assertEqual(current.currency, "EUR")
         self.assertEqual(current.stay_date.isoformat(), "2026-12-24")
 
+    def test_import_current_prices_csv_reports_rows(self):
+        result = import_current_prices_csv(
+            "listing_id,stay_date,currency,price,source,evidence_ref,observed_at\n"
+            "demo-listing,2026-12-24,EUR,240,fixture,fixture:1,2026-06-20T10:00:00Z\n"
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(len(result.current_prices), 1)
+
+    def test_import_current_prices_json_accepts_snapshot_shape(self):
+        result = import_current_prices_json(
+            json.dumps(
+                {
+                    "current_prices": [
+                        {
+                            "listing_id": "demo-listing",
+                            "date": "2026-12-24",
+                            "currency": "EUR",
+                            "current_price": "240",
+                            "source": "fixture",
+                            "evidence_ref": "fixture:1",
+                            "observed_at": "2026-06-20T10:00:00Z",
+                        }
+                    ]
+                }
+            )
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(result.current_prices[0].source, "fixture")
+
     def test_compare_marks_ok_price(self):
         report = compare_prices([self.make_current()], [self.make_range()])
 
@@ -85,6 +118,16 @@ class PriceComparisonTests(unittest.TestCase):
         report = compare_prices(
             [self.make_current(observed_at="2026-04-01T00:00:00Z")],
             [self.make_range()],
+            reference_date="2026-06-22",
+            max_evidence_age_days=30,
+        )
+
+        self.assertIn(FLAG_STALE_EVIDENCE, report.items[0].flags)
+
+    def test_compare_flags_stale_range_evidence(self):
+        report = compare_prices(
+            [self.make_current()],
+            [self.make_range(evidence_observed_at="2026-04-01T00:00:00Z")],
             reference_date="2026-06-22",
             max_evidence_age_days=30,
         )

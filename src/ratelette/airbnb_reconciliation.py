@@ -142,3 +142,18 @@ def reconcile_one_tip(
 
 def render_airbnb_reconciliation_json(report: AirbnbReconciliationReport) -> str:
     return json.dumps(report.as_dict(), indent=2, sort_keys=True) + "\n"
+
+
+def render_airbnb_reconciliation_text(report: AirbnbReconciliationReport) -> str:
+    payload = report.as_dict()
+    lines = [
+        "Ratelette Airbnb tip reconciliation",
+        f"Listing: {report.listing_id}",
+        f"Total: {payload['summary']['total']}",
+        "Auto-follow enabled: no",
+    ]
+    for decision in report.decisions:
+        flags = ",".join(decision.flags) if decision.flags else "ok"
+        tip = decision.price_tip if decision.price_tip is not None else "missing"
+        lines.append(f"{decision.date} tip={tip} {decision.currency or ''} [{decision.status}; {flags}]")
+    return "\n".join(lines) + "\n"

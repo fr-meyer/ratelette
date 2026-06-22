@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ratelette.local/schemas/evidence-workspace-v1.schema.json",
+  "title": "Ratelette private evidence workspace manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "listing_id", "files"],
+  "properties": {
+    "schema_version": {
+      "const": "ratelette.evidence_workspace/v1"
+    },
+    "listing_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "property_id": {
+      "type": ["string", "null"]
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ranges": {
+          "$ref": "#/$defs/pathList"
+        },
+        "current_prices": {
+          "$ref": "#/$defs/pathList"
+        },
+        "airbnb_tips": {
+          "$ref": "#/$defs/pathList"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "pathList": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
