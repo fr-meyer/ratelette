@@ -3,8 +3,9 @@ title: Private daily snapshot and report workflow
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/66
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/67
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfB94
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfFpM
   project_status: In Progress
 scope:
   - build private daily workflow manifests

@@ -10,6 +10,6 @@
 - [x] Run compile checks.
 - [x] Run diff check.
 - [x] Run Speculoos validation.
-- [ ] Commit PR-033 branch.
+- [x] Commit PR-033 branch.
 - [ ] Open and merge PR.
 - [ ] Mark GitHub Project items Done.
