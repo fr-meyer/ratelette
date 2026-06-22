@@ -363,6 +363,8 @@ class CliTests(unittest.TestCase):
                 str(manifest_path),
                 "--report",
                 "review",
+                "--bucket-limit",
+                "2",
                 "--format",
                 "json",
             )
@@ -371,6 +373,7 @@ class CliTests(unittest.TestCase):
         payload = json.loads(output)
         self.assertEqual(payload["schema_version"], "ratelette.plan_review_report/v1")
         self.assertIn("urgency", payload["summary"]["counts"])
+        self.assertIn("action_buckets", payload["summary"])
 
 
 if __name__ == "__main__":
