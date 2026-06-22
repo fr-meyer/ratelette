@@ -216,7 +216,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("--decision", stderr)
 
     def test_all_planned_commands_are_available(self):
-        for command in ("snapshot", "analyze", "plan", "diff"):
+        for command in ("snapshot", "analyze", "plan", "diff", "pack"):
             with self.subTest(command=command):
                 code, output = self.run_cli(command)
 
@@ -374,6 +374,100 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["schema_version"], "ratelette.plan_review_report/v1")
         self.assertIn("urgency", payload["summary"]["counts"])
         self.assertIn("action_buckets", payload["summary"])
+
+    def test_pack_writes_current_state_report_pack_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            output_dir = root / "reports-private" / "pack"
+
+            code, output = self.run_cli(
+                "pack",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--output-dir",
+                str(output_dir),
+                "--reference-date",
+                "2026-06-22",
+                "--max-evidence-age-days",
+                "7",
+                "--bucket-limit",
+                "2",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.current_state_report_pack/v1")
+            self.assertEqual(payload["status"], "complete")
+            self.assertFalse(payload["writes_enabled"])
+            output_names = {item["name"] for item in payload["outputs"]}
+            self.assertIn("trust-json", output_names)
+            self.assertIn("price-comparison-json", output_names)
+            self.assertIn("plan-json", output_names)
+            self.assertIn("review-json", output_names)
+            self.assertIn("manifest-json", output_names)
+            for item in payload["outputs"]:
+                self.assertTrue(Path(item["path"]).is_file(), item["path"])
+            manifest = json.loads((output_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "complete")
+
+    def test_pack_refuses_stale_evidence_but_writes_partial_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            (root / "current-prices.csv").write_text(
+                "listing_id,stay_date,currency,price,source,evidence_ref,observed_at\n"
+                "demo-listing,2026-12-24,EUR,250,fixture,fixture:1,2026-05-01T10:00:00Z\n",
+                encoding="utf-8",
+            )
+            output_dir = root / "reports-private" / "pack"
+
+            code, output = self.run_cli(
+                "pack",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--output-dir",
+                str(output_dir),
+                "--reference-date",
+                "2026-06-22",
+                "--max-evidence-age-days",
+                "7",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 2)
+            payload = json.loads(output)
+            self.assertEqual(payload["status"], "not-reviewable")
+            self.assertIn("stale-current-prices", payload["issues"])
+            output_names = {item["name"] for item in payload["outputs"]}
+            self.assertIn("trust-json", output_names)
+            self.assertIn("price-comparison-json", output_names)
+            self.assertNotIn("plan-json", output_names)
+            self.assertTrue((output_dir / "manifest.json").is_file())
+
+    def test_pack_writes_failure_manifest_for_missing_evidence_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_dir = root / "reports-private" / "pack"
+
+            code, output = self.run_cli(
+                "pack",
+                "--evidence-manifest",
+                str(root / "missing.json"),
+                "--output-dir",
+                str(output_dir),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 2)
+            payload = json.loads(output)
+            self.assertEqual(payload["status"], "failed")
+            self.assertTrue(payload["errors"])
+            self.assertTrue((output_dir / "manifest.json").is_file())
 
 
 if __name__ == "__main__":
