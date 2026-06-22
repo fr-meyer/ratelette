@@ -36,6 +36,7 @@ from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_cu
 from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
 from ratelette.connectors.pricelabs import DEFAULT_BASE_URL, PriceLabsClient, PriceLabsCredentials, PriceLabsError
 from ratelette.pricelabs_refresh import fetch_pricelabs_live_refresh
+from ratelette.range_generation import render_generated_ranges_json, render_generated_ranges_text
 from ratelette.recommendations import (
     build_price_recommendations,
     recommendations_to_proposed_targets,
@@ -68,7 +69,14 @@ READ_ONLY_COMMANDS = {
     "export-approval": "Write a private approval-review package without provider writes.",
 }
 
-ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust", "booking-history")
+ANALYZE_REPORTS = (
+    "summary",
+    "price-comparison",
+    "airbnb-reconciliation",
+    "trust",
+    "booking-history",
+    "generated-ranges",
+)
 
 
 @dataclass(frozen=True)
@@ -119,6 +127,16 @@ def build_parser() -> argparse.ArgumentParser:
                 "--max-evidence-age-days",
                 type=int,
                 help="Flag or reject stale evidence older than this many days.",
+            )
+            command_parser.add_argument(
+                "--range-floor-ratio",
+                default="0.85",
+                help="Floor ratio used by --report generated-ranges.",
+            )
+            command_parser.add_argument(
+                "--range-ceiling-ratio",
+                default="1.20",
+                help="Ceiling ratio used by --report generated-ranges.",
             )
         if command == "snapshot":
             command_parser.add_argument(
@@ -492,6 +510,22 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
             render_booking_history_json(bundle.booking_history)
             if args.format == "json"
             else render_booking_history_text(bundle.booking_history)
+        )
+        return 0
+
+    if args.report == "generated-ranges":
+        try:
+            report = bundle.generate_price_ranges(
+                floor_ratio=args.range_floor_ratio,
+                ceiling_ratio=args.range_ceiling_ratio,
+            )
+        except ValueError as exc:
+            stderr.write(f"ratelette analyze: {exc}\n")
+            return 2
+        stdout.write(
+            render_generated_ranges_json(report)
+            if args.format == "json"
+            else render_generated_ranges_text(report)
         )
         return 0
 
