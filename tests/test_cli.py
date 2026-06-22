@@ -147,8 +147,76 @@ class CliTests(unittest.TestCase):
         self.assertIn("normalization failed", stderr)
         self.assertIn("row 1", stderr)
 
+    def test_approval_record_and_list_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path = root / "plan.json"
+            ledger_path = root / "approvals.jsonl"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.plan_envelope/v1",
+                        "id": "plan-1",
+                        "mode": "review-only",
+                        "writes_enabled": False,
+                        "changes": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "approval",
+                "--ledger",
+                str(ledger_path),
+                "--record",
+                "--plan",
+                str(plan_path),
+                "--approver",
+                "demo-approver",
+                "--decision",
+                "approved",
+                "--decided-at",
+                "2026-06-22T10:00:00Z",
+                "--evidence-ref",
+                "review:1",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["summary"]["records"], 1)
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["records"][0]["plan_id"], "plan-1")
+
+            code, output = self.run_cli(
+                "approval",
+                "--ledger",
+                str(ledger_path),
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["summary"]["counts"]["approved"], 1)
+
+    def test_approval_record_requires_local_metadata(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "approval",
+            "--ledger",
+            "approvals.jsonl",
+            "--record",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--plan", stderr)
+        self.assertIn("--approver", stderr)
+        self.assertIn("--decision", stderr)
+
     def test_all_planned_commands_are_available(self):
-        for command in ("snapshot", "analyze", "plan", "diff"):
+        for command in ("snapshot", "analyze", "plan", "diff", "pack", "export-approval"):
             with self.subTest(command=command):
                 code, output = self.run_cli(command)
 
@@ -295,6 +363,8 @@ class CliTests(unittest.TestCase):
                 str(manifest_path),
                 "--report",
                 "review",
+                "--bucket-limit",
+                "2",
                 "--format",
                 "json",
             )
@@ -303,6 +373,196 @@ class CliTests(unittest.TestCase):
         payload = json.loads(output)
         self.assertEqual(payload["schema_version"], "ratelette.plan_review_report/v1")
         self.assertIn("urgency", payload["summary"]["counts"])
+        self.assertIn("action_buckets", payload["summary"])
+
+    def test_pack_writes_current_state_report_pack_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            output_dir = root / "reports-private" / "pack"
+
+            code, output = self.run_cli(
+                "pack",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--output-dir",
+                str(output_dir),
+                "--reference-date",
+                "2026-06-22",
+                "--max-evidence-age-days",
+                "7",
+                "--bucket-limit",
+                "2",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.current_state_report_pack/v1")
+            self.assertEqual(payload["status"], "complete")
+            self.assertFalse(payload["writes_enabled"])
+            output_names = {item["name"] for item in payload["outputs"]}
+            self.assertIn("trust-json", output_names)
+            self.assertIn("price-comparison-json", output_names)
+            self.assertIn("plan-json", output_names)
+            self.assertIn("review-json", output_names)
+            self.assertIn("manifest-json", output_names)
+            for item in payload["outputs"]:
+                self.assertTrue(Path(item["path"]).is_file(), item["path"])
+            manifest = json.loads((output_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "complete")
+
+    def test_pack_refuses_stale_evidence_but_writes_partial_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            (root / "current-prices.csv").write_text(
+                "listing_id,stay_date,currency,price,source,evidence_ref,observed_at\n"
+                "demo-listing,2026-12-24,EUR,250,fixture,fixture:1,2026-05-01T10:00:00Z\n",
+                encoding="utf-8",
+            )
+            output_dir = root / "reports-private" / "pack"
+
+            code, output = self.run_cli(
+                "pack",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--output-dir",
+                str(output_dir),
+                "--reference-date",
+                "2026-06-22",
+                "--max-evidence-age-days",
+                "7",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 2)
+            payload = json.loads(output)
+            self.assertEqual(payload["status"], "not-reviewable")
+            self.assertIn("stale-current-prices", payload["issues"])
+            output_names = {item["name"] for item in payload["outputs"]}
+            self.assertIn("trust-json", output_names)
+            self.assertIn("price-comparison-json", output_names)
+            self.assertNotIn("plan-json", output_names)
+            self.assertTrue((output_dir / "manifest.json").is_file())
+
+    def test_pack_writes_failure_manifest_for_missing_evidence_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_dir = root / "reports-private" / "pack"
+
+            code, output = self.run_cli(
+                "pack",
+                "--evidence-manifest",
+                str(root / "missing.json"),
+                "--output-dir",
+                str(output_dir),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 2)
+            payload = json.loads(output)
+            self.assertEqual(payload["status"], "failed")
+            self.assertTrue(payload["errors"])
+            self.assertTrue((output_dir / "manifest.json").is_file())
+
+    def test_export_approval_writes_review_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            code, plan_output = self.run_cli(
+                "plan",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--format",
+                "json",
+            )
+            self.assertEqual(code, 0)
+            plan_path = root / "plan.json"
+            plan_path.write_text(plan_output, encoding="utf-8")
+            output_dir = root / "reports-private" / "approval"
+
+            code, output = self.run_cli(
+                "export-approval",
+                "--plan",
+                str(plan_path),
+                "--output-dir",
+                str(output_dir),
+                "--evidence-link",
+                "trust.json",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.approval_ready_export/v1")
+            self.assertEqual(payload["status"], "approval-ready")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertIn("hash", payload["plan"])
+            self.assertEqual(payload["evidence_links"], ["trust.json"])
+            self.assertTrue((output_dir / "package.json").is_file())
+            self.assertTrue((output_dir / "summary.md").is_file())
+            self.assertTrue((output_dir / "approval-form.md").is_file())
+
+    def test_export_approval_marks_safety_blockers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path = root / "plan.json"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.plan_envelope/v1",
+                        "id": "plan-1",
+                        "created_at": "2026-06-22T10:00:00Z",
+                        "mode": "review-only",
+                        "writes_enabled": False,
+                        "requires_human_approval": True,
+                        "approval_status": "reviewable",
+                        "approval_blockers": [],
+                        "changes": [],
+                        "approvals": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            safety_path = root / "safety.json"
+            safety_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.plan_safety_report/v1",
+                        "status": "approval-blocked",
+                        "approval_blocked": True,
+                        "blocking_codes": ["missing-previous-state"],
+                        "summary": {"issues": 1},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output_dir = root / "reports-private" / "approval"
+
+            code, output = self.run_cli(
+                "export-approval",
+                "--plan",
+                str(plan_path),
+                "--safety-report",
+                str(safety_path),
+                "--output-dir",
+                str(output_dir),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["status"], "approval-blocked")
+            self.assertTrue(payload["approval_blocked"])
+            self.assertIn("missing-previous-state", payload["approval_form"]["approval_blockers"])
+            form = (output_dir / "approval-form.md").read_text(encoding="utf-8")
+            self.assertIn("Approval blocked: yes", form)
 
 
 if __name__ == "__main__":

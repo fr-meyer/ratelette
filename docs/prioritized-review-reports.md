@@ -21,5 +21,12 @@ It also includes:
 
 - `top_actions`: the highest-priority changes by urgency, risk, date context, and price movement;
 - `needs_human_review`: changes that deserve manual attention before approval, especially large deltas, near-term dates, and Christmas-market or event dates.
+- `action_buckets`: focused groups for near-term dates, large deltas, Christmas-market dates, event/holiday dates, weak weekdays, below-floor changes, and Airbnb-tip large-delta cases.
+
+Use `--bucket-limit` to control how many changes appear inside each action bucket:
+
+```bash
+ratelette plan --evidence-manifest private/example-lodge/manifest.json --report review --bucket-limit 5
+```
 
 Reports built from real Example Lodge evidence should be written under ignored private folders such as `private/` or `reports-private/`. They are decision-support artifacts only; they do not enable writes.

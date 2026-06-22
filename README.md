@@ -25,6 +25,7 @@ ratelette snapshot
 ratelette analyze
 ratelette plan
 ratelette diff
+ratelette pack
 ```
 
 There is intentionally no `apply` command yet. Provider writes are deferred to a later explicitly approved Speculoos task.
@@ -52,6 +53,18 @@ Read-only recommendation plans can turn local reports into review-only target ch
 Prioritized review reports group review-only plans by urgency, risk, date context, and reason. See `docs/prioritized-review-reports.md`.
 
 Evidence trust reports classify private bundles as reviewable or not reviewable before planning. See `docs/evidence-trust.md`.
+
+Local approval decisions can be recorded as audit-only JSONL entries. See `docs/approval-audit-ledger.md`.
+
+Current-state report packs regenerate trust, comparison, plan, and prioritized review outputs into ignored private storage. See `docs/current-state-report-pack.md`.
+
+Append-only local price history stores preserve previous trusted current prices before later approval/write workflows. See `docs/price-history-store.md`.
+
+Plan safety policy marks review-only plans as reviewable or approval-blocked based on previous-state and delta rules. See `docs/plan-safety-policy.md`.
+
+Approval-ready exports package a plan, safety status, evidence links, risk flags, and approval form stub for private human review. See `docs/approval-ready-export.md`.
+
+Provider refresh contracts define the read-only PriceLabs/Nowistay live-caller boundary and reject generic invocation/write-capable tools. See `docs/provider-refresh-contracts.md`.
 
 ## Publication Policy
 
