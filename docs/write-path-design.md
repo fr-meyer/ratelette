@@ -1,10 +1,11 @@
 # Write Path Design
 
-This document defines the future Ratelette write path. It is design-only. The current code must remain read-only unless a later Speculoos task explicitly adds and validates disabled/dry-run behavior or write-capable adapters.
+This document defines the future Ratelette write path. Provider writes remain out of scope. The current code may include disabled/dry-run behavior, but write-capable adapters require a later explicitly approved Speculoos task.
 
 ## Current Status
 
 - Provider writes are disabled.
+- `ratelette apply` supports local `--dry-run` artifacts only.
 - No production write adapter is implemented.
 - No provider settings are changed by Ratelette.
 - Approval exports and ledgers are review artifacts, not execution authority.
