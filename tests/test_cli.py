@@ -1,9 +1,11 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ratelette.cli import main
 
@@ -146,6 +148,109 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("normalization failed", stderr)
         self.assertIn("row 1", stderr)
+
+    def test_snapshot_rejects_multiple_provider_inputs(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "snapshot",
+            "--listing",
+            "demo-listing",
+            "--nowistay-export",
+            "nowistay.json",
+            "--pricelabs-live",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("choose only one provider input", stderr)
+
+    def test_snapshot_pricelabs_live_writes_normalized_outputs(self):
+        class FakePriceLabsClient:
+            def __init__(self, credentials, *, base_url, timeout=30.0):
+                self.credentials = credentials
+                self.base_url = base_url
+                self.timeout = timeout
+
+            def snapshot(self, *, pms, listing_id, reason=False, include_neighborhood=False):
+                return {
+                    "schema_version": "ratelette.pricelabs.snapshot/v1",
+                    "listing": {"pms": pms, "id": listing_id},
+                    "listing_prices": {
+                        "prices": [
+                            {"date": "2026-12-01", "price": 180, "currency": "EUR"},
+                        ]
+                    },
+                    "include_neighborhood": include_neighborhood,
+                    "reason": reason,
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current_prices_path = root / "current-prices.csv"
+            state_path = root / "pricelabs-state.json"
+            with patch.dict(os.environ, {"RATELETTE_TEST_PRICELABS_KEY": "super-secret"}), patch(
+                "ratelette.cli.PriceLabsClient",
+                FakePriceLabsClient,
+            ):
+                code, output = self.run_cli(
+                    "snapshot",
+                    "--listing",
+                    "demo-listing",
+                    "--property-id",
+                    "demo-property",
+                    "--pricelabs-live",
+                    "--pms",
+                    "channex",
+                    "--observed-at",
+                    "2026-06-22T10:00:00Z",
+                    "--pricelabs-api-key-env",
+                    "RATELETTE_TEST_PRICELABS_KEY",
+                    "--output-current-prices",
+                    str(current_prices_path),
+                    "--output-state",
+                    str(state_path),
+                    "--format",
+                    "json",
+                )
+
+            self.assertEqual(code, 0)
+            self.assertNotIn("super-secret", output)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.pricelabs.current_state/v1")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["summary"]["current_prices"], 1)
+            self.assertNotIn("snapshot", payload)
+            self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(state["summary"]["items"], 1)
+            self.assertIn("snapshot", state)
+            self.assertNotIn("super-secret", state_path.read_text(encoding="utf-8"))
+
+    def test_snapshot_pricelabs_live_requires_metadata_and_key(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "snapshot",
+            "--pricelabs-live",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--listing", stderr)
+        self.assertIn("--pms", stderr)
+        self.assertIn("--observed-at", stderr)
+
+        with patch.dict(os.environ, {}, clear=True):
+            code, _output, stderr = self.run_cli_with_stderr(
+                "snapshot",
+                "--pricelabs-live",
+                "--listing",
+                "demo-listing",
+                "--pms",
+                "channex",
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+                "--pricelabs-api-key-env",
+                "RATELETTE_TEST_PRICELABS_KEY",
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("missing PriceLabs API key env var: RATELETTE_TEST_PRICELABS_KEY", stderr)
 
     def test_approval_record_and_list_json(self):
         with tempfile.TemporaryDirectory() as tmp:
