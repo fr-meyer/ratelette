@@ -1,0 +1,31 @@
+id: pr-034-write-path-design-spec
+title: Write-path design spec only
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/68
+  pull_request: https://github.com/fr-meyer/ratelette/pull/69
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfHYk
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfKfo
+  project_status: In Progress
+scope:
+  - document future write-path architecture
+  - document explicit approval gates
+  - document dry-run, after-snapshot, rollback, and pilot requirements
+  - keep runtime provider writes unchanged
+out_of_scope:
+  - provider write adapters
+  - apply command
+  - live credentials
+  - production pilot
+acceptance:
+  - design doc defines future write gates
+  - doc states current Ratelette remains read-only
+  - no executable write code is added
+  - existing no-apply behavior is preserved
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-034-write-path-design-spec
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.

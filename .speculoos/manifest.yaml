@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-033-private-daily-workflow
+canonical_task: pr-034-write-path-design-spec
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-033-private-daily-workflow
+  working_branch: speculoos/pr-034-write-path-design-spec
   local_branches:
-    dev: active-pr-033-base
+    dev: active-pr-034-base
     main: published-safety-approval-contract-snapshot
 status:
-  phase: private-daily-workflow
+  phase: write-path-design-spec
   pret_a_coder: satisfied-local
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
@@ -22,7 +22,8 @@ status:
     - PR-030 merged booking history, ADR, and occupancy imports to dev.
     - PR-031 merged evidence-to-range generation to dev.
     - PR-032 merged strategy configuration to dev.
-    - PR-033 is active for private daily workflow manifests.
+    - PR-033 merged private daily workflow manifests to dev.
+    - PR-034 is active for write-path design documentation only.
     - Production write code still requires a later explicit Speculoos task.
 publication_policy:
   repository_visibility: private
@@ -43,8 +44,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-033-private-daily-workflow
-    result: passed for PR-033 local implementation
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-034-write-path-design-spec
+    result: passed for PR-034 local implementation
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
