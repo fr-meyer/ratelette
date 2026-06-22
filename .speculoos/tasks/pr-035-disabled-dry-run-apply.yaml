@@ -1,0 +1,30 @@
+id: pr-035-disabled-dry-run-apply
+title: Disabled dry-run apply skeleton
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/70
+  pull_request: null
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfMek
+  project_status: In Progress
+scope:
+  - add disabled apply command surface
+  - support local dry-run artifacts only
+  - render provider-neutral/provider-preview payloads without write endpoints
+  - document the dry-run approval boundary
+out_of_scope:
+  - provider write adapters
+  - live apply mode
+  - write credentials
+  - production pilot
+acceptance:
+  - apply without --dry-run refuses with an approval-gate error
+  - dry-run apply writes local execution-envelope and checklist artifacts
+  - dry-run artifacts keep writes_enabled=false and provider_writes_enabled=false
+  - no provider write endpoint or credential requirement is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-035-disabled-dry-run-apply
+notes:
+  - Franck approved continuing through dry-run work and asking again before write-capable provider work.

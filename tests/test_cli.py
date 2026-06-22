@@ -393,13 +393,86 @@ class CliTests(unittest.TestCase):
                 self.assertIn(f"Ratelette {command}", output)
                 self.assertIn("Writes enabled: no", output)
 
-    def test_apply_command_does_not_exist(self):
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
-            main(("apply",))
+    def test_apply_without_dry_run_is_disabled(self):
+        code, _output, stderr = self.run_cli_with_stderr("apply")
 
-        self.assertNotEqual(raised.exception.code, 0)
-        self.assertIn("invalid choice", stderr.getvalue())
+        self.assertEqual(code, 2)
+        self.assertIn("write-capable apply is not approved", stderr)
+
+    def test_apply_dry_run_requires_local_inputs(self):
+        code, _output, stderr = self.run_cli_with_stderr("apply", "--dry-run")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--plan", stderr)
+        self.assertIn("--output-dir", stderr)
+
+    def test_apply_dry_run_writes_local_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path = root / "plan.json"
+            output_dir = root / "reports-private" / "apply-dry-run"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.plan_envelope/v1",
+                        "id": "plan-1",
+                        "created_at": "2026-06-22T10:00:00Z",
+                        "mode": "review-only",
+                        "writes_enabled": False,
+                        "requires_human_approval": True,
+                        "approval_status": "reviewable",
+                        "approval_blockers": [],
+                        "changes": [
+                            {
+                                "listing_id": "demo-listing",
+                                "stay_date": "2026-12-24",
+                                "currency": "EUR",
+                                "before_price": "250",
+                                "after_price": "280",
+                                "delta": "30",
+                                "delta_percent": "0.1200",
+                                "reason": "holiday demand",
+                                "evidence_ref": "review:1",
+                                "risk_flags": [],
+                            }
+                        ],
+                        "approvals": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "apply",
+                "--dry-run",
+                "--plan",
+                str(plan_path),
+                "--output-dir",
+                str(output_dir),
+                "--provider",
+                "pricelabs",
+                "--generated-at",
+                "2026-06-22T10:15:00Z",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.apply_dry_run/v1")
+            self.assertEqual(payload["mode"], "dry-run")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertFalse(payload["provider_writes_enabled"])
+            self.assertFalse(payload["live_apply_approved"])
+            self.assertEqual(payload["provider"], "pricelabs")
+            self.assertEqual(payload["summary"]["changes"], 1)
+            self.assertEqual(payload["provider_payloads"][0]["write_endpoint"], None)
+            self.assertFalse(payload["provider_payloads"][0]["credential_required"])
+            self.assertTrue((output_dir / "execution-envelope.json").is_file())
+            self.assertTrue((output_dir / "checklist.md").is_file())
+            checklist = (output_dir / "checklist.md").read_text(encoding="utf-8")
+            self.assertIn("Provider writes enabled: no", checklist)
+            self.assertIn("write-capable provider adapter requires a separate explicit approval", checklist)
 
     def test_analyze_evidence_manifest_summary_json(self):
         with tempfile.TemporaryDirectory() as tmp:

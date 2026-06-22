@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-034-write-path-design-spec
-  issue: https://github.com/fr-meyer/ratelette/issues/68
-  pull_request: https://github.com/fr-meyer/ratelette/pull/69
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfHYk
+  id: pr-035-disabled-dry-run-apply
+  issue: https://github.com/fr-meyer/ratelette/issues/70
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfMek
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -70,3 +70,5 @@ notes:
   - "2026-06-22 PR #67 added private daily workflow manifests and merged to `dev` at `2d28c5453cdba79cd185d4296c6db43bc410f99b`; Issue #66 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #68 opened PR-034 for a write-path design spec; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfHYk` is In Progress."
   - "2026-06-22 PR #69 opened for PR-034; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfKfo` is In Progress."
+  - "2026-06-22 PR #69 added the write-path design spec and merged to `dev` at `7d57154dc38cb1a6835aff4314981e4b7611a766`; Issue #68 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #70 opened PR-035 for a disabled dry-run apply skeleton; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfMek` is In Progress."

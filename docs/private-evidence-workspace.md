@@ -137,4 +137,4 @@ ratelette snapshot \
   --output-state private/demo/nowistay-current-state.json
 ```
 
-All commands are read-only. There is still no provider write or `apply` command.
+All evidence commands are read-only. `ratelette apply` can only generate disabled local dry-run artifacts and cannot write provider state.
