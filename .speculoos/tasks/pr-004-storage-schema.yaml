@@ -1,0 +1,23 @@
+id: pr-004-storage-schema
+title: Storage schema and snapshot envelope
+status: local-implementation
+scope:
+  - add SQLite schema initialization
+  - add immutable snapshot record helpers
+  - add versioned snapshot JSON envelope schema
+  - test storage behavior with in-memory SQLite
+out_of_scope:
+  - real provider payload ingestion
+  - persistence of production data
+  - migrations beyond schema version 1
+  - plan approval workflow
+  - provider writes
+acceptance:
+  - storage schema can be initialized locally
+  - snapshot records round-trip through SQLite
+  - snapshot envelopes carry a schema version
+  - tests do not create committed SQLite files or real data
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-004-storage-schema

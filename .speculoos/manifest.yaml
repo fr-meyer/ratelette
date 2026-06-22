@@ -1,21 +1,22 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-001-project-charter-and-safety-spec
+canonical_task: pr-007-airbnb-evidence-ingestion
 repository:
-  upstream: null
+  upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
-  local_path: null
+  local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-001-project-charter-and-safety-spec
+  working_branch: speculoos/pr-002-project-link-confirmed
   local_branches:
-    dev: aligned-with-main
-    main: aligned-with-dev
+    dev: published
+    main: published-stable-baseline
 status:
-  phase: charter-baseline-created
+  phase: airbnb-evidence-ingestion
   pret_a_coder: satisfied-local
   blocker_summary:
-    - No GitHub repository or Project surface has been created yet.
+    - Private GitHub repository and Project surface have been created.
+    - Private GitHub ProjectV2 #3 is linked to the repository.
     - No production write code is allowed in the current task.
 publication_policy:
   repository_visibility: private
@@ -41,7 +42,7 @@ validation:
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
-    result: ok; only warning is no upstream because repo is local-only
+    result: ok during local bootstrap; rerun after publication metadata update
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
@@ -67,8 +68,8 @@ surfaces:
     status: not-created
     file: .speculoos/surfaces/github.yaml
   github_project:
-    enabled: planned
-    status: not-created
+    enabled: true
+    status: created-repository-linked
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: planned
