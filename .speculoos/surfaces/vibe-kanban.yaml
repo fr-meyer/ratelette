@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-028-nowistay-live-readonly-refresh
+  id: pr-029-airbnb-readonly-capture-workflow
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
@@ -10,3 +10,4 @@ notes:
   - PR-026 leaves no active Vibe task pointer.
   - PR-027 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-028 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
+  - PR-029 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
