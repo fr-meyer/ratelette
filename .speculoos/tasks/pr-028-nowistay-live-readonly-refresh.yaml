@@ -1,12 +1,13 @@
 id: pr-028-nowistay-live-readonly-refresh
 title: Nowistay live read-only refresh caller
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/56
   pull_request: https://github.com/fr-meyer/ratelette/pull/57
+  merge_commit: 54f8486713580eaece17f67e5f034ef5ca9ec59f
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweh0Y
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwek1c
-  project_status: In Progress
+  project_status: Done
 scope:
   - add a live-ready Nowistay read-only tool transport
   - map only approved internal operations to named Nowistay read-only tool names
@@ -34,3 +35,4 @@ validation:
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
   - No Nowistay MCP tool is exposed to this Codex runtime, so PR-028 adds the safe runtime binding layer without a direct live smoke.
+  - PR #57 merged the Nowistay live read-only refresh caller into dev.

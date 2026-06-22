@@ -1,0 +1,34 @@
+id: pr-029-airbnb-readonly-capture-workflow
+title: Airbnb read-only evidence capture workflow
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/58
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwen4A
+  project_status: In Progress
+scope:
+  - add a read-only Airbnb capture workflow generator
+  - create private CSV templates for manual/browser-produced price-tip evidence
+  - create private JSON capture manifests
+  - keep screenshot references as metadata only
+  - document that browser automation, OCR, and provider writes remain out of scope
+out_of_scope:
+  - Airbnb browser automation
+  - Airbnb login or API integration
+  - screenshot OCR
+  - screenshot storage in git
+  - Airbnb settings writes
+  - guest messaging
+acceptance:
+  - CLI can generate templates from explicit dates or date windows
+  - generated CSV can be parsed by the existing Airbnb evidence parser
+  - workflow JSON is read-only and marks browser automation/provider writes disabled
+  - invalid date windows fail closed
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-029-airbnb-readonly-capture-workflow
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
