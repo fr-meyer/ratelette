@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-015-prioritized-review-reports
+canonical_task: pr-016-freshness-current-state-hardening
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-015-prioritized-review-reports
+  working_branch: speculoos/pr-016-freshness-current-state-hardening
   local_branches:
     dev: published
-    main: published-pricing-analysis-snapshot
+    main: published-prioritized-review-snapshot
 status:
-  phase: prioritized-review-reports
+  phase: freshness-current-state-hardening
   pret_a_coder: satisfied-local
   blocker_summary:
     - Private GitHub repository and Project surface have been created.
@@ -37,7 +37,7 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-015-prioritized-review-reports
+    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-016-freshness-current-state-hardening
     result: pending final validation for current branch
   preflight:
     status: passed
