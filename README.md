@@ -26,9 +26,10 @@ ratelette analyze
 ratelette plan
 ratelette diff
 ratelette pack
+ratelette apply --dry-run
 ```
 
-There is intentionally no `apply` command yet. Provider writes are deferred to a later explicitly approved Speculoos task.
+`ratelette apply` is intentionally disabled for live writes. Its only supported mode is `--dry-run`, which writes local preview artifacts and keeps `provider_writes_enabled=false`. Provider writes are deferred to a later explicitly approved Speculoos task.
 
 The first provider connectors are also read-only. See `docs/pricelabs-readonly.md` and `docs/nowistay-readonly.md`.
 
@@ -65,6 +66,8 @@ Plan safety policy marks review-only plans as reviewable or approval-blocked bas
 Approval-ready exports package a plan, safety status, evidence links, risk flags, and approval form stub for private human review. See `docs/approval-ready-export.md`.
 
 Provider refresh contracts define the read-only PriceLabs/Nowistay live-caller boundary and reject generic invocation/write-capable tools. See `docs/provider-refresh-contracts.md`.
+
+Disabled dry-run apply artifacts preview future execution envelopes without provider writes. See `docs/dry-run-apply.md`.
 
 ## Publication Policy
 

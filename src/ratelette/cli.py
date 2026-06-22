@@ -30,6 +30,12 @@ from ratelette.booking_history import (
     render_booking_history_json,
     render_booking_history_text,
 )
+from ratelette.apply_dry_run import (
+    SUPPORTED_DRY_RUN_PROVIDERS,
+    render_apply_dry_run_json,
+    render_apply_dry_run_text,
+    write_apply_dry_run,
+)
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.daily_workflow import (
     build_daily_workflow_plan,
@@ -410,6 +416,37 @@ def build_parser() -> argparse.ArgumentParser:
                 "--output-workflow",
                 help="Write the daily workflow JSON manifest to this private path.",
             )
+    apply_help = "Generate a local dry-run apply package; live provider writes are disabled."
+    apply_parser = subparsers.add_parser("apply", help=apply_help, description=apply_help)
+    apply_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Required. Generate local dry-run artifacts without provider writes.",
+    )
+    apply_parser.add_argument(
+        "--plan",
+        help="Path to a private review-only plan envelope JSON file.",
+    )
+    apply_parser.add_argument(
+        "--output-dir",
+        help="Private directory where dry-run apply artifacts will be written.",
+    )
+    apply_parser.add_argument(
+        "--provider",
+        choices=SUPPORTED_DRY_RUN_PROVIDERS,
+        default="provider-neutral",
+        help="Provider payload preview shape. Does not enable provider writes.",
+    )
+    apply_parser.add_argument(
+        "--generated-at",
+        help="ISO datetime for deterministic dry-run evidence.",
+    )
+    apply_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format.",
+    )
     return parser
 
 
@@ -959,6 +996,37 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
     return 0
 
 
+def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if not args.dry_run:
+        stderr.write(
+            "ratelette apply: write-capable apply is not approved; "
+            "use --dry-run to generate local preview artifacts only\n"
+        )
+        return 2
+    missing = []
+    if not args.plan:
+        missing.append("--plan")
+    if not args.output_dir:
+        missing.append("--output-dir")
+    if missing:
+        stderr.write(f"ratelette apply: {', '.join(missing)} required with --dry-run\n")
+        return 2
+
+    try:
+        payload = write_apply_dry_run(
+            plan_path=args.plan,
+            output_dir=args.output_dir,
+            provider=args.provider,
+            generated_at=args.generated_at,
+        )
+    except (OSError, ValueError) as exc:
+        stderr.write(f"ratelette apply: {exc}\n")
+        return 2
+
+    stdout.write(render_apply_dry_run_json(payload) if args.format == "json" else render_apply_dry_run_text(payload))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -991,6 +1059,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_approval_export(args, sys.stdout, sys.stderr)
     if args.command == "workflow":
         return run_daily_workflow(args, sys.stdout, sys.stderr)
+    if args.command == "apply":
+        return run_apply(args, sys.stdout, sys.stderr)
     result = build_result(args)
     write_result(result, args.format, sys.stdout)
     return 0
