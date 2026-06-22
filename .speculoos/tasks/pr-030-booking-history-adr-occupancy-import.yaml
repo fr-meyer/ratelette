@@ -3,8 +3,9 @@ title: Booking history, ADR, and occupancy import
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/60
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/61
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweuV0
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwezBQ
   project_status: In Progress
 scope:
   - add read-only booking-history CSV and JSON imports
