@@ -6,6 +6,9 @@
 tmp/
 data/
 private/
+local-evidence/
+evidence-private/
+reports-private/
 *.sqlite
 *.sqlite3
 *.db
