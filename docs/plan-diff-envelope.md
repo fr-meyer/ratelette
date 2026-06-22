@@ -17,6 +17,7 @@ Safety gates:
 - plans refuse stale current-state evidence;
 - plans refuse missing local ranges for proposed dates;
 - large deltas are flagged with `large-delta`;
+- plan safety policy can mark envelopes as `approval-blocked` when previous-state evidence is missing or deltas exceed configured thresholds;
 - envelopes keep `writes_enabled: false`;
 - envelopes require human approval and can carry explicit approval records.
 

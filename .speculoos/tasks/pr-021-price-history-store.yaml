@@ -1,10 +1,11 @@
 id: pr-021-price-history-store
 title: Price history store
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/43
-  pull_request: null
-  project_status: In Progress
+  pull_request: https://github.com/fr-meyer/ratelette/pull/44
+  merge_commit: 64d1509621ec72cd9abaaa8fab3952792df297b8
+  project_status: Done
 scope:
   - add append-only local current-price history storage
   - support SQLite history rows and JSONL sidecars

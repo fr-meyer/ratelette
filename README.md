@@ -60,6 +60,8 @@ Current-state report packs regenerate trust, comparison, plan, and prioritized r
 
 Append-only local price history stores preserve previous trusted current prices before later approval/write workflows. See `docs/price-history-store.md`.
 
+Plan safety policy marks review-only plans as reviewable or approval-blocked based on previous-state and delta rules. See `docs/plan-safety-policy.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
