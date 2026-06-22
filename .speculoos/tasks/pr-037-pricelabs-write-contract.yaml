@@ -1,0 +1,29 @@
+id: pr-037-pricelabs-write-contract
+title: PriceLabs write contract and approval boundaries
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/74
+  pull_request: null
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfaOY
+  project_status: In Progress
+scope:
+  - document official PriceLabs Customer API write candidate
+  - document payload shape and restricted first-writer subset
+  - document read-after-write evidence
+  - document local limits, errors, and forbidden operations
+out_of_scope:
+  - writer adapter
+  - live apply
+  - provider credentials
+  - production pilot
+acceptance:
+  - contract distinguishes Customer API DSO writes from PMS integration APIs
+  - contract identifies write, read-after-write, and rollback candidate routes
+  - contract states no live write is approved by this task
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-037-pricelabs-write-contract
+notes:
+  - Franck approved building write-capable machinery while requiring fresh explicit approval before live writes.
