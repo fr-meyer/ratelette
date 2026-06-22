@@ -14,7 +14,7 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 ## Current State
 
-This repository currently contains the project charter, safety model, storage model, and Speculoos metadata only. It does not contain live API write code.
+This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, and Speculoos metadata. It does not contain live API write code.
 
 ## CLI Shape
 
@@ -42,6 +42,10 @@ Current/exported prices can be compared against local ranges with the report sha
 Airbnb price-tip evidence can be reconciled against local ranges without auto-following tips. See `docs/airbnb-tip-reconciliation.md`.
 
 Review-only plan/diff envelopes are documented in `docs/plan-diff-envelope.md`.
+
+Private local evidence workspaces are supported for ignored CSV/JSON source files. See `docs/private-evidence-workspace.md`.
+
+Read-only recommendation plans can turn local reports into review-only target changes. See `docs/recommendation-plans.md`.
 
 ## Publication Policy
 
