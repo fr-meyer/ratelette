@@ -1,0 +1,27 @@
+id: pr-023-approval-ready-plan-export
+title: Approval-ready plan export
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/47
+  pull_request: null
+  project_status: In Progress
+scope:
+  - export private/local plan review package
+  - include plan summary, diff, evidence links, risk flags, and approval form stub
+  - include safety status and approval blockers when supplied
+  - use canonical plan hash shared with the approval ledger
+out_of_scope:
+  - provider writes
+  - apply command
+  - recording approval decisions
+  - committing real approval packages
+acceptance:
+  - package JSON and markdown files are written to caller-selected output directory
+  - approval-ready and approval-blocked packages are clearly marked
+  - synthetic CLI tests cover package output
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-023-approval-ready-plan-export
