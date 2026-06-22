@@ -104,6 +104,15 @@ Generate reviewable local ranges from private evidence:
 ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report generated-ranges
 ```
 
+Apply a private strategy config to generated ranges:
+
+```bash
+ratelette analyze \
+  --evidence-manifest private/example-lodge/manifest.json \
+  --report strategy-ranges \
+  --strategy-config private/example-lodge/strategy.json
+```
+
 Normalize a private Nowistay read-only export into a current-price CSV that can be referenced by the manifest:
 
 ```bash

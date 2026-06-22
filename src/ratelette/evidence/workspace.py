@@ -23,6 +23,7 @@ from ratelette.evidence.airbnb import AirbnbPriceTipEvidence, parse_price_tip_cs
 from ratelette.range_io import import_price_ranges_csv, import_price_ranges_json
 from ratelette.range_generation import GeneratedRangeReport, generate_ranges_from_evidence
 from ratelette.ranges import PriceRange
+from ratelette.strategy import StrategyConfig, StrategyRangeReport, StrategyWarning, apply_strategy_to_ranges
 
 
 EVIDENCE_WORKSPACE_SCHEMA = "ratelette.evidence_workspace/v1"
@@ -129,6 +130,28 @@ class LocalEvidenceBundle:
             floor_ratio=floor_ratio,
             ceiling_ratio=ceiling_ratio,
             default_currency=default_currency,
+        )
+
+    def generate_strategy_ranges(
+        self,
+        config: StrategyConfig,
+        *,
+        floor_ratio: Any = "0.85",
+        ceiling_ratio: Any = "1.20",
+        default_currency: str = "EUR",
+    ) -> StrategyRangeReport:
+        generated = self.generate_price_ranges(
+            floor_ratio=floor_ratio,
+            ceiling_ratio=ceiling_ratio,
+            default_currency=default_currency,
+        )
+        report = apply_strategy_to_ranges(generated.ranges, config)
+        return StrategyRangeReport(
+            ranges=report.ranges,
+            warnings=[
+                *[StrategyWarning(warning.stay_date, warning.message) for warning in generated.warnings],
+                *report.warnings,
+            ],
         )
 
 
