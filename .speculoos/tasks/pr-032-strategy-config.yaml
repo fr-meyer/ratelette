@@ -1,12 +1,13 @@
 id: pr-032-strategy-config
 title: Strategy config for events, weekdays, costs, and owner constraints
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/64
   pull_request: https://github.com/fr-meyer/ratelette/pull/65
+  merge_commit: 32f8b7269f7e865101aabb34a4a8d2da586584d9
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe71c
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfAMA
-  project_status: In Progress
+  project_status: Done
 scope:
   - load and validate private strategy JSON config
   - support event/date-window rules
@@ -33,3 +34,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-032-strategy-config
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #65 merged strategy configuration into dev.

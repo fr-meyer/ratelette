@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-032-strategy-config
+canonical_task: pr-033-private-daily-workflow
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-032-strategy-config
+  working_branch: speculoos/pr-033-private-daily-workflow
   local_branches:
-    dev: active-pr-032-base
+    dev: active-pr-033-base
     main: published-safety-approval-contract-snapshot
 status:
-  phase: strategy-config
+  phase: private-daily-workflow
   pret_a_coder: satisfied-local
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
@@ -21,7 +21,8 @@ status:
     - PR-029 merged the Airbnb read-only evidence capture workflow to dev.
     - PR-030 merged booking history, ADR, and occupancy imports to dev.
     - PR-031 merged evidence-to-range generation to dev.
-    - PR-032 is active for strategy configuration.
+    - PR-032 merged strategy configuration to dev.
+    - PR-033 is active for private daily workflow manifests.
     - Production write code still requires a later explicit Speculoos task.
 publication_policy:
   repository_visibility: private
@@ -42,8 +43,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-032-strategy-config
-    result: passed for PR-032 local implementation
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-033-private-daily-workflow
+    result: passed for PR-033 local implementation
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec

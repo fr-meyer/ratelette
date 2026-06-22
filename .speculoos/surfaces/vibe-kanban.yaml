@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-032-strategy-config
+  id: pr-033-private-daily-workflow
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
@@ -14,3 +14,4 @@ notes:
   - PR-030 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-031 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-032 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
+  - PR-033 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.

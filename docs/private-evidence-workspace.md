@@ -113,6 +113,18 @@ ratelette analyze \
   --strategy-config private/le-reubell/strategy.json
 ```
 
+Build a private daily workflow manifest:
+
+```bash
+ratelette workflow \
+  --daily-snapshot \
+  --listing demo-listing \
+  --work-dir private/le-reubell/daily \
+  --run-date 2026-06-22 \
+  --evidence-manifest private/le-reubell/daily/2026-06-22/evidence-manifest.json \
+  --strategy-config private/le-reubell/strategy.json
+```
+
 Normalize a private Nowistay read-only export into a current-price CSV that can be referenced by the manifest:
 
 ```bash

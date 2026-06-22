@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-032-strategy-config
-  issue: https://github.com/fr-meyer/ratelette/issues/64
-  pull_request: https://github.com/fr-meyer/ratelette/pull/65
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe71c
+  id: pr-033-private-daily-workflow
+  issue: https://github.com/fr-meyer/ratelette/issues/66
+  pull_request: https://github.com/fr-meyer/ratelette/pull/67
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfB94
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -64,3 +64,6 @@ notes:
   - "2026-06-22 PR #63 added evidence-to-range generation and merged to `dev` at `a839871a52a6f73e28794b0d350c0cc1f76cac13`; Issue #62 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #64 opened PR-032 for strategy configuration; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwe71c` is In Progress."
   - "2026-06-22 PR #65 opened for PR-032; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfAMA` is In Progress."
+  - "2026-06-22 PR #65 added strategy configuration and merged to `dev` at `32f8b7269f7e865101aabb34a4a8d2da586584d9`; Issue #64 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #66 opened PR-033 for private daily workflow manifests; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfB94` is In Progress."
+  - "2026-06-22 PR #67 opened for PR-033; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfFpM` is In Progress."

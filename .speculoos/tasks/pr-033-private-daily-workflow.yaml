@@ -1,0 +1,35 @@
+id: pr-033-private-daily-workflow
+title: Private daily snapshot and report workflow
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/66
+  pull_request: https://github.com/fr-meyer/ratelette/pull/67
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfB94
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfFpM
+  project_status: In Progress
+scope:
+  - build private daily workflow manifests
+  - include read-only snapshot and capture-template steps
+  - include generated-range, strategy-range, and report-pack steps
+  - render workflow manifests as text and JSON
+  - optionally write workflow manifests to private paths
+out_of_scope:
+  - provider writes
+  - apply command
+  - cron or scheduling
+  - secret values in manifests
+  - real Le Reubell output files in git
+acceptance:
+  - workflow manifest is schema-versioned
+  - every step records provider_writes_enabled false
+  - CLI can render workflow text and JSON
+  - CLI can write workflow JSON to a private output path
+  - synthetic tests cover plan construction and CLI output
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-033-private-daily-workflow
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
