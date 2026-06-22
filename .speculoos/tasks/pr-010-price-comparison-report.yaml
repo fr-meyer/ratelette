@@ -1,0 +1,26 @@
+id: pr-010-price-comparison-report
+title: Price comparison report
+status: local-implementation
+scope:
+  - model current/exported date-level prices
+  - compare current prices against local ranges
+  - flag below-floor dates
+  - flag above-max dates
+  - flag missing-range and stale-evidence dates
+  - render text and JSON reports
+out_of_scope:
+  - provider writes
+  - live provider fetching
+  - Airbnb tip reconciliation
+  - committing real operational source files
+acceptance:
+  - below-floor prices are flagged
+  - above-max prices are flagged
+  - missing ranges are flagged
+  - stale evidence is flagged when a freshness window is supplied
+  - JSON report is versioned
+  - text report is human-readable
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-010-price-comparison-report

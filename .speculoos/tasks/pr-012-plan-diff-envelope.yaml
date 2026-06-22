@@ -1,0 +1,26 @@
+id: pr-012-plan-diff-envelope
+title: Plan/diff envelope
+status: local-implementation
+scope:
+  - generate review-only plan envelopes
+  - include before/after, reason, evidence, and risk flags
+  - refuse plans without trusted current-state comparison
+  - refuse stale current-state evidence
+  - flag large deltas
+  - include explicit human approval records as metadata
+out_of_scope:
+  - provider writes
+  - live provider fetching
+  - persistent approval workflow storage
+  - committing real operational source files
+acceptance:
+  - plan envelope is versioned
+  - writes_enabled is false
+  - trusted current state is required
+  - stale evidence blocks plan generation
+  - large deltas are flagged
+  - approval records can be attached without enabling writes
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-012-plan-diff-envelope
