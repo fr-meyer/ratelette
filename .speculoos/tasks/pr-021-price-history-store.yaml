@@ -1,0 +1,27 @@
+id: pr-021-price-history-store
+title: Price history store
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/43
+  pull_request: null
+  project_status: In Progress
+scope:
+  - add append-only local current-price history storage
+  - support SQLite history rows and JSONL sidecars
+  - store listing, stay date, price, source, observed_at, evidence_ref, and optional plan_id
+  - support previous-state lookup for listing/date before a cutoff
+out_of_scope:
+  - provider writes
+  - apply command
+  - committing real production price history
+  - approval policy enforcement
+acceptance:
+  - SQLite history rows append without update/delete helpers
+  - JSONL history rows append and reload
+  - latest and previous-state lookup returns expected records
+  - synthetic tests cover history persistence
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-021-price-history-store

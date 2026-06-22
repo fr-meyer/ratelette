@@ -54,10 +54,13 @@ The first SQLite schema is intentionally small:
 - `schema_meta`: stores the schema version.
 - `snapshots`: immutable raw evidence envelopes from PriceLabs, Nowistay, Airbnb, manual review, or fixtures.
 - `date_price_history`: normalized date-level prices and local range evidence derived from snapshots.
+- `current_price_history`: append-only trusted current-price observations with source, observed timestamp, optional plan ID, and metadata.
 - `plans`: machine-readable future plan payloads, before any apply workflow exists.
 - `audit_events`: append-only decision and validation events.
 
 The schema is created by `ratelette.storage.initialize`. Tests use in-memory SQLite databases only.
+
+The current-price history API also supports append-only JSONL sidecars for simple local archives. Both SQLite and JSONL history files belong in private ignored storage when they contain real operational prices.
 
 ## Snapshot Envelope
 
