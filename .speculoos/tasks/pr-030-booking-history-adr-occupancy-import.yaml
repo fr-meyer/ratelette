@@ -1,0 +1,35 @@
+id: pr-030-booking-history-adr-occupancy-import
+title: Booking history, ADR, and occupancy import
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/60
+  pull_request: null
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgweuV0
+  project_status: In Progress
+scope:
+  - add read-only booking-history CSV and JSON imports
+  - normalize stay-date occupancy rows with ADR and revenue evidence
+  - summarize booked, available, blocked, and bookable nights
+  - expose booking-history files through private evidence manifests
+  - reject guest/private columns before they enter normalized evidence
+out_of_scope:
+  - provider writes
+  - apply command
+  - guest data storage
+  - real Le Reubell booking exports in git
+  - booking platform API calls
+acceptance:
+  - CSV and JSON importers normalize synthetic booking history rows
+  - booked rows can derive ADR or revenue from nights
+  - non-booked rows reject ADR and revenue
+  - guest/private columns fail closed
+  - evidence manifests can include booking_history files
+  - CLI can render a read-only booking-history report
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-030-booking-history-adr-occupancy-import
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.

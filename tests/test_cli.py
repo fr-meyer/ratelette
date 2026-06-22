@@ -40,6 +40,12 @@ class CliTests(unittest.TestCase):
             "2026-12-24,255,EUR,2026-06-20T11:00:00Z,screenshots/demo.png,inside range\n",
             encoding="utf-8",
         )
+        (root / "booking-history.csv").write_text(
+            "listing_id,stay_date,occupancy_status,currency,adr,revenue,nights,source,evidence_ref,observed_at,channel,booking_ref,note\n"
+            "demo-listing,2026-12-24,booked,EUR,240,,1,fixture,history:1,2026-06-20T12:00:00Z,airbnb,booking-1,holiday\n"
+            "demo-listing,2026-12-25,available,EUR,,,1,fixture,history:1,2026-06-20T12:00:00Z,,,\n",
+            encoding="utf-8",
+        )
         manifest = {
             "schema_version": "ratelette.evidence_workspace/v1",
             "listing_id": "demo-listing",
@@ -48,6 +54,7 @@ class CliTests(unittest.TestCase):
                 "ranges": ["ranges.csv"],
                 "current_prices": ["current-prices.csv"],
                 "airbnb_tips": ["airbnb-tips.csv"],
+                "booking_history": ["booking-history.csv"],
             },
         }
         manifest_path = root / "manifest.json"
@@ -409,6 +416,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(output)
         self.assertEqual(payload["counts"]["ranges"], 1)
+        self.assertEqual(payload["counts"]["booking_history"], 2)
         self.assertFalse(payload["writes_enabled"])
 
     def test_analyze_evidence_manifest_price_comparison_text(self):
@@ -467,6 +475,27 @@ class CliTests(unittest.TestCase):
         payload = json.loads(output)
         self.assertEqual(payload["schema_version"], "ratelette.evidence_trust/v1")
         self.assertEqual(payload["status"], "reviewable")
+
+    def test_analyze_evidence_manifest_booking_history_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = self.write_evidence_bundle(Path(tmp))
+
+            code, output = self.run_cli(
+                "analyze",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "booking-history",
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["schema_version"], "ratelette.booking_history/v1")
+        self.assertFalse(payload["writes_enabled"])
+        self.assertEqual(payload["summary"]["booked_nights"], 1)
+        self.assertEqual(payload["summary"]["available_nights"], 1)
 
     def test_plan_refuses_stale_current_state(self):
         with tempfile.TemporaryDirectory() as tmp:
