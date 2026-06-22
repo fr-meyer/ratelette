@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-029-airbnb-readonly-capture-workflow
-  issue: https://github.com/fr-meyer/ratelette/issues/58
-  pull_request: https://github.com/fr-meyer/ratelette/pull/59
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwen4A
+  id: pr-030-booking-history-adr-occupancy-import
+  issue: https://github.com/fr-meyer/ratelette/issues/60
+  pull_request: https://github.com/fr-meyer/ratelette/pull/61
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgweuV0
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -55,3 +55,6 @@ notes:
   - "2026-06-22 PR #57 added the Nowistay live read-only refresh caller and merged to `dev` at `54f8486713580eaece17f67e5f034ef5ca9ec59f`; Issue #56 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #58 opened PR-029 for a read-only Airbnb evidence capture workflow; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwen4A` is In Progress."
   - "2026-06-22 PR #59 opened for PR-029; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwereo` is In Progress."
+  - "2026-06-22 PR #59 added the Airbnb read-only evidence capture workflow and merged to `dev` at `b77306dc33fd0dddeddb2bc297c2d14ae3673149`; Issue #58 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #60 opened PR-030 for booking history, ADR, and occupancy imports; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweuV0` is In Progress."
+  - "2026-06-22 PR #61 opened for PR-030; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwezBQ` is In Progress."

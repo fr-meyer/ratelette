@@ -26,6 +26,10 @@ from ratelette.approval_export import (
     render_approval_export_text,
     write_approval_export_package,
 )
+from ratelette.booking_history import (
+    render_booking_history_json,
+    render_booking_history_text,
+)
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
@@ -64,7 +68,7 @@ READ_ONLY_COMMANDS = {
     "export-approval": "Write a private approval-review package without provider writes.",
 }
 
-ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust")
+ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust", "booking-history")
 
 
 @dataclass(frozen=True)
@@ -377,6 +381,7 @@ def write_summary_text(payload: dict[str, object], stdout: TextIO) -> None:
     stdout.write(f"Ranges: {counts['ranges']}\n")
     stdout.write(f"Current prices: {counts['current_prices']}\n")
     stdout.write(f"Airbnb tips: {counts['airbnb_tips']}\n")
+    stdout.write(f"Booking history: {counts['booking_history']}\n")
 
 
 def write_nowistay_snapshot_text(payload: dict[str, object], stdout: TextIO) -> None:
@@ -480,6 +485,14 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
             max_evidence_age_days=args.max_evidence_age_days,
         )
         stdout.write(render_evidence_trust_json(report) if args.format == "json" else render_evidence_trust_text(report))
+        return 0
+
+    if args.report == "booking-history":
+        stdout.write(
+            render_booking_history_json(bundle.booking_history)
+            if args.format == "json"
+            else render_booking_history_text(bundle.booking_history)
+        )
         return 0
 
     stderr.write(f"ratelette analyze: unsupported report {args.report}\n")

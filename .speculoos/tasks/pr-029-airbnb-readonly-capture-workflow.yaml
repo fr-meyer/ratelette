@@ -1,12 +1,13 @@
 id: pr-029-airbnb-readonly-capture-workflow
 title: Airbnb read-only evidence capture workflow
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/58
   pull_request: https://github.com/fr-meyer/ratelette/pull/59
+  merge_commit: b77306dc33fd0dddeddb2bc297c2d14ae3673149
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwen4A
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwereo
-  project_status: In Progress
+  project_status: Done
 scope:
   - add a read-only Airbnb capture workflow generator
   - create private CSV templates for manual/browser-produced price-tip evidence
@@ -33,3 +34,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-029-airbnb-readonly-capture-workflow
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #59 merged the Airbnb read-only evidence capture workflow into dev.

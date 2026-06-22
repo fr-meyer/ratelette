@@ -12,5 +12,5 @@
 - [x] Run diff check.
 - [x] Run Speculoos validation.
 - [x] Commit PR-029 branch.
-- [ ] Open and merge PR.
-- [ ] Mark GitHub Project items Done.
+- [x] Open and merge PR.
+- [x] Mark GitHub Project items Done.
