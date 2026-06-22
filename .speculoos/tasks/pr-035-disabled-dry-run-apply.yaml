@@ -3,8 +3,9 @@ title: Disabled dry-run apply skeleton
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/70
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/71
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfMek
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfPpY
   project_status: In Progress
 scope:
   - add disabled apply command surface
