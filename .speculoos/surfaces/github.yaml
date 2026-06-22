@@ -1,6 +1,6 @@
 schema_version: 0.1
 project: Ratelette
-status: active-partial
+status: active
 repository:
   slug: fr-meyer/ratelette
   visibility: private
@@ -13,8 +13,7 @@ project_v2:
   visibility: private
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
-  repository_linked: blocked
-  repository_link_blocker: GitHub token split; App user token cannot read the personal ProjectV2, and project-scoped token cannot resolve the private repository.
+  repository_linked: true
 current_task:
   id: pr-007-airbnb-evidence-ingestion
   issue: null
@@ -24,8 +23,9 @@ notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
   - "Remote `dev` is present at `abe9ad6eaf7d712f0448eb17debadd21be8288a4` before this metadata update."
-  - Private GitHub ProjectV2 #3 exists but repository linking is blocked by current GitHub token capabilities.
+  - Private GitHub ProjectV2 #3 exists and is linked to `fr-meyer/ratelette`.
   - Do not add an open-source license unless a future sanitized public package is explicitly approved.
   - Production write code is out of scope for the first task.
   - "2026-06-22 repo bootstrap: Mergeguez created private `fr-meyer/ratelette`, pushed `main` and `dev`, and verified installation-token access."
   - "2026-06-22 ProjectV2 follow-up: Mergeguez created `https://github.com/users/fr-meyer/projects/3`; repository link attempts with `--as-user` and `--with-project-token` were rejected by GitHub."
+  - "2026-06-22 ProjectV2 link retry: the host-side project token could access both the private repo and ProjectV2; `project-link-repo ratelette 3 --with-project-token --json` linked the repository."

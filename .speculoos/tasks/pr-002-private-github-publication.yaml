@@ -1,6 +1,6 @@
 id: pr-002-private-github-publication
 title: Private GitHub publication
-status: partial-project-link-blocked
+status: published-project-linked
 scope:
   - "create private GitHub repository `fr-meyer/ratelette`"
   - "push local `main` and `dev`"
@@ -17,7 +17,7 @@ acceptance:
   - repository visibility is private
   - "`main` and `dev` are present remotely"
   - "default branch is `main`"
-  - "GitHub Project is private and linked to the repository (blocked: Project exists, repository link rejected by available GitHub token lanes)"
+  - GitHub Project is private and linked to the repository
   - Speculoos GitHub surface metadata contains repo and project references
 attempts:
   - timestamp: 2026-06-22T01:31:00+09:00
@@ -46,8 +46,13 @@ attempts:
       - "Project URL is `https://github.com/users/fr-meyer/projects/3`."
       - "`project-link-repo ratelette 3 --as-user` failed because GitHub App user token cannot access the user ProjectV2."
       - "`project-link-repo ratelette 3 --with-project-token` failed because the project-scoped token cannot resolve private repository `fr-meyer/ratelette`."
+  - timestamp: 2026-06-22T10:04:00+09:00
+    result: project-linked
+    evidence:
+      - Project-token status confirmed authorization as `fr-meyer` with access to 3 personal Projects.
+      - Host-side REST and GraphQL probes confirmed the project token can resolve private repo `fr-meyer/ratelette`.
+      - "`mergeguez project-link-repo ratelette 3 --with-project-token --json` linked ProjectV2 #3 to `fr-meyer/ratelette`."
 next_steps:
-  - "link ProjectV2 #3 to `fr-meyer/ratelette` manually in GitHub UI, or add a token lane that can access both the personal ProjectV2 and the private repository."
   - create GitHub issue/PR mirrors only after deciding the desired task-surface shape.
 validation:
   - scripts/speculoos-loop status --repo /home/node/.openclaw/repos/ratelette
