@@ -31,6 +31,8 @@ There is intentionally no `apply` command yet. Provider writes are deferred to a
 
 The first provider connectors are also read-only. See `docs/pricelabs-readonly.md` and `docs/nowistay-readonly.md`.
 
+Private Nowistay read-only exports can be normalized into current-price evidence. See `docs/nowistay-readonly-refresh.md`.
+
 Airbnb price tips start as evidence ingestion, not browser automation. See `docs/airbnb-evidence.md`.
 
 Per-date local pricing guardrails are modeled as `local_min`, `target`, and `local_max` ranges. See `docs/price-ranges.md`.

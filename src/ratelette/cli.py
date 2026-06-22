@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Sequence, TextIO
 
 from ratelette import __version__
@@ -13,6 +14,7 @@ from ratelette.airbnb_reconciliation import (
 )
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
+from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
 from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
 from ratelette.recommendations import (
     build_price_recommendations,
@@ -88,6 +90,32 @@ def build_parser() -> argparse.ArgumentParser:
                 "--max-evidence-age-days",
                 type=int,
                 help="Flag or reject stale evidence older than this many days.",
+            )
+        if command == "snapshot":
+            command_parser.add_argument(
+                "--nowistay-export",
+                help="Path to a private Nowistay read-only JSON export to normalize.",
+            )
+            command_parser.add_argument(
+                "--observed-at",
+                help="ISO datetime when the Nowistay export was captured.",
+            )
+            command_parser.add_argument(
+                "--currency",
+                default="EUR",
+                help="Default 3-letter currency for rows that omit a currency.",
+            )
+            command_parser.add_argument(
+                "--evidence-ref",
+                help="Private evidence reference to record in normalized outputs.",
+            )
+            command_parser.add_argument(
+                "--output-current-prices",
+                help="Write normalized current-price evidence CSV to this private path.",
+            )
+            command_parser.add_argument(
+                "--output-state",
+                help="Write normalized Nowistay current-state JSON to this private path.",
             )
         if command == "plan":
             command_parser.add_argument(
@@ -170,6 +198,31 @@ def write_summary_text(payload: dict[str, object], stdout: TextIO) -> None:
     stdout.write(f"Airbnb tips: {counts['airbnb_tips']}\n")
 
 
+def write_nowistay_snapshot_text(payload: dict[str, object], stdout: TextIO) -> None:
+    summary = payload["summary"]
+    outputs = payload["outputs"]
+    stdout.write("Ratelette Nowistay snapshot\n")
+    stdout.write("Mode: read-only\n")
+    stdout.write("Writes enabled: no\n")
+    stdout.write(f"Listing: {payload['listing_id']}\n")
+    if payload.get("property_id"):
+        stdout.write(f"Property: {payload['property_id']}\n")
+    stdout.write(f"Items: {summary['items']}\n")
+    stdout.write(f"Current prices: {summary['current_prices']}\n")
+    stdout.write(f"Errors: {summary['errors']}\n")
+    if outputs.get("current_prices"):
+        stdout.write(f"Current-price output: {outputs['current_prices']}\n")
+    if outputs.get("state"):
+        stdout.write(f"State output: {outputs['state']}\n")
+
+
+def write_text_file(path: str | Path, text: str) -> Path:
+    output_path = Path(path).expanduser().resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(text, encoding="utf-8")
+    return output_path
+
+
 def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(
@@ -214,6 +267,60 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
 
     stderr.write(f"ratelette analyze: unsupported report {args.report}\n")
     return 2
+
+
+def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.listing:
+        missing.append("--listing")
+    if not args.observed_at:
+        missing.append("--observed-at")
+    if missing:
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-export\n")
+        return 2
+
+    try:
+        result = normalize_nowistay_export_file(
+            args.nowistay_export,
+            listing_id=args.listing,
+            property_id=args.property_id,
+            observed_at=args.observed_at,
+            default_currency=args.currency,
+            evidence_ref=args.evidence_ref,
+        )
+    except (OSError, ValueError) as exc:
+        stderr.write(f"ratelette snapshot: {exc}\n")
+        return 2
+
+    if not result.ok:
+        stderr.write("ratelette snapshot: Nowistay export normalization failed\n")
+        for error in result.errors:
+            stderr.write(f"  row {error.index}: {error.message}\n")
+        return 2
+
+    outputs: dict[str, str | None] = {"current_prices": None, "state": None}
+    try:
+        if args.output_current_prices:
+            outputs["current_prices"] = str(
+                write_text_file(args.output_current_prices, render_current_prices_csv(result.current_prices))
+            )
+        if args.output_state:
+            outputs["state"] = str(
+                write_text_file(
+                    args.output_state,
+                    json.dumps(result.as_dict(), indent=2, sort_keys=True) + "\n",
+                )
+            )
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
+        return 2
+
+    payload = result.as_dict()
+    payload["writes_enabled"] = False
+    payload["mode"] = "read-only"
+    payload["outputs"] = outputs
+    write_json(payload, stdout) if args.format == "json" else write_nowistay_snapshot_text(payload, stdout)
+    return 0
 
 
 def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
@@ -262,6 +369,8 @@ def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: Tex
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "snapshot" and args.nowistay_export:
+        return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
     if args.command == "analyze" and args.evidence_manifest:
         return run_analyze_from_manifest(args, sys.stdout, sys.stderr)
     if args.command == "plan" and args.evidence_manifest:

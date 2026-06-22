@@ -1,0 +1,97 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from ratelette.nowistay_refresh import (
+    NOWISTAY_CURRENT_STATE_SCHEMA,
+    normalize_nowistay_current_state,
+    normalize_nowistay_export_file,
+    render_current_prices_csv,
+)
+
+
+NOWISTAY_EXPORT = {
+    "calendar_ari": {
+        "days": [
+            {
+                "date": "2026-12-01",
+                "rate": 180,
+                "currency": "EUR",
+                "min_stay": 2,
+                "available": True,
+            },
+            {
+                "date": "2026-12-02",
+                "price": "190",
+                "minimum_nights": "3",
+                "status": "blocked",
+            },
+        ]
+    }
+}
+
+
+class NowistayRefreshTests(unittest.TestCase):
+    def test_normalizes_calendar_ari_to_state_and_current_prices(self):
+        result = normalize_nowistay_current_state(
+            NOWISTAY_EXPORT,
+            listing_id="demo-listing",
+            property_id="demo-property",
+            observed_at="2026-06-22T10:00:00Z",
+            evidence_ref="private-nowistay.json",
+        )
+
+        self.assertTrue(result.ok)
+        payload = result.as_dict()
+        self.assertEqual(payload["schema_version"], NOWISTAY_CURRENT_STATE_SCHEMA)
+        self.assertEqual(payload["summary"]["items"], 2)
+        self.assertEqual(payload["summary"]["current_prices"], 2)
+        self.assertEqual(payload["summary"]["date_window"]["start"], "2026-12-01")
+        self.assertEqual(result.items[0].available, True)
+        self.assertEqual(result.items[1].available, False)
+        self.assertEqual(result.current_prices[0].price, 180)
+
+    def test_current_prices_render_as_evidence_csv(self):
+        result = normalize_nowistay_current_state(
+            NOWISTAY_EXPORT,
+            listing_id="demo-listing",
+            observed_at="2026-06-22T10:00:00Z",
+        )
+
+        text = render_current_prices_csv(result.current_prices)
+
+        self.assertIn("listing_id,stay_date,currency,price,source,evidence_ref,observed_at", text)
+        self.assertIn("demo-listing,2026-12-01,EUR,180", text)
+
+    def test_export_file_loader_reports_bad_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nowistay.json"
+            path.write_text(
+                json.dumps({"days": [{"date": "not-a-date", "rate": 180}]}),
+                encoding="utf-8",
+            )
+
+            result = normalize_nowistay_export_file(
+                path,
+                listing_id="demo-listing",
+                observed_at="2026-06-22T10:00:00Z",
+            )
+
+        self.assertFalse(result.ok)
+        self.assertEqual(result.as_dict()["summary"]["errors"], 1)
+
+    def test_empty_payload_fails_closed(self):
+        result = normalize_nowistay_current_state(
+            {},
+            listing_id="demo-listing",
+            observed_at="2026-06-22T10:00:00Z",
+        )
+
+        self.assertFalse(result.ok)
+        self.assertEqual(result.errors[0].index, 0)
+        self.assertIn("no Nowistay calendar rows", result.errors[0].message)
+
+
+if __name__ == "__main__":
+    unittest.main()
