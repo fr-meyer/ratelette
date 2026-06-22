@@ -12,6 +12,13 @@ from ratelette.airbnb_reconciliation import (
     render_airbnb_reconciliation_json,
     render_airbnb_reconciliation_text,
 )
+from ratelette.approval_ledger import (
+    append_approval_entry,
+    approval_entry_from_plan_file,
+    load_approval_entries,
+    render_approval_ledger_json,
+    render_approval_ledger_text,
+)
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
@@ -37,6 +44,7 @@ READ_ONLY_COMMANDS = {
     "analyze": "Analyze evidence and pricing ranges without proposing writes.",
     "plan": "Build a reviewable pricing plan without applying changes.",
     "diff": "Compare trusted current state against a proposed plan.",
+    "approval": "Record or list local approval ledger entries without provider writes.",
 }
 
 ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust")
@@ -116,6 +124,44 @@ def build_parser() -> argparse.ArgumentParser:
             command_parser.add_argument(
                 "--output-state",
                 help="Write normalized Nowistay current-state JSON to this private path.",
+            )
+        if command == "approval":
+            command_parser.add_argument(
+                "--ledger",
+                help="Path to a private approval ledger JSONL file.",
+            )
+            command_parser.add_argument(
+                "--record",
+                action="store_true",
+                help="Append one approval record to --ledger.",
+            )
+            command_parser.add_argument(
+                "--plan",
+                help="Path to the plan envelope JSON being approved or rejected.",
+            )
+            command_parser.add_argument(
+                "--approver",
+                help="Human approver name or identifier for audit purposes.",
+            )
+            command_parser.add_argument(
+                "--decision",
+                choices=("approved", "rejected", "needs-changes"),
+                help="Approval decision to record.",
+            )
+            command_parser.add_argument(
+                "--decided-at",
+                help="ISO datetime for the decision. Defaults to now.",
+            )
+            command_parser.add_argument(
+                "--note",
+                help="Optional private audit note.",
+            )
+            command_parser.add_argument(
+                "--evidence-ref",
+                action="append",
+                dest="evidence_refs",
+                default=[],
+                help="Evidence reference to attach to the approval record. May be repeated.",
             )
         if command == "plan":
             command_parser.add_argument(
@@ -323,6 +369,47 @@ def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, 
     return 0
 
 
+def run_approval_ledger(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if not args.ledger:
+        stderr.write("ratelette approval: --ledger is required\n")
+        return 2
+
+    if args.record:
+        missing = []
+        if not args.plan:
+            missing.append("--plan")
+        if not args.approver:
+            missing.append("--approver")
+        if not args.decision:
+            missing.append("--decision")
+        if missing:
+            stderr.write(f"ratelette approval: {', '.join(missing)} required with --record\n")
+            return 2
+        try:
+            entry = approval_entry_from_plan_file(
+                args.plan,
+                approver=args.approver,
+                decision=args.decision,
+                decided_at=args.decided_at,
+                evidence_refs=args.evidence_refs,
+                note=args.note,
+            )
+            append_approval_entry(args.ledger, entry)
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette approval: {exc}\n")
+            return 2
+        entries = [entry]
+    else:
+        try:
+            entries = load_approval_entries(args.ledger)
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette approval: {exc}\n")
+            return 2
+
+    stdout.write(render_approval_ledger_json(entries) if args.format == "json" else render_approval_ledger_text(entries))
+    return 0
+
+
 def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(args.evidence_manifest)
@@ -371,6 +458,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "snapshot" and args.nowistay_export:
         return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
+    if args.command == "approval":
+        return run_approval_ledger(args, sys.stdout, sys.stderr)
     if args.command == "analyze" and args.evidence_manifest:
         return run_analyze_from_manifest(args, sys.stdout, sys.stderr)
     if args.command == "plan" and args.evidence_manifest:

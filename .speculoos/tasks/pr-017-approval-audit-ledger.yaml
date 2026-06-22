@@ -1,0 +1,29 @@
+id: pr-017-approval-audit-ledger
+title: Approval/audit ledger
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/37
+  pull_request: null
+  project_status: In Progress
+scope:
+  - store local human approval decisions for review-only plan envelopes
+  - include plan id, plan hash, approver, decision, timestamp, notes, and evidence refs
+  - add append-only JSONL ledger helpers
+  - expose a local CLI for recording and listing approval ledger entries
+  - keep approval records audit-only and private
+out_of_scope:
+  - provider writes
+  - apply command
+  - live PriceLabs, Nowistay, or Airbnb calls
+  - committing real approval ledgers or plan outputs
+acceptance:
+  - approval entries are schema-versioned
+  - plan hashes are stable for canonical JSON
+  - invalid decisions and missing plan ids are rejected
+  - CLI can append and list approval records
+  - synthetic tests cover module and CLI behavior
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-017-approval-audit-ledger
