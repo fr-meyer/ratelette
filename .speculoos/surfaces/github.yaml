@@ -15,8 +15,8 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-011-airbnb-tip-reconciliation
-  issue: https://github.com/fr-meyer/ratelette/issues/17
+  id: pr-012-plan-diff-envelope
+  issue: https://github.com/fr-meyer/ratelette/issues/19
   pull_request: null
   project_item: null
 notes:
