@@ -237,3 +237,21 @@ def record_human_approval(
 
 def render_plan_json(plan: PlanEnvelope) -> str:
     return json.dumps(plan.as_dict(), indent=2, sort_keys=True) + "\n"
+
+
+def render_plan_text(plan: PlanEnvelope) -> str:
+    lines = [
+        "Ratelette review-only plan",
+        f"Plan: {plan.id}",
+        f"Mode: {plan.mode}",
+        "Writes enabled: no",
+        f"Changes: {len(plan.changes)}",
+    ]
+    for change in plan.changes:
+        flags = ",".join(change.risk_flags) if change.risk_flags else "ok"
+        lines.append(
+            f"{change.stay_date.isoformat()} {change.listing_id} "
+            f"{change.before_price}->{change.after_price} {change.currency} "
+            f"[{change.reason}; {flags}]"
+        )
+    return "\n".join(lines) + "\n"
