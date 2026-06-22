@@ -3,8 +3,9 @@ title: Evidence-to-range generation engine
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/62
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/63
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe1hY
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe58c
   project_status: In Progress
 scope:
   - generate reviewable local price ranges from private evidence
