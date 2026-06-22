@@ -62,6 +62,8 @@ Append-only local price history stores preserve previous trusted current prices 
 
 Plan safety policy marks review-only plans as reviewable or approval-blocked based on previous-state and delta rules. See `docs/plan-safety-policy.md`.
 
+Approval-ready exports package a plan, safety status, evidence links, risk flags, and approval form stub for private human review. See `docs/approval-ready-export.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
