@@ -19,6 +19,11 @@ from ratelette.approval_ledger import (
     render_approval_ledger_json,
     render_approval_ledger_text,
 )
+from ratelette.approval_export import (
+    render_approval_export_json,
+    render_approval_export_text,
+    write_approval_export_package,
+)
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
@@ -52,6 +57,7 @@ READ_ONLY_COMMANDS = {
     "diff": "Compare trusted current state against a proposed plan.",
     "approval": "Record or list local approval ledger entries without provider writes.",
     "pack": "Generate a private current-state report pack without provider writes.",
+    "export-approval": "Write a private approval-review package without provider writes.",
 }
 
 ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust")
@@ -241,6 +247,25 @@ def build_parser() -> argparse.ArgumentParser:
                 type=int,
                 default=10,
                 help="Maximum number of items per action bucket in review reports.",
+            )
+        if command == "export-approval":
+            command_parser.add_argument(
+                "--plan",
+                help="Path to a private plan envelope JSON file.",
+            )
+            command_parser.add_argument(
+                "--safety-report",
+                help="Optional path to a private plan safety report JSON file.",
+            )
+            command_parser.add_argument(
+                "--output-dir",
+                help="Private directory where approval package artifacts will be written.",
+            )
+            command_parser.add_argument(
+                "--evidence-link",
+                action="append",
+                default=[],
+                help="Private evidence link/reference to include. May be repeated.",
             )
     return parser
 
@@ -530,6 +555,31 @@ def run_report_pack(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
     return 0 if manifest.status == STATUS_COMPLETE else 2
 
 
+def run_approval_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.plan:
+        missing.append("--plan")
+    if not args.output_dir:
+        missing.append("--output-dir")
+    if missing:
+        stderr.write(f"ratelette export-approval: {', '.join(missing)} required\n")
+        return 2
+
+    try:
+        package = write_approval_export_package(
+            plan_path=args.plan,
+            safety_report_path=args.safety_report,
+            output_dir=args.output_dir,
+            evidence_links=args.evidence_link,
+        )
+    except (OSError, ValueError) as exc:
+        stderr.write(f"ratelette export-approval: {exc}\n")
+        return 2
+
+    stdout.write(render_approval_export_json(package) if args.format == "json" else render_approval_export_text(package))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -543,6 +593,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_plan_from_manifest(args, sys.stdout, sys.stderr)
     if args.command == "pack" and (args.evidence_manifest or args.output_dir):
         return run_report_pack(args, sys.stdout, sys.stderr)
+    if args.command == "export-approval" and (args.plan or args.output_dir):
+        return run_approval_export(args, sys.stdout, sys.stderr)
     result = build_result(args)
     write_result(result, args.format, sys.stdout)
     return 0
