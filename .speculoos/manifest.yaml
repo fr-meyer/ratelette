@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-039-live-apply-gate
+canonical_task: pr-040-after-snapshot-rollback-evidence
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-039-live-apply-gate
+  working_branch: speculoos/pr-040-after-snapshot-rollback-evidence
   local_branches:
-    dev: active-pr-039-base
+    dev: active-pr-040-base
     main: published-safety-approval-contract-snapshot
 status:
-  phase: live-apply-gate
+  phase: after-snapshot-rollback-evidence
   pret_a_coder: satisfied-local
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
@@ -29,7 +29,8 @@ status:
     - Franck approved building write-capable machinery but no live write or production pilot without fresh explicit approval.
     - PR-037 merged the PriceLabs write contract to dev.
     - PR-038 merged the disabled PriceLabs writer adapter to dev.
-    - PR-039 is active for live apply gate checks without provider execution.
+    - PR-039 merged live apply gate checks without provider execution to dev.
+    - PR-040 is active for after-snapshot and rollback evidence scaffolding.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -49,8 +50,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-039-live-apply-gate
-    result: passed for PR-039 live apply gate implementation; 176 tests, compileall, diff check, and Speculoos validation passed
+    command: /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-040-after-snapshot-rollback-evidence
+    result: passed for PR-040 after-snapshot evidence implementation; 179 tests, compileall, diff check, and Speculoos validation passed
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -58,7 +59,7 @@ validation:
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
-    result: live gate validation only; no provider write execution or production calls
+    result: local after-snapshot evidence scaffolding only; no provider execution or production calls
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only

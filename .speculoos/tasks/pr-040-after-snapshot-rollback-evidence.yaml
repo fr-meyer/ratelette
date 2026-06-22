@@ -1,0 +1,32 @@
+id: pr-040-after-snapshot-rollback-evidence
+title: After-snapshot and rollback evidence scaffolding
+status: pull-request-open
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/80
+  pull_request: https://github.com/fr-meyer/ratelette/pull/81
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfmrg
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfp3U
+  project_status: In Progress
+scope:
+  - add local after-snapshot evidence report
+  - compare plan targets against before-state and after-snapshot files
+  - preserve previous-state evidence in the report
+  - generate manual rollback instructions
+out_of_scope:
+  - provider read/write calls
+  - provider credentials
+  - automated rollback
+  - production pilot
+acceptance:
+  - report identifies verified, mismatched, missing-before, and missing-after cells
+  - report keeps writes_enabled false and provider_writes_enabled false
+  - rollback instructions are manual evidence only
+  - tests use local fixture files only
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-040-after-snapshot-rollback-evidence
+notes:
+  - No live provider write, live provider readback, or rollback execution is approved or executed by this task.
+  - PR #81 is open against dev and tracked in GitHub Project #3.

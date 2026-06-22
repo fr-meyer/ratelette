@@ -1,12 +1,16 @@
 id: pr-039-live-apply-gate
 title: Live apply gate checks without execution
-status: pull-request-open
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/78
   pull_request: https://github.com/fr-meyer/ratelette/pull/79
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfhak
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwflYU
-  project_status: In Progress
+  project_status: Done
+merge:
+  base: dev
+  merge_commit: 9f51b15ea3f00058f16094d4f19907caf9a76a0d
+  merged_at: 2026-06-23
 scope:
   - add local live apply gate report
   - validate approval ledger entry for exact plan hash
@@ -29,4 +33,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-039-live-apply-gate
 notes:
   - No live provider write is approved or executed by this task.
-  - PR #79 is open against dev and tracked in GitHub Project #3.
+  - PR #79 merged to dev and ProjectV2 items were marked Done.

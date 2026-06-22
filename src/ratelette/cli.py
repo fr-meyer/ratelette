@@ -36,6 +36,12 @@ from ratelette.apply_dry_run import (
     render_apply_dry_run_text,
     write_apply_dry_run,
 )
+from ratelette.apply_evidence import (
+    STATUS_VERIFIED,
+    render_apply_evidence_json,
+    render_apply_evidence_text,
+    write_apply_evidence_report,
+)
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
 from ratelette.daily_workflow import (
     build_daily_workflow_plan,
@@ -434,6 +440,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate live-apply gates and write a local report without provider execution.",
     )
+    apply_mode.add_argument(
+        "--evidence-report",
+        action="store_true",
+        help="Compare local before/after state files and write after-snapshot evidence without provider execution.",
+    )
     apply_parser.add_argument(
         "--plan",
         help="Path to a private review-only plan envelope JSON file.",
@@ -451,6 +462,10 @@ def build_parser() -> argparse.ArgumentParser:
     apply_parser.add_argument(
         "--approval-ledger",
         help="Private approval ledger JSONL path required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--gate-report",
+        help="Private live gate report JSON path required by --evidence-report.",
     )
     apply_parser.add_argument(
         "--safety-report",
@@ -477,6 +492,14 @@ def build_parser() -> argparse.ArgumentParser:
     apply_parser.add_argument(
         "--after-snapshot-path",
         help="Future after-snapshot artifact path required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--before-snapshot",
+        help="Private before-state JSON path required by --evidence-report.",
+    )
+    apply_parser.add_argument(
+        "--after-snapshot",
+        help="Private after-snapshot/readback JSON path required by --evidence-report.",
     )
     apply_parser.add_argument(
         "--reference-date",
@@ -1047,6 +1070,41 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 
 def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.evidence_report:
+        missing = []
+        for attr, option in [
+            ("plan", "--plan"),
+            ("gate_report", "--gate-report"),
+            ("before_snapshot", "--before-snapshot"),
+            ("after_snapshot", "--after-snapshot"),
+            ("output_dir", "--output-dir"),
+        ]:
+            if not getattr(args, attr):
+                missing.append(option)
+        if missing:
+            stderr.write(f"ratelette apply: {', '.join(missing)} required with --evidence-report\n")
+            return 2
+
+        try:
+            payload = write_apply_evidence_report(
+                plan_path=args.plan,
+                gate_report_path=args.gate_report,
+                before_snapshot_path=args.before_snapshot,
+                after_snapshot_path=args.after_snapshot,
+                output_dir=args.output_dir,
+                generated_at=args.generated_at,
+            )
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette apply: {exc}\n")
+            return 2
+
+        stdout.write(
+            render_apply_evidence_json(payload)
+            if args.format == "json"
+            else render_apply_evidence_text(payload)
+        )
+        return 0 if payload["status"] == STATUS_VERIFIED else 2
+
     if args.live_gate:
         missing = []
         for attr, option in [
@@ -1100,7 +1158,7 @@ def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     if not args.dry_run:
         stderr.write(
             "ratelette apply: write-capable apply is not approved; "
-            "use --dry-run or --live-gate to generate local evidence artifacts only\n"
+            "use --dry-run, --live-gate, or --evidence-report to generate local evidence artifacts only\n"
         )
         return 2
     missing = []
