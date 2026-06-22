@@ -3,8 +3,9 @@ title: Nowistay live read-only refresh caller
 status: local-implementation
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/56
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/57
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweh0Y
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwek1c
   project_status: In Progress
 scope:
   - add a live-ready Nowistay read-only tool transport

@@ -17,7 +17,7 @@ project_v2:
 current_task:
   id: pr-028-nowistay-live-readonly-refresh
   issue: https://github.com/fr-meyer/ratelette/issues/56
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/57
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweh0Y
 notes:
   - Private GitHub repository has been created.
@@ -51,3 +51,4 @@ notes:
   - "2026-06-22 PR #55 opened for PR-027; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwefO4` is In Progress."
   - "2026-06-22 PR #55 added the PriceLabs live read-only refresh caller and merged to `dev` at `e3fc9cf08b7452a109e718d61538cdf04a74a040`; Issue #54 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #56 opened PR-028 for a Nowistay live read-only refresh caller; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweh0Y` is In Progress."
+  - "2026-06-22 PR #57 opened for PR-028; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwek1c` is In Progress."
