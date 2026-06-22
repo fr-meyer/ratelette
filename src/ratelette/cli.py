@@ -31,6 +31,12 @@ from ratelette.booking_history import (
     render_booking_history_text,
 )
 from ratelette.comparison import render_price_comparison_json, render_price_comparison_text
+from ratelette.daily_workflow import (
+    build_daily_workflow_plan,
+    render_daily_workflow_json,
+    render_daily_workflow_text,
+    write_daily_workflow,
+)
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
 from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
@@ -68,6 +74,7 @@ READ_ONLY_COMMANDS = {
     "approval": "Record or list local approval ledger entries without provider writes.",
     "pack": "Generate a private current-state report pack without provider writes.",
     "export-approval": "Write a private approval-review package without provider writes.",
+    "workflow": "Build private daily workflow manifests without provider writes.",
 }
 
 ANALYZE_REPORTS = (
@@ -356,6 +363,52 @@ def build_parser() -> argparse.ArgumentParser:
                 action="append",
                 default=[],
                 help="Private evidence link/reference to include. May be repeated.",
+            )
+        if command == "workflow":
+            command_parser.add_argument(
+                "--daily-snapshot",
+                action="store_true",
+                help="Build a private daily snapshot/report workflow manifest.",
+            )
+            command_parser.add_argument(
+                "--work-dir",
+                help="Private root directory for workflow artifacts.",
+            )
+            command_parser.add_argument(
+                "--run-date",
+                help="ISO date for the workflow run.",
+            )
+            command_parser.add_argument(
+                "--observed-at",
+                help="ISO datetime for evidence captured by the workflow.",
+            )
+            command_parser.add_argument(
+                "--evidence-manifest",
+                help="Private evidence manifest path used by workflow analysis/report steps.",
+            )
+            command_parser.add_argument(
+                "--strategy-config",
+                help="Private strategy config JSON used by the strategy-range step.",
+            )
+            command_parser.add_argument(
+                "--pms",
+                default="channex",
+                help="PriceLabs PMS identifier for the read-only snapshot step.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-api-key-env",
+                default="PRICELABS_API_KEY",
+                help="Environment variable name used by the PriceLabs read-only snapshot step.",
+            )
+            command_parser.add_argument(
+                "--airbnb-window-days",
+                type=int,
+                default=30,
+                help="Number of days after --run-date to include in the Airbnb capture template.",
+            )
+            command_parser.add_argument(
+                "--output-workflow",
+                help="Write the daily workflow JSON manifest to this private path.",
             )
     return parser
 
@@ -869,6 +922,43 @@ def run_approval_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO
     return 0
 
 
+def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if not args.daily_snapshot:
+        stderr.write("ratelette workflow: --daily-snapshot is required\n")
+        return 2
+    missing = []
+    if not args.listing:
+        missing.append("--listing")
+    if not args.work_dir:
+        missing.append("--work-dir")
+    if missing:
+        stderr.write(f"ratelette workflow: {', '.join(missing)} required\n")
+        return 2
+
+    try:
+        plan = build_daily_workflow_plan(
+            listing_id=args.listing,
+            property_id=args.property_id,
+            work_dir=args.work_dir,
+            run_date=args.run_date,
+            observed_at=args.observed_at,
+            evidence_manifest=args.evidence_manifest,
+            strategy_config=args.strategy_config,
+            workflow_manifest=args.output_workflow,
+            pms=args.pms,
+            pricelabs_api_key_env=args.pricelabs_api_key_env,
+            airbnb_window_days=args.airbnb_window_days,
+        )
+        if args.output_workflow:
+            write_daily_workflow(args.output_workflow, plan)
+    except (OSError, ValueError) as exc:
+        stderr.write(f"ratelette workflow: {exc}\n")
+        return 2
+
+    stdout.write(render_daily_workflow_json(plan) if args.format == "json" else render_daily_workflow_text(plan))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -899,6 +989,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_report_pack(args, sys.stdout, sys.stderr)
     if args.command == "export-approval" and (args.plan or args.output_dir):
         return run_approval_export(args, sys.stdout, sys.stderr)
+    if args.command == "workflow":
+        return run_daily_workflow(args, sys.stdout, sys.stderr)
     result = build_result(args)
     write_result(result, args.format, sys.stdout)
     return 0
