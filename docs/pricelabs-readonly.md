@@ -21,3 +21,5 @@ Forbidden for this connector:
 - committing real provider payloads.
 
 Secrets must be supplied by a runtime profile or environment outside the repository. The connector must never print or store the API key.
+
+Future live refresh callers must also satisfy the shared provider refresh contract in `docs/provider-refresh-contracts.md`.

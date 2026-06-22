@@ -24,3 +24,5 @@ The first safe runtime mapping is intentionally narrow:
 `channel_settings.get` remains an internal read-only operation, but it has no approved MCP tool mapping yet. A runtime caller must reject unmapped operations instead of falling back to a generic invocation path.
 
 For private exported calendar payloads, see `docs/nowistay-readonly-refresh.md`.
+
+Future live refresh callers must also satisfy the shared provider refresh contract in `docs/provider-refresh-contracts.md`.
