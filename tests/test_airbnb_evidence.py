@@ -5,6 +5,7 @@ from ratelette.evidence.airbnb import (
     AirbnbEvidenceError,
     build_airbnb_evidence_snapshot,
     parse_price_tip_csv,
+    parse_price_tip_json,
 )
 
 
@@ -44,6 +45,14 @@ class AirbnbEvidenceTests(unittest.TestCase):
         self.assertEqual(snapshot["schema_version"], "ratelette.airbnb.evidence/v1")
         self.assertEqual(snapshot["listing_id"], "demo-listing")
         self.assertEqual(snapshot["price_tips"][0]["price_tip"], "250")
+
+    def test_parse_price_tip_json(self):
+        rows = parse_price_tip_json(
+            '{"price_tips":[{"date":"2026-12-24","price_tip":"250","currency":"EUR"}]}'
+        )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].price_tip, Decimal("250"))
 
 
 if __name__ == "__main__":
