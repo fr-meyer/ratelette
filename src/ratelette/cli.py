@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -28,6 +29,8 @@ from ratelette.comparison import render_price_comparison_json, render_price_comp
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
 from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
+from ratelette.connectors.pricelabs import DEFAULT_BASE_URL, PriceLabsClient, PriceLabsCredentials, PriceLabsError
+from ratelette.pricelabs_refresh import fetch_pricelabs_live_refresh
 from ratelette.recommendations import (
     build_price_recommendations,
     recommendations_to_proposed_targets,
@@ -118,8 +121,37 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Path to a private Nowistay read-only JSON export to normalize.",
             )
             command_parser.add_argument(
+                "--pricelabs-live",
+                action="store_true",
+                help="Call the live PriceLabs read-only snapshot routes.",
+            )
+            command_parser.add_argument(
+                "--pms",
+                help="PriceLabs PMS identifier for the listing, for example channex.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-api-key-env",
+                default="PRICELABS_API_KEY",
+                help="Environment variable name containing the PriceLabs API key.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-base-url",
+                default=DEFAULT_BASE_URL,
+                help="PriceLabs API base URL. Defaults to the production customer API.",
+            )
+            command_parser.add_argument(
+                "--include-neighborhood",
+                action="store_true",
+                help="Include the read-only PriceLabs neighborhood data endpoint.",
+            )
+            command_parser.add_argument(
+                "--reason",
+                action="store_true",
+                help="Request PriceLabs listing price reasons when supported by the read-only API.",
+            )
+            command_parser.add_argument(
                 "--observed-at",
-                help="ISO datetime when the Nowistay export was captured.",
+                help="ISO datetime when the provider evidence was captured.",
             )
             command_parser.add_argument(
                 "--currency",
@@ -335,6 +367,25 @@ def write_nowistay_snapshot_text(payload: dict[str, object], stdout: TextIO) -> 
         stdout.write(f"State output: {outputs['state']}\n")
 
 
+def write_pricelabs_snapshot_text(payload: dict[str, object], stdout: TextIO) -> None:
+    summary = payload["summary"]
+    outputs = payload["outputs"]
+    stdout.write("Ratelette PriceLabs snapshot\n")
+    stdout.write("Mode: read-only\n")
+    stdout.write("Writes enabled: no\n")
+    stdout.write(f"Listing: {payload['listing_id']}\n")
+    stdout.write(f"PMS: {payload['pms']}\n")
+    if payload.get("property_id"):
+        stdout.write(f"Property: {payload['property_id']}\n")
+    stdout.write(f"Items: {summary['items']}\n")
+    stdout.write(f"Current prices: {summary['current_prices']}\n")
+    stdout.write(f"Errors: {summary['errors']}\n")
+    if outputs.get("current_prices"):
+        stdout.write(f"Current-price output: {outputs['current_prices']}\n")
+    if outputs.get("state"):
+        stdout.write(f"State output: {outputs['state']}\n")
+
+
 def write_text_file(path: str | Path, text: str) -> Path:
     output_path = Path(path).expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -439,6 +490,76 @@ def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, 
     payload["mode"] = "read-only"
     payload["outputs"] = outputs
     write_json(payload, stdout) if args.format == "json" else write_nowistay_snapshot_text(payload, stdout)
+    return 0
+
+
+def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.listing:
+        missing.append("--listing")
+    if not args.pms:
+        missing.append("--pms")
+    if not args.observed_at:
+        missing.append("--observed-at")
+    if missing:
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --pricelabs-live\n")
+        return 2
+
+    api_key_env = (args.pricelabs_api_key_env or "").strip()
+    if not api_key_env:
+        stderr.write("ratelette snapshot: --pricelabs-api-key-env must name an environment variable\n")
+        return 2
+    credential_value = os.environ.get(api_key_env)
+    if not credential_value:
+        stderr.write(f"ratelette snapshot: missing PriceLabs API key env var: {api_key_env}\n")
+        return 2
+
+    try:
+        client = PriceLabsClient(
+            PriceLabsCredentials(credential=credential_value),
+            base_url=args.pricelabs_base_url,
+        )
+        result = fetch_pricelabs_live_refresh(
+            client,
+            pms=args.pms,
+            listing_id=args.listing,
+            property_id=args.property_id,
+            observed_at=args.observed_at,
+            default_currency=args.currency,
+            evidence_ref=args.evidence_ref or "pricelabs-live-snapshot",
+            reason=args.reason,
+            include_neighborhood=args.include_neighborhood,
+        )
+    except (PriceLabsError, ValueError) as exc:
+        stderr.write(f"ratelette snapshot: {exc}\n")
+        return 2
+
+    if not result.ok:
+        stderr.write("ratelette snapshot: PriceLabs snapshot normalization failed\n")
+        for error in result.errors:
+            stderr.write(f"  row {error.index}: {error.message}\n")
+        return 2
+
+    outputs: dict[str, str | None] = {"current_prices": None, "state": None}
+    try:
+        if args.output_current_prices:
+            outputs["current_prices"] = str(
+                write_text_file(args.output_current_prices, render_current_prices_csv(result.current_prices))
+            )
+        if args.output_state:
+            outputs["state"] = str(
+                write_text_file(
+                    args.output_state,
+                    json.dumps(result.as_dict(include_snapshot=True), indent=2, sort_keys=True) + "\n",
+                )
+            )
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
+        return 2
+
+    payload = result.as_dict(include_snapshot=False)
+    payload["outputs"] = outputs
+    write_json(payload, stdout) if args.format == "json" else write_pricelabs_snapshot_text(payload, stdout)
     return 0
 
 
@@ -583,8 +704,13 @@ def run_approval_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "snapshot" and args.nowistay_export and args.pricelabs_live:
+        sys.stderr.write("ratelette snapshot: choose only one provider input: --nowistay-export or --pricelabs-live\n")
+        return 2
     if args.command == "snapshot" and args.nowistay_export:
         return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
+    if args.command == "snapshot" and args.pricelabs_live:
+        return run_snapshot_from_pricelabs_live(args, sys.stdout, sys.stderr)
     if args.command == "approval":
         return run_approval_ledger(args, sys.stdout, sys.stderr)
     if args.command == "analyze" and args.evidence_manifest:

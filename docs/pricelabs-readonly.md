@@ -23,3 +23,28 @@ Forbidden for this connector:
 Secrets must be supplied by a runtime profile or environment outside the repository. The connector must never print or store the API key.
 
 Future live refresh callers must also satisfy the shared provider refresh contract in `docs/provider-refresh-contracts.md`.
+
+## Live Snapshot CLI
+
+`ratelette snapshot --pricelabs-live` is the first live-capable caller. It is still read-only:
+
+```bash
+ratelette snapshot \
+  --pricelabs-live \
+  --listing "$PRICELABS_LISTING_ID" \
+  --pms channex \
+  --observed-at 2026-06-22T10:00:00Z \
+  --pricelabs-api-key-env PRICELABS_API_KEY \
+  --output-current-prices private/current-prices.csv \
+  --output-state private/pricelabs-state.json \
+  --format json
+```
+
+Safety rules:
+
+- the API key is read only from the named environment variable;
+- missing credentials fail closed and print only the environment variable name, never the value;
+- the caller asserts the PriceLabs provider refresh contract before invoking PriceLabs;
+- state JSON and normalized current-price CSV outputs are caller-selected private paths;
+- stdout JSON omits the raw provider snapshot; the full state file may contain provider payload details and must stay private;
+- the command does not add an `apply` flow and cannot create, update, or delete PriceLabs overrides.
