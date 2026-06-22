@@ -25,6 +25,7 @@ ratelette snapshot
 ratelette analyze
 ratelette plan
 ratelette diff
+ratelette pack
 ```
 
 There is intentionally no `apply` command yet. Provider writes are deferred to a later explicitly approved Speculoos task.
@@ -54,6 +55,8 @@ Prioritized review reports group review-only plans by urgency, risk, date contex
 Evidence trust reports classify private bundles as reviewable or not reviewable before planning. See `docs/evidence-trust.md`.
 
 Local approval decisions can be recorded as audit-only JSONL entries. See `docs/approval-audit-ledger.md`.
+
+Current-state report packs regenerate trust, comparison, plan, and prioritized review outputs into ignored private storage. See `docs/current-state-report-pack.md`.
 
 ## Publication Policy
 

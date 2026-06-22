@@ -15,8 +15,8 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-019-review-report-v2
-  issue: https://github.com/fr-meyer/ratelette/issues/39
+  id: pr-020-current-state-report-pack
+  issue: https://github.com/fr-meyer/ratelette/issues/41
   pull_request: null
   project_item: https://github.com/users/fr-meyer/projects/3
 notes:
@@ -39,3 +39,4 @@ notes:
   - "2026-06-22 PR #35 closed PR-018 metadata and merged to `dev` at `91fbf6a3f8a8d70b5b11b5555eb8bfbb17ea8cb1`."
   - "2026-06-22 PR #36 promoted the Nowistay refresh snapshot to `main`; `main` ended at `370cc17d09191246fbe41517d22f6f7002ba29aa`."
   - "2026-06-22 PR #38 added the approval/audit ledger and merged to `dev` at `8ce4fd118dc1a81804dd8f8302f9f519f735c45f`; Issue #37 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #40 added review report action buckets and merged to `dev` at `d217231296c6ca90fff7f18f074e35767c317c65`; Issue #39 and ProjectV2 items were marked Done."

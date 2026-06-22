@@ -32,6 +32,12 @@ from ratelette.review_reports import (
     render_plan_review_json,
     render_plan_review_text,
 )
+from ratelette.report_pack import (
+    STATUS_COMPLETE,
+    build_current_state_report_pack,
+    render_report_pack_json,
+    render_report_pack_text,
+)
 from ratelette.trust import (
     build_evidence_trust_report,
     render_evidence_trust_json,
@@ -45,6 +51,7 @@ READ_ONLY_COMMANDS = {
     "plan": "Build a reviewable pricing plan without applying changes.",
     "diff": "Compare trusted current state against a proposed plan.",
     "approval": "Record or list local approval ledger entries without provider writes.",
+    "pack": "Generate a private current-state report pack without provider writes.",
 }
 
 ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust")
@@ -187,6 +194,41 @@ def build_parser() -> argparse.ArgumentParser:
                 choices=("envelope", "review"),
                 default="envelope",
                 help="Plan output shape when --evidence-manifest is provided.",
+            )
+            command_parser.add_argument(
+                "--top-limit",
+                type=int,
+                default=20,
+                help="Maximum number of top actions in review reports.",
+            )
+            command_parser.add_argument(
+                "--bucket-limit",
+                type=int,
+                default=10,
+                help="Maximum number of items per action bucket in review reports.",
+            )
+        if command == "pack":
+            command_parser.add_argument(
+                "--evidence-manifest",
+                help="Path to a private local evidence manifest JSON file.",
+            )
+            command_parser.add_argument(
+                "--output-dir",
+                help="Private directory where report pack artifacts will be written.",
+            )
+            command_parser.add_argument(
+                "--reference-date",
+                help="ISO date used for freshness checks.",
+            )
+            command_parser.add_argument(
+                "--max-evidence-age-days",
+                type=int,
+                help="Refuse plan/review outputs when evidence is older than this many days.",
+            )
+            command_parser.add_argument(
+                "--large-delta-percent",
+                default="0.20",
+                help="Decimal threshold for large-delta risk flags, for example 0.20.",
             )
             command_parser.add_argument(
                 "--top-limit",
@@ -460,6 +502,34 @@ def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: Tex
     return 0
 
 
+def run_report_pack(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.evidence_manifest:
+        missing.append("--evidence-manifest")
+    if not args.output_dir:
+        missing.append("--output-dir")
+    if missing:
+        stderr.write(f"ratelette pack: {', '.join(missing)} required\n")
+        return 2
+
+    try:
+        manifest = build_current_state_report_pack(
+            args.evidence_manifest,
+            args.output_dir,
+            reference_date=args.reference_date,
+            max_evidence_age_days=args.max_evidence_age_days,
+            large_delta_percent=args.large_delta_percent,
+            top_limit=args.top_limit,
+            bucket_limit=args.bucket_limit,
+        )
+    except OSError as exc:
+        stderr.write(f"ratelette pack: failed to write output: {exc}\n")
+        return 2
+
+    stdout.write(render_report_pack_json(manifest) if args.format == "json" else render_report_pack_text(manifest))
+    return 0 if manifest.status == STATUS_COMPLETE else 2
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -471,6 +541,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_analyze_from_manifest(args, sys.stdout, sys.stderr)
     if args.command == "plan" and args.evidence_manifest:
         return run_plan_from_manifest(args, sys.stdout, sys.stderr)
+    if args.command == "pack" and (args.evidence_manifest or args.output_dir):
+        return run_report_pack(args, sys.stdout, sys.stderr)
     result = build_result(args)
     write_result(result, args.format, sys.stdout)
     return 0
