@@ -1,0 +1,16 @@
+# PR-039 Tasks
+
+- [x] Create GitHub issue and Project item.
+- [x] Create feature branch from `dev`.
+- [x] Add Speculoos metadata.
+- [x] Add live gate module.
+- [x] Wire `ratelette apply --live-gate`.
+- [x] Add tests.
+- [x] Add docs.
+- [x] Run unit tests.
+- [x] Run compile checks.
+- [x] Run diff check.
+- [x] Run Speculoos validation.
+- [ ] Commit PR-039 branch.
+- [ ] Open and merge PR.
+- [ ] Mark GitHub Project items Done.
