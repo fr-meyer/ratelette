@@ -15,8 +15,8 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-014-review-plan-generation
-  issue: https://github.com/fr-meyer/ratelette/issues/24
+  id: pr-015-prioritized-review-reports
+  issue: https://github.com/fr-meyer/ratelette/issues/27
   pull_request: null
   project_item: https://github.com/users/fr-meyer/projects/3
 notes:
@@ -31,3 +31,5 @@ notes:
   - "2026-06-22 ProjectV2 link retry: the host-side project token could access both the private repo and ProjectV2; `project-link-repo ratelette 3 --with-project-token --json` linked the repository."
   - "2026-06-22 PR #21 promoted the pricing-analysis stack to `main`; `main` and `dev` were aligned at `342ffd9f601c66c91e813cedb0b733642e9f9f99`."
   - "2026-06-22 PR #23 added the private evidence workspace and merged to `dev` at `461367190fa19c0cd58a506eb508ccca74ddfff5`."
+  - "2026-06-22 PR #25 added review-only recommendation plans and merged to `dev` at `29ba2abac718b41fc9aa62bc44adc0672d7a6726`."
+  - "2026-06-22 PR #26 promoted the evidence planning snapshot to `main`; `main` and `dev` were aligned at `9302fc9ac9c802f5db144fd6600d00599a2663e0`."
