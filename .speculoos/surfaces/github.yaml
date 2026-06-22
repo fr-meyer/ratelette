@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-018-read-only-live-refresh-adapters
-  issue: https://github.com/fr-meyer/ratelette/issues/33
+  id: null
+  issue: null
   pull_request: null
-  project_item: https://github.com/users/fr-meyer/projects/3
+  project_item: null
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -35,3 +35,4 @@ notes:
   - "2026-06-22 PR #26 promoted the evidence planning snapshot to `main`; `main` and `dev` were aligned at `9302fc9ac9c802f5db144fd6600d00599a2663e0`."
   - "2026-06-22 PR #29 promoted prioritized review reports to `main`; `main` and `dev` were aligned at `d43c684670f4b977b3e529d2df7a0fa5c088a974`."
   - "2026-06-22 PR #32 promoted freshness/current-state hardening to `main`; `main` and `dev` were aligned at `ff1a5154902daaa10f2c17efc25386ee7f90b241`."
+  - "2026-06-22 PR #34 added Nowistay read-only refresh normalization and merged to `dev` at `9b961185d87743a468424b5ded79ee9eb34ee1a8`; Issue #33 and ProjectV2 items were marked Done."
