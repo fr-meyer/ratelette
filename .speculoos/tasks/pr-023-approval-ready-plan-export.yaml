@@ -1,10 +1,11 @@
 id: pr-023-approval-ready-plan-export
 title: Approval-ready plan export
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/47
-  pull_request: null
-  project_status: In Progress
+  pull_request: https://github.com/fr-meyer/ratelette/pull/48
+  merge_commit: 14d49ec1df8e469c931202cf64ed1dd59169a656
+  project_status: Done
 scope:
   - export private/local plan review package
   - include plan summary, diff, evidence links, risk flags, and approval form stub

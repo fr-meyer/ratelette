@@ -15,8 +15,8 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-023-approval-ready-plan-export
-  issue: https://github.com/fr-meyer/ratelette/issues/47
+  id: pr-024-read-only-provider-refresh-contracts
+  issue: https://github.com/fr-meyer/ratelette/issues/49
   pull_request: null
   project_item: https://github.com/users/fr-meyer/projects/3
 notes:
@@ -43,3 +43,4 @@ notes:
   - "2026-06-22 PR #42 added current-state report packs and merged to `dev` at `6f3fdad7f19b3ab4c0a8e94a59664bcd2983c139`; Issue #41 and ProjectV2 items were marked Done."
   - "2026-06-22 PR #44 added append-only price history storage and merged to `dev` at `64d1509621ec72cd9abaaa8fab3952792df297b8`; Issue #43 and ProjectV2 items were marked Done."
   - "2026-06-22 PR #46 added plan safety policy V2 and merged to `dev` at `39e712d43259de57a9509d1611308119ed0f8037`; Issue #45 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #48 added approval-ready plan export and merged to `dev` at `14d49ec1df8e469c931202cf64ed1dd59169a656`; Issue #47 and ProjectV2 items were marked Done."
