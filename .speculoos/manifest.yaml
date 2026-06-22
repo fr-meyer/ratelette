@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-020-current-state-report-pack
+canonical_task: pr-021-price-history-store
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-020-current-state-report-pack
+  working_branch: speculoos/pr-021-price-history-store
   local_branches:
     dev: published
     main: published-evidence-trust-snapshot
 status:
-  phase: current-state-report-pack
+  phase: price-history-store
   pret_a_coder: satisfied-local
   blocker_summary:
     - Private GitHub repository and Project surface have been created.
@@ -37,7 +37,7 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-020-current-state-report-pack
+    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-021-price-history-store
     result: pending final validation for current branch
   preflight:
     status: passed

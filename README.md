@@ -58,6 +58,8 @@ Local approval decisions can be recorded as audit-only JSONL entries. See `docs/
 
 Current-state report packs regenerate trust, comparison, plan, and prioritized review outputs into ignored private storage. See `docs/current-state-report-pack.md`.
 
+Append-only local price history stores preserve previous trusted current prices before later approval/write workflows. See `docs/price-history-store.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
