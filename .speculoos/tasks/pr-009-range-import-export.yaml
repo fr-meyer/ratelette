@@ -1,0 +1,24 @@
+id: pr-009-range-import-export
+title: Range import/export helpers
+status: local-implementation
+scope:
+  - import local/manual range CSV rows
+  - import range JSON lists or snapshots
+  - export normalized CSV
+  - export normalized JSON snapshots
+  - report row-level import errors
+out_of_scope:
+  - provider API access
+  - price comparison reports
+  - provider writes
+  - committing real operational source files
+acceptance:
+  - valid CSV rows become normalized price ranges
+  - valid JSON rows become normalized price ranges
+  - bad rows include line or entry references in errors
+  - exports preserve normalized values
+  - tests use synthetic data only
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-009-range-import-export
