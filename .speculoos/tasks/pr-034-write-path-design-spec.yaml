@@ -1,12 +1,16 @@
 id: pr-034-write-path-design-spec
 title: Write-path design spec only
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/68
   pull_request: https://github.com/fr-meyer/ratelette/pull/69
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfHYk
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfKfo
-  project_status: In Progress
+  project_status: Done
+merge:
+  base: dev
+  merge_commit: 7d57154dc38cb1a6835aff4314981e4b7611a766
+  merged_at: 2026-06-22
 scope:
   - document future write-path architecture
   - document explicit approval gates
@@ -29,3 +33,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-034-write-path-design-spec
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #69 merged to dev and ProjectV2 items were marked Done.
