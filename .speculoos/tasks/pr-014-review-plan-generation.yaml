@@ -1,0 +1,25 @@
+id: pr-014-review-plan-generation
+title: Review-only recommendation plan generation
+status: local-implementation
+scope:
+  - derive proposed targets from price comparison reports
+  - recommend local_min for below-floor current prices
+  - recommend local_max for above-max current prices
+  - prefer compatible Airbnb tips when inside local ranges
+  - emit review-only plan envelopes from private evidence manifests
+out_of_scope:
+  - provider writes
+  - live provider fetching
+  - apply command
+  - committing real operational source files
+acceptance:
+  - below-floor current prices recommend local_min
+  - above-max current prices recommend local_max
+  - compatible Airbnb tips recommend candidate targets
+  - below-floor Airbnb tips are not followed
+  - plan output stays writes_enabled=false
+  - stale evidence still refuses affected plan proposals
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-014-review-plan-generation

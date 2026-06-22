@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import csv
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from io import StringIO
 from typing import Any, Iterable
 
 from ratelette.ranges import (
@@ -47,6 +49,22 @@ class CurrentPrice:
         data["price"] = str(self.price)
         data["observed_at"] = self.observed_at.isoformat()
         return data
+
+
+@dataclass(frozen=True)
+class CurrentPriceImportErrorDetail:
+    line: int | None
+    message: str
+
+
+@dataclass(frozen=True)
+class CurrentPriceImportResult:
+    current_prices: list[CurrentPrice]
+    errors: list[CurrentPriceImportErrorDetail]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
 
 
 @dataclass(frozen=True)
@@ -102,6 +120,52 @@ def current_price_from_mapping(data: dict[str, Any]) -> CurrentPrice:
     )
 
 
+def import_current_prices_csv(text: str) -> CurrentPriceImportResult:
+    reader = csv.DictReader(StringIO(text))
+    if reader.fieldnames is None:
+        return CurrentPriceImportResult([], [CurrentPriceImportErrorDetail(1, "CSV header is required")])
+
+    prices: list[CurrentPrice] = []
+    errors: list[CurrentPriceImportErrorDetail] = []
+    for line_number, row in enumerate(reader, start=2):
+        if not any((value or "").strip() for value in row.values()):
+            continue
+        try:
+            prices.append(current_price_from_mapping(row))
+        except ValueError as exc:
+            errors.append(CurrentPriceImportErrorDetail(line_number, str(exc)))
+    return CurrentPriceImportResult(prices, errors)
+
+
+def import_current_prices_json(text: str) -> CurrentPriceImportResult:
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return CurrentPriceImportResult([], [CurrentPriceImportErrorDetail(None, f"invalid JSON: {exc.msg}")])
+
+    if isinstance(payload, dict):
+        rows = payload.get("current_prices") or payload.get("prices")
+    else:
+        rows = payload
+    if not isinstance(rows, list):
+        return CurrentPriceImportResult(
+            [],
+            [CurrentPriceImportErrorDetail(None, "JSON payload must be a list or contain current_prices")],
+        )
+
+    prices: list[CurrentPrice] = []
+    errors: list[CurrentPriceImportErrorDetail] = []
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            errors.append(CurrentPriceImportErrorDetail(index, "current price entry must be an object"))
+            continue
+        try:
+            prices.append(current_price_from_mapping(row))
+        except ValueError as exc:
+            errors.append(CurrentPriceImportErrorDetail(index, str(exc)))
+    return CurrentPriceImportResult(prices, errors)
+
+
 def compare_prices(
     current_prices: Iterable[CurrentPrice | dict[str, Any]],
     ranges: Iterable[PriceRange],
@@ -109,11 +173,9 @@ def compare_prices(
     reference_date: date | datetime | str | None = None,
     max_evidence_age_days: int | None = None,
 ) -> PriceComparisonReport:
-    normalized_ranges = validate_price_ranges(
-        list(ranges),
-        reference_date=reference_date,
-        max_evidence_age_days=max_evidence_age_days,
-    )
+    if max_evidence_age_days is not None and max_evidence_age_days < 0:
+        raise ValueError("max_evidence_age_days must be non-negative")
+    normalized_ranges = validate_price_ranges(list(ranges))
     range_index = {
         (price_range.listing_id, price_range.stay_date): price_range
         for price_range in normalized_ranges

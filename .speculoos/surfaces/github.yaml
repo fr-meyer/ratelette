@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-012-plan-diff-envelope
-  issue: https://github.com/fr-meyer/ratelette/issues/19
+  id: pr-014-review-plan-generation
+  issue: https://github.com/fr-meyer/ratelette/issues/24
   pull_request: null
-  project_item: null
+  project_item: https://github.com/users/fr-meyer/projects/3
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -29,3 +29,5 @@ notes:
   - "2026-06-22 repo bootstrap: Mergeguez created private `fr-meyer/ratelette`, pushed `main` and `dev`, and verified installation-token access."
   - "2026-06-22 ProjectV2 follow-up: Mergeguez created `https://github.com/users/fr-meyer/projects/3`; repository link attempts with `--as-user` and `--with-project-token` were rejected by GitHub."
   - "2026-06-22 ProjectV2 link retry: the host-side project token could access both the private repo and ProjectV2; `project-link-repo ratelette 3 --with-project-token --json` linked the repository."
+  - "2026-06-22 PR #21 promoted the pricing-analysis stack to `main`; `main` and `dev` were aligned at `342ffd9f601c66c91e813cedb0b733642e9f9f99`."
+  - "2026-06-22 PR #23 added the private evidence workspace and merged to `dev` at `461367190fa19c0cd58a506eb508ccca74ddfff5`."

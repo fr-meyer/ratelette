@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-012-plan-diff-envelope
+canonical_task: pr-014-review-plan-generation
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-012-plan-diff-envelope
+  working_branch: speculoos/pr-014-review-plan-generation
   local_branches:
     dev: published
-    main: published-stable-baseline
+    main: published-pricing-analysis-snapshot
 status:
-  phase: plan-diff-envelope
+  phase: review-plan-generation
   pret_a_coder: satisfied-local
   blocker_summary:
     - Private GitHub repository and Project surface have been created.
@@ -37,8 +37,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
-    result: no changed files; commit identity passed
+    command: scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-014-review-plan-generation
+    result: pending final validation for current branch
   preflight:
     status: passed
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -64,8 +64,8 @@ surfaces:
     enabled: true
     authority: canonical
   github_issue:
-    enabled: planned
-    status: not-created
+    enabled: true
+    status: created
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: true
@@ -73,7 +73,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: planned
-    status: no-active-pr
+    status: not-created
     base_branch: dev
     default_branch_when_published: main
   vibe_kanban:
