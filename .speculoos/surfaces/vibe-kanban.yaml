@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-038-disabled-pricelabs-writer
+  id: pr-039-live-apply-gate
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
@@ -20,3 +20,4 @@ notes:
   - After PR-035, no active Vibe task is open; Ratelette is paused at the write-capable approval gate.
   - PR-037 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-038 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
+  - PR-039 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.

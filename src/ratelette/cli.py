@@ -44,6 +44,11 @@ from ratelette.daily_workflow import (
     write_daily_workflow,
 )
 from ratelette.evidence.workspace import EvidenceWorkspaceError, load_local_evidence_bundle
+from ratelette.live_apply_gate import (
+    render_live_apply_gate_json,
+    render_live_apply_gate_text,
+    write_live_apply_gate_report,
+)
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
 from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
 from ratelette.connectors.pricelabs import DEFAULT_BASE_URL, PriceLabsClient, PriceLabsCredentials, PriceLabsError
@@ -416,12 +421,18 @@ def build_parser() -> argparse.ArgumentParser:
                 "--output-workflow",
                 help="Write the daily workflow JSON manifest to this private path.",
             )
-    apply_help = "Generate a local dry-run apply package; live provider writes are disabled."
+    apply_help = "Generate local apply evidence; live provider writes are disabled."
     apply_parser = subparsers.add_parser("apply", help=apply_help, description=apply_help)
-    apply_parser.add_argument(
+    apply_mode = apply_parser.add_mutually_exclusive_group()
+    apply_mode.add_argument(
         "--dry-run",
         action="store_true",
-        help="Required. Generate local dry-run artifacts without provider writes.",
+        help="Generate local dry-run artifacts without provider writes.",
+    )
+    apply_mode.add_argument(
+        "--live-gate",
+        action="store_true",
+        help="Validate live-apply gates and write a local report without provider execution.",
     )
     apply_parser.add_argument(
         "--plan",
@@ -435,7 +446,46 @@ def build_parser() -> argparse.ArgumentParser:
         "--provider",
         choices=SUPPORTED_DRY_RUN_PROVIDERS,
         default="provider-neutral",
-        help="Provider payload preview shape. Does not enable provider writes.",
+        help="Provider payload preview or live-gate target. Does not enable provider writes.",
+    )
+    apply_parser.add_argument(
+        "--approval-ledger",
+        help="Private approval ledger JSONL path required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--safety-report",
+        help="Private plan safety report JSON path required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--evidence-manifest",
+        help="Private evidence workspace manifest required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--exact-listing",
+        help="Exact listing ID allowed by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--exact-date",
+        action="append",
+        default=[],
+        help="Exact stay date allowed by --live-gate. May be repeated.",
+    )
+    apply_parser.add_argument(
+        "--pms",
+        help="Provider PMS identifier required by PriceLabs live gates.",
+    )
+    apply_parser.add_argument(
+        "--after-snapshot-path",
+        help="Future after-snapshot artifact path required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--reference-date",
+        help="Reference date for live-gate evidence freshness checks.",
+    )
+    apply_parser.add_argument(
+        "--max-evidence-age-days",
+        type=int,
+        help="Maximum evidence age in days required by --live-gate.",
     )
     apply_parser.add_argument(
         "--generated-at",
@@ -997,10 +1047,60 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 
 def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.live_gate:
+        missing = []
+        for attr, option in [
+            ("plan", "--plan"),
+            ("approval_ledger", "--approval-ledger"),
+            ("safety_report", "--safety-report"),
+            ("evidence_manifest", "--evidence-manifest"),
+            ("output_dir", "--output-dir"),
+            ("exact_listing", "--exact-listing"),
+            ("after_snapshot_path", "--after-snapshot-path"),
+        ]:
+            if not getattr(args, attr):
+                missing.append(option)
+        if not args.exact_date:
+            missing.append("--exact-date")
+        if args.max_evidence_age_days is None:
+            missing.append("--max-evidence-age-days")
+        if args.provider == "pricelabs" and not args.pms:
+            missing.append("--pms")
+        if missing:
+            stderr.write(f"ratelette apply: {', '.join(missing)} required with --live-gate\n")
+            return 2
+
+        try:
+            payload = write_live_apply_gate_report(
+                plan_path=args.plan,
+                approval_ledger_path=args.approval_ledger,
+                safety_report_path=args.safety_report,
+                evidence_manifest_path=args.evidence_manifest,
+                output_dir=args.output_dir,
+                provider=args.provider,
+                pms=args.pms,
+                exact_listing=args.exact_listing,
+                exact_dates=args.exact_date,
+                after_snapshot_path=args.after_snapshot_path,
+                generated_at=args.generated_at,
+                reference_date=args.reference_date,
+                max_evidence_age_days=args.max_evidence_age_days,
+            )
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette apply: {exc}\n")
+            return 2
+
+        stdout.write(
+            render_live_apply_gate_json(payload)
+            if args.format == "json"
+            else render_live_apply_gate_text(payload)
+        )
+        return 0 if payload["live_apply_ready"] else 2
+
     if not args.dry_run:
         stderr.write(
             "ratelette apply: write-capable apply is not approved; "
-            "use --dry-run to generate local preview artifacts only\n"
+            "use --dry-run or --live-gate to generate local evidence artifacts only\n"
         )
         return 2
     missing = []

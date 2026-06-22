@@ -1,0 +1,32 @@
+id: pr-039-live-apply-gate
+title: Live apply gate checks without execution
+status: pull-request-open
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/78
+  pull_request: https://github.com/fr-meyer/ratelette/pull/79
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfhak
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwflYU
+  project_status: In Progress
+scope:
+  - add local live apply gate report
+  - validate approval ledger entry for exact plan hash
+  - require clean safety report and fresh reviewable current-state evidence
+  - require exact listing/date scope and after-snapshot path
+out_of_scope:
+  - provider write execution
+  - provider credentials
+  - production pilot
+  - rollback automation
+acceptance:
+  - apply live-gate emits local report only
+  - report keeps writes_enabled false and provider_writes_enabled false
+  - missing approval, blocked safety, stale evidence, or scope mismatch fails closed
+  - tests use local fixture files only
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-039-live-apply-gate
+notes:
+  - No live provider write is approved or executed by this task.
+  - PR #79 is open against dev and tracked in GitHub Project #3.
