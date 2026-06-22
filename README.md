@@ -49,6 +49,8 @@ Read-only recommendation plans can turn local reports into review-only target ch
 
 Prioritized review reports group review-only plans by urgency, risk, date context, and reason. See `docs/prioritized-review-reports.md`.
 
+Evidence trust reports classify private bundles as reviewable or not reviewable before planning. See `docs/evidence-trust.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.

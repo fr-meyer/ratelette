@@ -23,6 +23,11 @@ from ratelette.review_reports import (
     render_plan_review_json,
     render_plan_review_text,
 )
+from ratelette.trust import (
+    build_evidence_trust_report,
+    render_evidence_trust_json,
+    render_evidence_trust_text,
+)
 
 
 READ_ONLY_COMMANDS = {
@@ -32,7 +37,7 @@ READ_ONLY_COMMANDS = {
     "diff": "Compare trusted current state against a proposed plan.",
 }
 
-ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation")
+ANALYZE_REPORTS = ("summary", "price-comparison", "airbnb-reconciliation", "trust")
 
 
 @dataclass(frozen=True)
@@ -198,6 +203,15 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
         )
         return 0
 
+    if args.report == "trust":
+        report = build_evidence_trust_report(
+            bundle,
+            reference_date=args.reference_date,
+            max_evidence_age_days=args.max_evidence_age_days,
+        )
+        stdout.write(render_evidence_trust_json(report) if args.format == "json" else render_evidence_trust_text(report))
+        return 0
+
     stderr.write(f"ratelette analyze: unsupported report {args.report}\n")
     return 2
 
@@ -205,6 +219,13 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
 def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(args.evidence_manifest)
+        trust = build_evidence_trust_report(
+            bundle,
+            reference_date=args.reference_date,
+            max_evidence_age_days=args.max_evidence_age_days,
+        )
+        if not trust.reviewable:
+            raise PlanRefusal([f"evidence is not reviewable: {', '.join(trust.issues)}"])
         comparison = bundle.compare_prices(
             reference_date=args.reference_date,
             max_evidence_age_days=args.max_evidence_age_days,

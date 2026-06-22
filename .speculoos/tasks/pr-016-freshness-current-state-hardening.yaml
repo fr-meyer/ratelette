@@ -1,0 +1,28 @@
+id: pr-016-freshness-current-state-hardening
+title: Freshness and current-state hardening
+status: local-implementation
+scope:
+  - classify evidence bundles as reviewable or not reviewable before planning
+  - require trusted current-price evidence for plan generation
+  - verify listing identity, currency consistency, source timestamps, and date windows
+  - separate old worksheet evidence from fresh current-state evidence through explicit trust issues
+  - render machine-readable and human-readable trust reports
+  - keep private Le Reubell evidence and generated reports out of git
+out_of_scope:
+  - provider writes
+  - live provider fetching
+  - approval/audit ledger persistence
+  - committing real operational exports or screenshots
+acceptance:
+  - "`ratelette analyze --report trust` emits a versioned trust report"
+  - "trust reports say `reviewable` or `not-reviewable`"
+  - plan generation refuses stale, missing, mismatched, or inconsistent current-state evidence
+  - stale current prices are covered by CLI tests
+  - synthetic tests cover fresh, stale, listing-mismatch, and currency-mismatch bundles
+  - private smoke report stays under ignored private storage
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - PYTHONPATH=src python3 -m ratelette.cli analyze --evidence-manifest private/le-reubell-2026-06-22/manifest.json --report trust --reference-date 2026-06-22 --max-evidence-age-days 7 --format json
+  - PYTHONPATH=src python3 -m ratelette.cli plan --evidence-manifest private/le-reubell-2026-06-22/manifest.json --reference-date 2026-07-15 --max-evidence-age-days 7 --format json
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-016-freshness-current-state-hardening

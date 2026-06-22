@@ -123,6 +123,58 @@ class CliTests(unittest.TestCase):
         payload = json.loads(output)
         self.assertEqual(payload["summary"]["counts"]["candidate-target"], 1)
 
+    def test_analyze_evidence_manifest_trust_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = self.write_evidence_bundle(Path(tmp))
+
+            code, output = self.run_cli(
+                "analyze",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "trust",
+                "--reference-date",
+                "2026-06-22",
+                "--max-evidence-age-days",
+                "7",
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["schema_version"], "ratelette.evidence_trust/v1")
+        self.assertEqual(payload["status"], "reviewable")
+
+    def test_plan_refuses_stale_current_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            stale_current = root / "current-prices.csv"
+            stale_current.write_text(
+                "listing_id,stay_date,currency,price,source,evidence_ref,observed_at\n"
+                "demo-listing,2026-12-24,EUR,250,fixture,fixture:1,2026-05-01T10:00:00Z\n",
+                encoding="utf-8",
+            )
+
+            stderr = io.StringIO()
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = main(
+                    (
+                        "plan",
+                        "--evidence-manifest",
+                        str(manifest_path),
+                        "--reference-date",
+                        "2026-06-22",
+                        "--max-evidence-age-days",
+                        "7",
+                    )
+                )
+
+        self.assertEqual(code, 2)
+        self.assertIn("stale-current-prices", stderr.getvalue())
+
     def test_plan_evidence_manifest_json_is_review_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest_path = self.write_evidence_bundle(Path(tmp))
