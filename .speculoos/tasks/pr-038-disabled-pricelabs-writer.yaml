@@ -1,10 +1,11 @@
 id: pr-038-disabled-pricelabs-writer
 title: Disabled PriceLabs writer adapter
-status: local-implementation
+status: pull-request-open
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/76
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/77
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfcbY
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfgEc
   project_status: In Progress
 scope:
   - add separate PriceLabs writer adapter
@@ -28,3 +29,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-038-disabled-pricelabs-writer
 notes:
   - No live PriceLabs write is approved or executed by this task.
+  - PR #77 is open against dev and tracked in GitHub Project #3.
