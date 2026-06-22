@@ -17,7 +17,7 @@ project_v2:
 current_task:
   id: pr-027-pricelabs-live-readonly-refresh
   issue: https://github.com/fr-meyer/ratelette/issues/54
-  pull_request: null
+  pull_request: https://github.com/fr-meyer/ratelette/pull/55
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweZ4E
 notes:
   - Private GitHub repository has been created.
@@ -48,3 +48,4 @@ notes:
   - "2026-06-22 PR #51 promoted the safety/approval/read-only-contract snapshot to `main`; `main` ended at `f7475eecad6501b86841c3686271682d50b26cea`; ProjectV2 item was marked Done."
   - "2026-06-22 PR #53 closed the Speculoos milestone metadata and merged to `dev` at `eed6b7fb8f6e29fd54e914207f1425dd60a204e1`; Issue #52 and ProjectV2 items were marked Done."
   - "2026-06-22 Issue #54 opened PR-027 for a PriceLabs live read-only refresh caller; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweZ4E` is In Progress."
+  - "2026-06-22 PR #55 opened for PR-027; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwefO4` is In Progress."
