@@ -1,0 +1,25 @@
+# Prioritized Review Reports
+
+Ratelette can render a prioritized review report from a review-only plan envelope.
+
+Use it after generating a private evidence manifest:
+
+```bash
+ratelette plan --evidence-manifest private/le-reubell/manifest.json --report review
+ratelette plan --evidence-manifest private/le-reubell/manifest.json --report review --format json
+```
+
+The report groups changes by:
+
+- urgency window;
+- month and ISO week;
+- recommendation reason;
+- risk flags;
+- review tags such as `christmas-market`, `event-or-holiday`, `weak-weekday`, and `weekend`.
+
+It also includes:
+
+- `top_actions`: the highest-priority changes by urgency, risk, date context, and price movement;
+- `needs_human_review`: changes that deserve manual attention before approval, especially large deltas, near-term dates, and Christmas-market or event dates.
+
+Reports built from real Le Reubell evidence should be written under ignored private folders such as `private/` or `reports-private/`. They are decision-support artifacts only; they do not enable writes.

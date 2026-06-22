@@ -1,0 +1,24 @@
+id: pr-015-prioritized-review-reports
+title: Prioritized review reports
+status: local-implementation
+scope:
+  - group review-only plan changes by urgency, month, week, reason, risk flag, and review tag
+  - surface top actions and needs-human-review sections
+  - tag Christmas-market, event/holiday, weak-weekday, and weekend cases
+  - extend manifest-backed plan CLI with prioritized review reports
+  - keep private report outputs out of git
+out_of_scope:
+  - provider writes
+  - live provider fetching
+  - apply command
+  - committing real operational report outputs
+acceptance:
+  - report JSON is versioned
+  - text report contains top actions and needs-human-review sections
+  - urgency/month/week/reason/risk/tag counts are emitted
+  - private smoke report is generated under ignored private storage
+  - synthetic tests cover grouping and prioritization
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-015-prioritized-review-reports
