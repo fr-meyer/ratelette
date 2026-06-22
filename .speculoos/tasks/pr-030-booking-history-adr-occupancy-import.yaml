@@ -1,12 +1,13 @@
 id: pr-030-booking-history-adr-occupancy-import
 title: Booking history, ADR, and occupancy import
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/60
   pull_request: https://github.com/fr-meyer/ratelette/pull/61
+  merge_commit: b836cd5e74ae31bab69473ff0d3cde9ce9649d96
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgweuV0
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwezBQ
-  project_status: In Progress
+  project_status: Done
 scope:
   - add read-only booking-history CSV and JSON imports
   - normalize stay-date occupancy rows with ADR and revenue evidence
@@ -34,3 +35,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-030-booking-history-adr-occupancy-import
 notes:
   - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
+  - PR #61 merged booking history, ADR, and occupancy imports into dev.

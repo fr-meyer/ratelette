@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-030-booking-history-adr-occupancy-import
+  id: pr-031-evidence-to-range-generation
   vibe_task_id: null
 notes:
   - Vibe surface not created yet.
@@ -12,3 +12,4 @@ notes:
   - PR-028 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-029 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-030 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
+  - PR-031 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.

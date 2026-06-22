@@ -497,6 +497,43 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["summary"]["booked_nights"], 1)
         self.assertEqual(payload["summary"]["available_nights"], 1)
 
+    def test_analyze_evidence_manifest_generated_ranges_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = self.write_evidence_bundle(Path(tmp))
+
+            code, output = self.run_cli(
+                "analyze",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "generated-ranges",
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["schema_version"], "ratelette.generated_ranges/v1")
+        self.assertFalse(payload["writes_enabled"])
+        self.assertEqual(payload["summary"]["ranges"], 1)
+
+    def test_analyze_generated_ranges_rejects_bad_ratio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = self.write_evidence_bundle(Path(tmp))
+
+            code, _output, stderr = self.run_cli_with_stderr(
+                "analyze",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "generated-ranges",
+                "--range-floor-ratio",
+                "1.50",
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("floor_ratio", stderr)
+
     def test_plan_refuses_stale_current_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1,0 +1,35 @@
+id: pr-031-evidence-to-range-generation
+title: Evidence-to-range generation engine
+status: local-implementation
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/62
+  pull_request: https://github.com/fr-meyer/ratelette/pull/63
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe1hY
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwe58c
+  project_status: In Progress
+scope:
+  - generate reviewable local price ranges from private evidence
+  - use current prices, Airbnb tips, and booked-history ADR evidence
+  - expose conservative floor and ceiling ratios
+  - warn and skip mixed-currency date buckets
+  - render generated ranges through CLI analysis
+out_of_scope:
+  - provider writes
+  - apply command
+  - currency conversion
+  - real Le Reubell evidence in git
+  - strategy/event/cost configuration
+acceptance:
+  - evidence buckets generate PriceRange records
+  - generated ranges preserve contributing evidence references
+  - mixed-currency buckets fail closed with warnings
+  - CLI can render generated-ranges text and JSON reports
+  - synthetic tests cover normal generation and warning paths
+  - no provider write path is added
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-031-evidence-to-range-generation
+notes:
+  - Franck approved continuing through read-only/spec/dry-run work and asking again before write-capable provider work.
