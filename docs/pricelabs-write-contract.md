@@ -1,0 +1,128 @@
+# PriceLabs Write Contract
+
+This document is the Ratelette contract for future PriceLabs writes. It is not an approval to run live writes.
+
+Verified on 2026-06-23 against:
+
+- PriceLabs Customer API overview: `https://help.pricelabs.co/portal/en/kb/articles/pricelabs-api`
+- PriceLabs Customer API SwaggerHub JSON: `https://api.swaggerhub.com/apis/Customer_API/customer_api/1.0.0-oas3`
+- PriceLabs PMS integration overview: `https://help.pricelabs.co/portal/en/kb/articles/building-an-integration-with-pricelabs`
+
+## API Surface Choice
+
+Ratelette is operating as a customer-account automation tool, not as a PMS/channel-manager integration. The write candidate for date-level price changes is therefore the Customer API date-specific override route, not the PMS integration `/calendar` route.
+
+The PMS integration API is different: it uses integration credentials, `/integration`, `/listings`, `/calendar`, `/get_prices`, `/reservations`, and PMS-hosted callback URLs. That flow is for systems integrating with PriceLabs as a PMS/vendor. Ratelette must not implement that integration path unless Example Owner separately approves a PMS-integration project.
+
+## Date-Specific Override Write Candidate
+
+Official Customer API route:
+
+```text
+POST https://api.pricelabs.co/v1/listings/{listing_id}/overrides
+```
+
+Required transport:
+
+- header: `X-API-Key`
+- content type: `application/json`
+- path: `listing_id`
+- body field: `pms`
+- body field: `overrides`
+
+Supported per-date override fields from the public Swagger spec:
+
+- `date`: ISO date such as `2026-12-24`
+- `price`: fixed price or percentage override value
+- `price_type`: `fixed` or `percent`
+- `currency`: currency code, required by Ratelette for fixed-price writes
+- `min_stay`
+- `min_price` and `min_price_type`
+- `max_price` and `max_price_type`
+- `base_price`
+- `check_in_check_out_enabled`
+- `check_in`
+- `check_out`
+- `reason`
+
+Ratelette v1 live apply may only use:
+
+- `date`
+- `price`
+- `price_type: fixed`
+- `currency`
+- `reason`
+
+The other override fields are explicitly out of scope for the first writer and must be rejected unless a later PR expands the contract.
+
+## Read-After-Write Evidence
+
+Every future live PriceLabs write must immediately produce after-snapshot evidence. The minimum read-after-write checks are:
+
+1. `GET /v1/listings/{listing_id}/overrides?pms=<pms>` to fetch date-specific overrides.
+2. `POST /v1/listing_prices` with the same listing and date range to fetch the effective PriceLabs listing prices.
+
+The after-snapshot artifact must store:
+
+- requested plan ID and plan hash;
+- write request hash;
+- provider response status/body metadata, with secrets redacted;
+- override rows returned for the exact dates;
+- effective price rows returned for the exact dates;
+- pass/fail comparison against the approved target prices;
+- unresolved mismatch list requiring manual review.
+
+If read-after-write evidence cannot be collected, the apply result is unresolved and no further write may run in the same batch.
+
+## Delete/Rollback Candidate
+
+The Customer API also exposes:
+
+```text
+DELETE https://api.pricelabs.co/v1/listings/{listing_id}/overrides
+```
+
+with body fields `pms`, `overrides: [{date: ...}]`, and optional `update_children`.
+
+Ratelette must not implement automated rollback in the first writer. It may generate rollback evidence and manual instructions only. A rollback automation PR would need separate explicit approval.
+
+## Scope Limits
+
+Public Customer API docs identify API use charges per synced listing but do not publish rate limits in the fetched public spec. Ratelette must therefore impose conservative local limits before live apply:
+
+- one listing per live apply run;
+- exact date list from the approved execution envelope only;
+- default maximum of 7 date cells per live apply run until a production pilot raises it;
+- fixed prices only;
+- no `update_children` by default;
+- no delete/rollback automation.
+
+The first production pilot should be smaller than the default maximum unless Example Owner explicitly approves otherwise.
+
+## Error Handling Contract
+
+The public Swagger spec documents success responses, and some read routes document common `400`, `404`, or `500` statuses. The date-specific override write route exposes a `200` success response in the public spec but does not enumerate a full error model.
+
+Ratelette must therefore treat every non-2xx response as a failed write and capture:
+
+- HTTP status;
+- response body excerpt, redacted;
+- request ID/header metadata if present;
+- target listing/date cells affected by the failed request;
+- whether read-after-write evidence was skipped or failed.
+
+Partial success must be treated as unresolved unless the provider response and read-after-write evidence prove exactly which date cells changed.
+
+## Forbidden Until Later Approval
+
+The first write-capable machinery must still forbid:
+
+- live writes without a separate explicit Example Owner approval for the run;
+- provider writes from chat text or raw LLM output;
+- storing API keys in repo files, memory notes, chat logs, generated artifacts, or Speculoos metadata;
+- generic HTTP invocation tools as a writer;
+- changing listing-level base/min/max prices via `POST /v1/listings`;
+- `price_type: percent`;
+- min-stay, min/max/base price, check-in, check-out, or child-listing updates;
+- rollback automation;
+- production pilot execution without fresh explicit approval.
