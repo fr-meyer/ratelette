@@ -1,10 +1,11 @@
 id: pr-026-speculoos-milestone-closeout
 title: Speculoos milestone closeout
-status: local-implementation
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/52
-  pull_request: null
-  project_status: In Progress
+  pull_request: https://github.com/fr-meyer/ratelette/pull/53
+  merge_commit: eed6b7fb8f6e29fd54e914207f1425dd60a204e1
+  project_status: Done
 scope:
   - clear stale active-task pointers
   - record PR-024 as merged and promoted
@@ -25,3 +26,6 @@ validation:
   - python3 -m compileall src tests
   - git diff --check
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-026-speculoos-milestone-closeout
+notes:
+  - PR #53 merged the Speculoos milestone closeout into dev.
+  - Issue #52 and ProjectV2 items were marked Done after merge.

@@ -7,5 +7,5 @@
 - [x] Run compile checks.
 - [x] Run diff check.
 - [x] Run Speculoos validation.
-- [ ] Open and merge PR.
-- [ ] Mark GitHub Project items Done.
+- [x] Open and merge PR.
+- [x] Mark GitHub Project items Done.
