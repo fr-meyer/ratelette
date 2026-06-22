@@ -1,0 +1,32 @@
+id: pr-038-disabled-pricelabs-writer
+title: Disabled PriceLabs writer adapter
+status: pull-request-open
+github:
+  issue: https://github.com/fr-meyer/ratelette/issues/76
+  pull_request: https://github.com/fr-meyer/ratelette/pull/77
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfcbY
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfgEc
+  project_status: In Progress
+scope:
+  - add separate PriceLabs writer adapter
+  - keep writer disabled by default
+  - require explicit live gate object before transport calls
+  - test only with fake transport
+out_of_scope:
+  - CLI live apply
+  - production calls
+  - storing credentials
+  - production pilot
+acceptance:
+  - read-only connector allowlist remains unchanged
+  - writer refuses when disabled
+  - writer refuses incomplete live gate
+  - writer can call fake transport only when explicitly enabled and gate matches
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-038-disabled-pricelabs-writer
+notes:
+  - No live PriceLabs write is approved or executed by this task.
+  - PR #77 is open against dev and tracked in GitHub Project #3.

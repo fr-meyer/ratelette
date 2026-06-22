@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-037-pricelabs-write-contract
-  issue: https://github.com/fr-meyer/ratelette/issues/74
-  pull_request: https://github.com/fr-meyer/ratelette/pull/75
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfaOY
+  id: pr-038-disabled-pricelabs-writer
+  issue: https://github.com/fr-meyer/ratelette/issues/76
+  pull_request: https://github.com/fr-meyer/ratelette/pull/77
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfcbY
 notes:
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
@@ -79,3 +79,6 @@ notes:
   - "2026-06-23 Franck approved building write-capable machinery in sequence, while requiring fresh explicit approval before any live provider write or production pilot."
   - "2026-06-23 Issue #74 opened PR-037 for the PriceLabs write contract; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfaOY` is In Progress."
   - "2026-06-23 PR #75 opened for PR-037; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfbUM` is In Progress."
+  - "2026-06-23 PR #75 added the PriceLabs write contract and merged to `dev` at `6224126266d8e713ce102505477e26353dee1843`; Issue #74 and ProjectV2 items were marked Done."
+  - "2026-06-23 Issue #76 opened PR-038 for a disabled PriceLabs writer adapter; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfcbY` is In Progress."
+  - "2026-06-23 PR #77 opened for PR-038; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfgEc` is In Progress."
