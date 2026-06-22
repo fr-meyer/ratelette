@@ -1,12 +1,16 @@
 id: pr-040-after-snapshot-rollback-evidence
 title: After-snapshot and rollback evidence scaffolding
-status: pull-request-open
+status: merged-to-dev
 github:
   issue: https://github.com/fr-meyer/ratelette/issues/80
   pull_request: https://github.com/fr-meyer/ratelette/pull/81
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfmrg
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwfp3U
-  project_status: In Progress
+  project_status: Done
+merge:
+  base: dev
+  merge_commit: 5eb6736b2598432dcfa68d4255fe561d3a7f9e64
+  merged_at: 2026-06-23
 scope:
   - add local after-snapshot evidence report
   - compare plan targets against before-state and after-snapshot files
@@ -29,4 +33,4 @@ validation:
   - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-040-after-snapshot-rollback-evidence
 notes:
   - No live provider write, live provider readback, or rollback execution is approved or executed by this task.
-  - PR #81 is open against dev and tracked in GitHub Project #3.
+  - PR #81 merged to dev and ProjectV2 items were marked Done.
