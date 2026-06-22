@@ -28,6 +28,7 @@ ratelette diff
 ratelette pack
 ratelette apply --dry-run
 ratelette apply --live-gate
+ratelette apply --evidence-report
 ```
 
 `ratelette apply` is intentionally disabled for live writes. Its supported modes write local evidence artifacts and keep `provider_writes_enabled=false`. Provider writes are deferred to a later explicitly approved run.
@@ -75,6 +76,8 @@ The PriceLabs write contract documents the future date-specific override boundar
 The disabled PriceLabs writer adapter is separated from the read-only connector and remains behind hard approval gates. See `docs/pricelabs-writer.md`.
 
 Live apply gate reports validate approval, safety, current-state freshness, exact scope, and after-snapshot prerequisites without provider execution. See `docs/live-apply-gate.md`.
+
+Apply evidence reports compare local before/after state files and produce manual rollback instructions without provider execution. See `docs/apply-evidence.md`.
 
 ## Publication Policy
 
