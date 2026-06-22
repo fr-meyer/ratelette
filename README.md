@@ -37,6 +37,8 @@ Per-date local pricing guardrails are modeled as `local_min`, `target`, and `loc
 
 Range CSV/JSON import and normalized export helpers are documented in `docs/range-import-export.md`.
 
+Current/exported prices can be compared against local ranges with the report shape in `docs/price-comparison.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.
