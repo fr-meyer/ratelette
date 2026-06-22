@@ -18,6 +18,11 @@ from ratelette.recommendations import (
     build_price_recommendations,
     recommendations_to_proposed_targets,
 )
+from ratelette.review_reports import (
+    build_plan_review_report,
+    render_plan_review_json,
+    render_plan_review_text,
+)
 
 
 READ_ONLY_COMMANDS = {
@@ -97,6 +102,18 @@ def build_parser() -> argparse.ArgumentParser:
                 "--large-delta-percent",
                 default="0.20",
                 help="Decimal threshold for large-delta risk flags, for example 0.20.",
+            )
+            command_parser.add_argument(
+                "--report",
+                choices=("envelope", "review"),
+                default="envelope",
+                help="Plan output shape when --evidence-manifest is provided.",
+            )
+            command_parser.add_argument(
+                "--top-limit",
+                type=int,
+                default=20,
+                help="Maximum number of top actions in review reports.",
             )
     return parser
 
@@ -203,6 +220,19 @@ def run_plan_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: Tex
     except (EvidenceWorkspaceError, PlanRefusal, ValueError) as exc:
         stderr.write(f"ratelette plan: {exc}\n")
         return 2
+
+    if args.report == "review":
+        try:
+            report = build_plan_review_report(
+                plan,
+                reference_date=args.reference_date,
+                top_limit=args.top_limit,
+            )
+        except ValueError as exc:
+            stderr.write(f"ratelette plan: {exc}\n")
+            return 2
+        stdout.write(render_plan_review_json(report) if args.format == "json" else render_plan_review_text(report))
+        return 0
 
     stdout.write(render_plan_json(plan) if args.format == "json" else render_plan_text(plan))
     return 0
