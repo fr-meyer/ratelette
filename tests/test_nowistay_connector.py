@@ -4,7 +4,9 @@ from ratelette.connectors.nowistay import (
     DateWindow,
     NowistayClient,
     UnsafeNowistayOperation,
+    assert_read_only_mcp_tool,
     assert_read_only_operation,
+    mcp_tool_for_operation,
 )
 
 
@@ -39,6 +41,35 @@ class NowistayConnectorTests(unittest.TestCase):
             with self.subTest(operation=operation):
                 with self.assertRaises(UnsafeNowistayOperation):
                     assert_read_only_operation(operation)
+
+    def test_mcp_tool_allowlist_accepts_only_read_only_tools(self):
+        for tool_name in (
+            "nowistay__get_property",
+            "nowistay__get_calendar_ari",
+            "nowistay__list_bookings",
+            "nowistay__list_properties",
+        ):
+            with self.subTest(tool_name=tool_name):
+                assert_read_only_mcp_tool(tool_name)
+
+        for tool_name in (
+            "nowistay__update_calendar_ari",
+            "nowistay__set_rates",
+            "nowistay__cancel_booking",
+            "gateway__tools_invoke",
+        ):
+            with self.subTest(tool_name=tool_name):
+                with self.assertRaises(UnsafeNowistayOperation):
+                    assert_read_only_mcp_tool(tool_name)
+
+    def test_operations_map_only_to_safe_mcp_tools(self):
+        self.assertEqual(mcp_tool_for_operation("property.get"), "nowistay__get_property")
+        self.assertEqual(mcp_tool_for_operation("calendar.get"), "nowistay__get_calendar_ari")
+        self.assertEqual(mcp_tool_for_operation("rates.get"), "nowistay__get_calendar_ari")
+        self.assertEqual(mcp_tool_for_operation("reservations.list"), "nowistay__list_bookings")
+
+        with self.assertRaises(UnsafeNowistayOperation):
+            mcp_tool_for_operation("channel_settings.get")
 
     def test_snapshot_uses_read_only_operations(self):
         transport = RecordingTransport()

@@ -13,3 +13,14 @@ These operations are intended to collect availability, rates, minimum stay, stop
 Forbidden operations include any calendar, availability, rate, reservation, channel, or guest-message write.
 
 A later runtime adapter may map these internal operation names to Nowistay MCP/API calls, but it must preserve the read-only allowlist and tests.
+
+The first safe runtime mapping is intentionally narrow:
+
+- `property.get` -> `nowistay__get_property`
+- `calendar.get` -> `nowistay__get_calendar_ari`
+- `rates.get` -> `nowistay__get_calendar_ari`
+- `reservations.list` -> `nowistay__list_bookings`
+
+`channel_settings.get` remains an internal read-only operation, but it has no approved MCP tool mapping yet. A runtime caller must reject unmapped operations instead of falling back to a generic invocation path.
+
+For private exported calendar payloads, see `docs/nowistay-readonly-refresh.md`.

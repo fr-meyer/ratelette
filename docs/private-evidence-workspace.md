@@ -77,4 +77,16 @@ Generate Airbnb price-tip reconciliation:
 ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report airbnb-reconciliation
 ```
 
+Normalize a private Nowistay read-only export into a current-price CSV that can be referenced by the manifest:
+
+```bash
+ratelette snapshot \
+  --listing demo-listing \
+  --property-id demo-property \
+  --nowistay-export private/demo/nowistay-calendar.json \
+  --observed-at 2026-06-22T10:00:00Z \
+  --output-current-prices private/demo/current-prices-nowistay.csv \
+  --output-state private/demo/nowistay-current-state.json
+```
+
 All commands are read-only. There is still no provider write or `apply` command.
