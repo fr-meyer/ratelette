@@ -98,6 +98,12 @@ Generate a booking-history, ADR, and occupancy summary:
 ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report booking-history
 ```
 
+Generate reviewable local ranges from private evidence:
+
+```bash
+ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report generated-ranges
+```
+
 Normalize a private Nowistay read-only export into a current-price CSV that can be referenced by the manifest:
 
 ```bash

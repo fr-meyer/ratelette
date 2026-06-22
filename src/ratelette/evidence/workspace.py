@@ -21,6 +21,7 @@ from ratelette.comparison import (
 )
 from ratelette.evidence.airbnb import AirbnbPriceTipEvidence, parse_price_tip_csv, parse_price_tip_json
 from ratelette.range_io import import_price_ranges_csv, import_price_ranges_json
+from ratelette.range_generation import GeneratedRangeReport, generate_ranges_from_evidence
 from ratelette.ranges import PriceRange
 
 
@@ -112,6 +113,23 @@ class LocalEvidenceBundle:
         payload["listing_id"] = self.manifest.listing_id
         payload["property_id"] = self.manifest.property_id
         return payload
+
+    def generate_price_ranges(
+        self,
+        *,
+        floor_ratio: Any = "0.85",
+        ceiling_ratio: Any = "1.20",
+        default_currency: str = "EUR",
+    ) -> GeneratedRangeReport:
+        return generate_ranges_from_evidence(
+            listing_id=self.manifest.listing_id,
+            current_prices=self.current_prices,
+            airbnb_tips=self.airbnb_tips,
+            booking_history=self.booking_history,
+            floor_ratio=floor_ratio,
+            ceiling_ratio=ceiling_ratio,
+            default_currency=default_currency,
+        )
 
 
 def load_evidence_workspace_manifest(path: str | Path) -> EvidenceWorkspaceManifest:
