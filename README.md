@@ -47,6 +47,8 @@ Private local evidence workspaces are supported for ignored CSV/JSON source file
 
 Read-only recommendation plans can turn local reports into review-only target changes. See `docs/recommendation-plans.md`.
 
+Prioritized review reports group review-only plans by urgency, risk, date context, and reason. See `docs/prioritized-review-reports.md`.
+
 ## Publication Policy
 
 Ratelette should stay private while the safety-critical pricing core is being built.

@@ -141,6 +141,25 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["mode"], "review-only")
         self.assertFalse(payload["writes_enabled"])
 
+    def test_plan_evidence_manifest_review_report_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest_path = self.write_evidence_bundle(Path(tmp))
+
+            code, output = self.run_cli(
+                "plan",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--report",
+                "review",
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        payload = json.loads(output)
+        self.assertEqual(payload["schema_version"], "ratelette.plan_review_report/v1")
+        self.assertIn("urgency", payload["summary"]["counts"])
+
 
 if __name__ == "__main__":
     unittest.main()
