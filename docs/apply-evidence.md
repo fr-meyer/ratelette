@@ -31,3 +31,16 @@ Each planned date cell is classified as:
 - `missing-after`: after-snapshot/readback evidence is missing.
 
 The rollback section is manual only. Any real rollback still requires fresh explicit approval before a live provider write.
+
+## PriceLabs UI Fallback
+
+For PriceLabs writes, the happy path is API-only: write the date-specific
+override, then retry API readback until the override row and effective
+`listing_prices` row match the approved target. If the approved payload includes
+local min/max fields, the override readback must also show those fixed min/max
+values.
+
+Manual PriceLabs UI save/refresh, Sync Now, or screenshot confirmation is a
+fallback only after repeated API readback mismatch or non-convergence. When used,
+record that manual intervention in the private audit package before doing any
+further provider write.
