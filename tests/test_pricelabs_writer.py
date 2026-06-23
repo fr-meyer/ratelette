@@ -55,6 +55,8 @@ class PriceLabsWriterTests(unittest.TestCase):
                     "stay_date": "2026-12-24",
                     "after_price": "280",
                     "currency": "eur",
+                    "local_min": "180",
+                    "local_max": "320",
                     "reason": "holiday demand",
                 }
             ],
@@ -72,11 +74,63 @@ class PriceLabsWriterTests(unittest.TestCase):
                         "price": "280",
                         "price_type": "fixed",
                         "currency": "EUR",
+                        "min_price": 180,
+                        "min_price_type": "fixed",
+                        "max_price": 320,
+                        "max_price_type": "fixed",
                         "reason": "Ratelette approved plan plan-1 - holiday demand",
                     }
                 ],
             },
         )
+
+    def test_fixed_override_can_omit_local_range_fields(self):
+        override = PriceLabsFixedOverride(
+            date="2026-12-24",
+            price="280",
+            currency="EUR",
+            reason="demo",
+        )
+
+        self.assertEqual(
+            override.as_dict(),
+            {
+                "date": "2026-12-24",
+                "price": "280",
+                "price_type": "fixed",
+                "currency": "EUR",
+                "reason": "demo",
+            },
+        )
+
+    def test_fixed_override_validates_local_range(self):
+        with self.assertRaises(PriceLabsWriteValidationError):
+            PriceLabsFixedOverride(
+                date="2026-12-24",
+                price="280",
+                currency="EUR",
+                reason="demo",
+                min_price="320",
+                max_price="180",
+            )
+        with self.assertRaises(PriceLabsWriteValidationError):
+            PriceLabsFixedOverride(
+                date="2026-12-24",
+                price="170",
+                currency="EUR",
+                reason="demo",
+                min_price="180",
+                max_price="320",
+            )
+        with self.assertRaises(PriceLabsWriteValidationError):
+            PriceLabsFixedOverride(
+                date="2026-12-24",
+                price="330",
+                currency="EUR",
+                reason="demo",
+                min_price="180",
+                max_price="320",
+            )
 
     def test_batch_rejects_unsafe_scope(self):
         with self.assertRaises(PriceLabsWriteValidationError):
