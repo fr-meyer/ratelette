@@ -1,0 +1,30 @@
+id: pr-042-pricelabs-local-range-writes
+title: PriceLabs local range override writes
+status: local-implementation
+github:
+  issue: null
+  pull_request: null
+  issue_project_item: null
+  pull_request_project_item: null
+  project_status: In Progress
+scope:
+  - include date-level fixed local min and max fields in PriceLabs override payloads
+  - validate fixed target prices against supplied local min/max ranges
+  - document API readback-first verification and manual UI fallback boundaries
+out_of_scope:
+  - additional PriceLabs override fields
+  - provider write execution
+  - rollback automation
+  - production pilot expansion
+acceptance:
+  - PriceLabs fixed override payloads can carry fixed min_price and max_price fields
+  - plan-derived batches carry local_min/local_max fields when supplied
+  - invalid min/max ranges or targets outside the range fail closed
+  - docs require API verification retries before manual PriceLabs UI fallback
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - speculoos-loop validate --repo . --task pr-042-pricelabs-local-range-writes
+notes:
+  - This task updates local write machinery only; it does not approve or perform any provider write.

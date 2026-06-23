@@ -1,7 +1,7 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: null
+canonical_task: pr-042-pricelabs-local-range-writes
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
@@ -12,8 +12,8 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: awaiting-explicit-live-write-approval
-  pret_a_coder: blocked-by-explicit-approval
+  phase: local-range-write-hardening
+  pret_a_coder: in_progress
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
     - PR-027 merged the PriceLabs live read-only refresh caller to dev.
@@ -34,6 +34,7 @@ status:
     - Approved write-capable machinery is complete through local gates and evidence reports.
     - No live provider write, rollback execution, production pilot, provider write credentials, or live apply run is approved.
     - Next step requires fresh explicit Franck approval before any live PriceLabs write or rollback-capable work.
+    - PR-042 hardens the PriceLabs writer to carry approved local min/max fields with fixed date price overrides.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private

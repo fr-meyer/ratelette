@@ -13,9 +13,13 @@ The first writer supports only the contract subset from `docs/pricelabs-write-co
 - at most 7 date cells per batch
 - `price_type: fixed`
 - `date`, `price`, `currency`, and `reason`
+- optional local guardrail fields `min_price` / `max_price`, always with `*_price_type: fixed`
 - `update_children: false`
 
-All other PriceLabs override fields are rejected or omitted for now.
+When a date has an approved Ratelette local range, the writer should carry that
+range into the date-specific override in the same payload as the fixed price.
+The fixed price must stay within the supplied min/max range. All other PriceLabs
+override fields are rejected or omitted for now.
 
 ## Hard Gates
 

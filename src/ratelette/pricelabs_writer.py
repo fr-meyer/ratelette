@@ -32,25 +32,44 @@ class PriceLabsFixedOverride:
     price: Decimal
     currency: str
     reason: str
+    min_price: Decimal | None = None
+    max_price: Decimal | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "date", parse_date(self.date, "date").isoformat())
         object.__setattr__(self, "price", parse_money(self.price, "price"))
+        min_price = optional_money(self.min_price, "min_price")
+        max_price = optional_money(self.max_price, "max_price")
+        object.__setattr__(self, "min_price", min_price)
+        object.__setattr__(self, "max_price", max_price)
         currency = self.currency.strip().upper()
         if len(currency) != 3:
             raise PriceLabsWriteValidationError("currency must be a 3-letter code")
         object.__setattr__(self, "currency", currency)
         if not self.reason.strip():
             raise PriceLabsWriteValidationError("reason is required")
+        if min_price is not None and max_price is not None and min_price > max_price:
+            raise PriceLabsWriteValidationError("min_price must be less than or equal to max_price")
+        if min_price is not None and self.price < min_price:
+            raise PriceLabsWriteValidationError("fixed price must be greater than or equal to min_price")
+        if max_price is not None and self.price > max_price:
+            raise PriceLabsWriteValidationError("fixed price must be less than or equal to max_price")
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "date": self.date,
             "price": str(self.price),
             "price_type": "fixed",
             "currency": self.currency,
             "reason": self.reason.strip(),
         }
+        if self.min_price is not None:
+            payload["min_price"] = money_as_json_number(self.min_price)
+            payload["min_price_type"] = "fixed"
+        if self.max_price is not None:
+            payload["max_price"] = money_as_json_number(self.max_price)
+            payload["max_price_type"] = "fixed"
+        return payload
 
 
 @dataclass(frozen=True)
@@ -271,6 +290,28 @@ def batch_from_plan_changes(
                 price=change.get("after_price"),
                 currency=str(change.get("currency") or ""),
                 reason=reason,
+                min_price=first_present(change, ("min_price", "local_min", "local_min_eur")),
+                max_price=first_present(change, ("max_price", "local_max", "local_max_eur")),
             )
         )
     return PriceLabsOverrideBatch(listing_id=listing_id, pms=pms, overrides=overrides)
+
+
+def optional_money(value: Any, name: str) -> Decimal | None:
+    if value is None or str(value).strip() == "":
+        return None
+    return parse_money(value, name)
+
+
+def first_present(payload: dict[str, Any], keys: tuple[str, ...]) -> Any | None:
+    for key in keys:
+        value = payload.get(key)
+        if value is not None and str(value).strip() != "":
+            return value
+    return None
+
+
+def money_as_json_number(value: Decimal) -> int | float:
+    if value == value.to_integral_value():
+        return int(value)
+    return float(value)
