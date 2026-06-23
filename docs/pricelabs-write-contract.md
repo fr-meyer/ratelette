@@ -51,9 +51,14 @@ Ratelette v1 live apply may only use:
 - `price`
 - `price_type: fixed`
 - `currency`
+- `min_price` with `min_price_type: fixed`
+- `max_price` with `max_price_type: fixed`
 - `reason`
 
-The other override fields are explicitly out of scope for the first writer and must be rejected unless a later PR expands the contract.
+The fixed `price` must sit inside the approved local `min_price` / `max_price`
+range whenever those fields are supplied. The other override fields are
+explicitly out of scope for the first writer and must be rejected unless a later
+PR expands the contract.
 
 ## Read-After-Write Evidence
 
@@ -67,12 +72,17 @@ The after-snapshot artifact must store:
 - requested plan ID and plan hash;
 - write request hash;
 - provider response status/body metadata, with secrets redacted;
-- override rows returned for the exact dates;
+- override rows returned for the exact dates, including `price`, `min_price`, and `max_price` when approved;
 - effective price rows returned for the exact dates;
 - pass/fail comparison against the approved target prices;
 - unresolved mismatch list requiring manual review.
 
-If read-after-write evidence cannot be collected, the apply result is unresolved and no further write may run in the same batch.
+Readback should retry the API on a timed loop before asking Example Owner for any UI
+action. If API read-after-write evidence cannot be collected or does not
+converge after the configured retries, the apply result is unresolved and no
+further write may run in the same batch. Manual PriceLabs UI save/refresh or
+Sync Now is a fallback evidence step only after repeated API mismatch or
+non-convergence.
 
 ## Delete/Rollback Candidate
 
@@ -94,6 +104,7 @@ Public Customer API docs identify API use charges per synced listing but do not 
 - exact date list from the approved execution envelope only;
 - default maximum of 7 date cells per live apply run until a production pilot raises it;
 - fixed prices only;
+- date-level fixed local min/max fields when present in the approved range model;
 - no `update_children` by default;
 - no delete/rollback automation.
 
@@ -123,6 +134,6 @@ The first write-capable machinery must still forbid:
 - generic HTTP invocation tools as a writer;
 - changing listing-level base/min/max prices via `POST /v1/listings`;
 - `price_type: percent`;
-- min-stay, min/max/base price, check-in, check-out, or child-listing updates;
+- min-stay, base price, check-in, check-out, child-listing updates, or percentage min/max overrides;
 - rollback automation;
 - production pilot execution without fresh explicit approval.
