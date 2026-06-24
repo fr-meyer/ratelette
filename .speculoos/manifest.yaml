@@ -34,7 +34,7 @@ status:
     - Approved write-capable machinery is complete through local gates and evidence reports.
     - No live provider write, rollback execution, production pilot, provider write credentials, or live apply run is approved.
     - Next step requires fresh explicit Franck approval before any live PriceLabs write or rollback-capable work.
-    - PR-042 hardens the PriceLabs writer to carry approved local min/max fields with fixed date price overrides.
+    - PR-042 now covers the PriceLabs no-tip rule, min/max-only floor-bounds writes, floor-clamp verification, and the future CLI split between minmax-only and fixed-final apply modes.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -86,7 +86,7 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_project:
     enabled: true
-    status: created-repository-linked
+    status: created-repository-linked-local-metadata-updated
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
