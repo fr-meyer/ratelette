@@ -21,6 +21,55 @@ range into the date-specific override in the same payload as the fixed price.
 The fixed price must stay within the supplied min/max range. All other PriceLabs
 override fields are rejected or omitted for now.
 
+Fixed New Final Price writes are additionally policy-gated. A plan-to-writer
+conversion must include date-level Airbnb price-tip evidence, similarly strong
+guest-side evidence, or an explicit owner exception. If that evidence is absent,
+the writer must refuse the fixed-price batch and the operator should use a
+min/max-only correction path instead.
+
+## Clear Final Price, Keep Min/Max
+
+The writer also has a narrow correction path for a date that should have local
+min/max bounds but no fixed New Final Price. It sends the PriceLabs-documented
+`price: 0` payload without `price_type`, plus fixed `min_price` / `max_price`
+fields in the same request.
+
+Allowed fields for this correction path:
+
+- `date`
+- `price: 0`
+- no `price_type`
+- `currency`
+- `min_price` with `min_price_type: fixed`
+- `max_price` with `max_price_type: fixed`
+- `reason`
+- `update_children: false`
+
+This path must use the same live gate as fixed-price writes. Readback must keep
+min/max present and classify the final-price state instead of failing on a
+single echoed number:
+
+- `minmax-only-verified`: min/max are present and no fixed final price is shown.
+- `floor-clamp-verified`: breakdown evidence shows the computed/customized
+  price below `min_price`, and final/listing price equals `min_price`.
+- `minmax-readback-ambiguous`: `price == min_price` is echoed without breakdown
+  proof. This is not enough by itself to prove a forbidden fixed New Final Price.
+- `fixed-final-present`: readback has a price value that is not explained by
+  the local min floor.
+
+It must not fall back to delete/recreate behavior without a separate approval.
+
+## Future CLI Split
+
+The eventual live CLI should expose no-tip writes separately from target-price
+writes:
+
+- `minmax-only apply`: sends fixed local min/max bounds and clears any fixed New
+  Final Price with the `price: 0` / no `price_type` shape.
+- `fixed-final apply`: sends `price` / `price_type: fixed`, and is available
+  only with date-level Airbnb tip evidence, equivalent guest-side evidence, or
+  an explicit owner exception.
+
 ## Hard Gates
 
 `PriceLabsOverrideWriter` defaults to `writes_enabled=false`. Even if a caller creates it with `writes_enabled=true`, it still refuses to call transport unless the `PriceLabsLiveWriteGate` is complete:

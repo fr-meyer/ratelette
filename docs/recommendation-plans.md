@@ -9,6 +9,12 @@ The recommendation layer is deliberately conservative:
 - if an Airbnb tip is inside the local range, use it as the recommended target;
 - if an Airbnb tip is below `local_min` or above `local_max`, keep it as a conflict and do not follow it.
 
+Local-range recommendations are review signals, not automatic permission to set
+a fixed PriceLabs New Final Price. Without date-level Airbnb tip evidence,
+similarly strong guest-side evidence, or an explicit owner exception, the
+provider write path must use local min/max bounds only and leave the DSO `price`
+field unset.
+
 Generate a plan from a private evidence workspace:
 
 ```bash
