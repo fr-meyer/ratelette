@@ -1,0 +1,22 @@
+id: pr-043-pullfrog-workflow
+title: Add Pullfrog workflow dispatch
+status: in-review
+github:
+  issue: 87
+  pull_request: null
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwq940
+  pull_request_project_item: null
+  project_status: In Progress
+scope:
+  - add repository-local Pullfrog workflow_dispatch support
+  - keep workflow permissions minimal and read-only except Pullfrog OIDC
+out_of_scope:
+  - Ratelette pricing logic changes
+  - provider writes or provider credentials
+acceptance:
+  - .github/workflows/pullfrog.yml exists on dev after merge
+  - Speculoos review-trigger can dispatch Pullfrog for Ratelette PRs
+validation:
+  - GitHub workflow file reviewed against the existing Model a la Carte Pullfrog workflow shape
+notes:
+  - This is a prerequisite for PR-042 / PR #86 review gating.
