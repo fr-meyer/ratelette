@@ -60,6 +60,30 @@ range whenever those fields are supplied. The other override fields are
 explicitly out of scope for the first writer and must be rejected unless a later
 PR expands the contract.
 
+A fixed New Final Price write must also carry date-level Airbnb price-tip
+evidence, similarly strong guest-side evidence, or an explicit owner exception.
+If a date only has local range evidence, Ratelette should not set the DSO
+`price` field. It should set/maintain local min/max bounds only.
+
+For a no-tip correction where a date should keep only local min/max bounds,
+Ratelette may use the PriceLabs-documented `price: 0` payload with no
+`price_type`, while sending fixed `min_price` / `max_price` in the same request.
+This is a clear-fixed-final-price correction, not a delete/rollback. Readback
+must verify that fixed min/max fields remain present and then classify the
+final-price state:
+
+- `minmax-only-verified`: no fixed final price appears in readback.
+- `floor-clamp-verified`: computed/customized price is below `min_price`, and
+  final/listing price equals `min_price`.
+- `minmax-readback-ambiguous`: `listing_prices.price == min_price` or GET
+  overrides echo `price == min_price` without breakdown proof. This is not a
+  pass, but it is also not proof of a forbidden fixed final override.
+- `fixed-final-present`: readback shows a price value that is not explained by
+  the local min floor.
+
+If readback is ambiguous or still shows an unexplained fixed final price, stop;
+do not run delete/recreate without a separate package and approval.
+
 ## Read-After-Write Evidence
 
 Every future live PriceLabs write must immediately produce after-snapshot evidence. The minimum read-after-write checks are:
@@ -83,6 +107,12 @@ converge after the configured retries, the apply result is unresolved and no
 further write may run in the same batch. Manual PriceLabs UI save/refresh or
 Sync Now is a fallback evidence step only after repeated API mismatch or
 non-convergence.
+
+Observed PriceLabs quirk: after a `price: 0` / no `price_type` minmax-only
+write, the immediate POST response may omit `price`, while later GET readback
+may still echo `price == min_price`. Verification must not treat that echo alone
+as a hard failure; it needs either breakdown evidence for a floor clamp or an
+explicit unresolved/ambiguous result.
 
 ## Delete/Rollback Candidate
 

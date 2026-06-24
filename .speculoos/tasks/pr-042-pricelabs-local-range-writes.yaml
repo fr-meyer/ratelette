@@ -1,25 +1,38 @@
 id: pr-042-pricelabs-local-range-writes
-title: PriceLabs local range override writes
-status: local-implementation
+title: PriceLabs min/max-only floor-clamp writes
+status: in-review
 github:
-  issue: null
-  pull_request: null
-  issue_project_item: null
-  pull_request_project_item: null
+  issue: 85
+  pull_request: 86
+  issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwqHeA
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwq7us
   project_status: In Progress
 scope:
   - include date-level fixed local min and max fields in PriceLabs override payloads
   - validate fixed target prices against supplied local min/max ranges
+  - guard fixed New Final Price writes behind Airbnb-tip or equivalent guest-side evidence
+  - model no-tip live changes as min/max-only or floor-bounds-only writes
+  - classify PriceLabs final-price-equals-min states as possible floor clamps when computed/customized price is below the local minimum
+  - document PriceLabs API readback quirks, especially price=0/no price_type writes later echoing price == min_price
   - document API readback-first verification and manual UI fallback boundaries
+  - define the future CLI split between minmax-only apply and fixed-final apply
 out_of_scope:
   - additional PriceLabs override fields
   - provider write execution
+  - delete/recreate fallback for clearing displayed final prices
   - rollback automation
   - production pilot expansion
+  - treating GET override price == min_price alone as proof of a forbidden fixed final override
 acceptance:
   - PriceLabs fixed override payloads can carry fixed min_price and max_price fields
   - plan-derived batches carry local_min/local_max fields when supplied
   - invalid min/max ranges or targets outside the range fail closed
+  - no-tip plan changes leave the DSO price/New Final Price unset unless Franck approves an explicit owner exception
+  - clear/minmax-only correction payloads use price=0 with no price_type while preserving fixed min_price and max_price
+  - verification does not fail solely because listing_prices.price or GET overrides price equals min_price
+  - verification can report floor-clamp-verified when PriceLabs breakdown evidence shows computed/customized price below min and final/listing override equal to min
+  - docs distinguish min/max-only floor clamps from fixed final-price target overrides
+  - future CLI contract names minmax-only apply separately from fixed-final apply
   - docs require API verification retries before manual PriceLabs UI fallback
 validation:
   - PYTHONPATH=src python3 -m unittest discover -s tests
@@ -28,3 +41,6 @@ validation:
   - speculoos-loop validate --repo . --task pr-042-pricelabs-local-range-writes
 notes:
   - This task updates local write machinery only; it does not approve or perform any provider write.
+  - The 2026-11-26 PriceLabs screenshot showed Customized Price 184, Min Price 235, Max Price 535, Listing Override 235, and Final 235; this is the reference case for floor-clamp verification.
+  - GitHub issue https://github.com/fr-meyer/ratelette/issues/85 tracks this scope and is linked to Ratelette Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgwqHeA with Status In Progress.
+  - GitHub PR https://github.com/fr-meyer/ratelette/pull/86 is linked to Ratelette Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgwq7us with Status In Progress.

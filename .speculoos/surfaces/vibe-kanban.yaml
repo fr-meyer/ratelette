@@ -23,3 +23,4 @@ notes:
   - PR-039 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-040 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-041 closes the write-capable machinery status locally through Speculoos and GitHub Project #3; no Vibe task has been created.
+  - PR-042 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created. Its scope now includes min/max-only floor-bounds writes, fixed-final guardrails, PriceLabs floor-clamp verification, and the future CLI mode split.
