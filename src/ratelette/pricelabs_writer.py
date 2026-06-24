@@ -16,6 +16,24 @@ from ratelette.ranges import parse_date, parse_datetime, parse_money
 PRICELABS_WRITE_SCHEMA = "ratelette.pricelabs.write_result/v1"
 WRITE_USER_AGENT = "ratelette-pricelabs-writer/0.1"
 DEFAULT_MAX_WRITE_DATES = 7
+FIXED_FINAL_PRICE_EVIDENCE_KEYS = (
+    "airbnb_price_tip",
+    "airbnb_tip",
+    "airbnb_tip_price",
+    "fixed_final_price_evidence_ref",
+    "fixed_price_evidence_ref",
+    "guest_side_evidence_ref",
+)
+FIXED_FINAL_PRICE_EXCEPTION_KEYS = (
+    "allow_fixed_final_price_without_airbnb_tip",
+    "fixed_final_price_owner_exception",
+    "owner_exception_for_fixed_final_price",
+)
+MINMAX_READBACK_VERIFIED = "minmax-only-verified"
+MINMAX_FLOOR_CLAMP_VERIFIED = "floor-clamp-verified"
+MINMAX_READBACK_AMBIGUOUS = "minmax-readback-ambiguous"
+MINMAX_FIXED_FINAL_PRESENT = "fixed-final-present"
+MINMAX_READBACK_INSUFFICIENT = "insufficient-readback"
 
 
 class PriceLabsWriteDisabled(PriceLabsError):
@@ -73,6 +91,42 @@ class PriceLabsFixedOverride:
 
 
 @dataclass(frozen=True)
+class PriceLabsClearFinalPriceKeepMinMaxOverride:
+    date: str
+    currency: str
+    reason: str
+    min_price: Decimal
+    max_price: Decimal
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "date", parse_date(self.date, "date").isoformat())
+        min_price = parse_money(self.min_price, "min_price")
+        max_price = parse_money(self.max_price, "max_price")
+        object.__setattr__(self, "min_price", min_price)
+        object.__setattr__(self, "max_price", max_price)
+        currency = self.currency.strip().upper()
+        if len(currency) != 3:
+            raise PriceLabsWriteValidationError("currency must be a 3-letter code")
+        object.__setattr__(self, "currency", currency)
+        if not self.reason.strip():
+            raise PriceLabsWriteValidationError("reason is required")
+        if min_price > max_price:
+            raise PriceLabsWriteValidationError("min_price must be less than or equal to max_price")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "date": self.date,
+            "price": 0,
+            "currency": self.currency,
+            "min_price": money_as_json_number(self.min_price),
+            "min_price_type": "fixed",
+            "max_price": money_as_json_number(self.max_price),
+            "max_price_type": "fixed",
+            "reason": self.reason.strip(),
+        }
+
+
+@dataclass(frozen=True)
 class PriceLabsOverrideBatch:
     listing_id: str
     pms: str
@@ -111,6 +165,58 @@ class PriceLabsOverrideBatch:
 
 
 @dataclass(frozen=True)
+class PriceLabsClearFinalPriceKeepMinMaxBatch:
+    listing_id: str
+    pms: str
+    overrides: list[PriceLabsClearFinalPriceKeepMinMaxOverride]
+    update_children: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.listing_id.strip():
+            raise PriceLabsWriteValidationError("listing_id is required")
+        if not self.pms.strip():
+            raise PriceLabsWriteValidationError("pms is required")
+        if not self.overrides:
+            raise PriceLabsWriteValidationError("at least one override is required")
+        if self.update_children:
+            raise PriceLabsWriteValidationError("update_children is not allowed for clear-final-price writes")
+        dates = [override.date for override in self.overrides]
+        if len(set(dates)) != len(dates):
+            raise PriceLabsWriteValidationError("duplicate override dates are not allowed")
+        if len(dates) > DEFAULT_MAX_WRITE_DATES:
+            raise PriceLabsWriteValidationError(
+                f"at most {DEFAULT_MAX_WRITE_DATES} override dates are allowed per live write"
+            )
+
+    def as_body(self) -> dict[str, Any]:
+        return {
+            "pms": self.pms.strip(),
+            "update_children": False,
+            "overrides": [override.as_dict() for override in self.overrides],
+        }
+
+    def path(self) -> str:
+        return f"/listings/{quote_path_part(self.listing_id.strip())}/overrides"
+
+    def dates(self) -> list[str]:
+        return [override.date for override in self.overrides]
+
+
+class PriceLabsBatch(Protocol):
+    listing_id: str
+    pms: str
+
+    def as_body(self) -> dict[str, Any]:
+        ...
+
+    def path(self) -> str:
+        ...
+
+    def dates(self) -> list[str]:
+        ...
+
+
+@dataclass(frozen=True)
 class PriceLabsLiveWriteGate:
     live_write_approved: bool
     approved_by: str
@@ -127,7 +233,7 @@ class PriceLabsLiveWriteGate:
         normalized_dates = [parse_date(date, "exact_dates").isoformat() for date in self.exact_dates]
         object.__setattr__(self, "exact_dates", normalized_dates)
 
-    def assert_allows(self, batch: PriceLabsOverrideBatch) -> None:
+    def assert_allows(self, batch: PriceLabsBatch) -> None:
         if not self.live_write_approved:
             raise PriceLabsWriteDisabled("live_write_approved must be true")
         for name in ("approved_by", "approval_reference", "plan_id", "plan_hash", "execution_id", "after_snapshot_path"):
@@ -168,6 +274,35 @@ class PriceLabsWriteResult:
             "approval_gate": self.gate.as_dict(),
             "after_snapshot_required": True,
             "rollback_evidence_required": True,
+        }
+
+
+@dataclass(frozen=True)
+class PriceLabsMinMaxReadbackClassification:
+    status: str
+    reason: str
+    min_price: Decimal | None = None
+    max_price: Decimal | None = None
+    override_price: Decimal | None = None
+    final_price: Decimal | None = None
+    computed_price: Decimal | None = None
+    price_type: str | None = None
+
+    @property
+    def is_failure(self) -> bool:
+        return self.status == MINMAX_FIXED_FINAL_PRESENT
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "reason": self.reason,
+            "min_price": decimal_as_string_or_none(self.min_price),
+            "max_price": decimal_as_string_or_none(self.max_price),
+            "override_price": decimal_as_string_or_none(self.override_price),
+            "final_price": decimal_as_string_or_none(self.final_price),
+            "computed_price": decimal_as_string_or_none(self.computed_price),
+            "price_type": self.price_type,
+            "is_failure": self.is_failure,
         }
 
 
@@ -266,6 +401,39 @@ class PriceLabsOverrideWriter:
             gate=gate,
         )
 
+    def clear_final_price_keep_minmax(
+        self,
+        batch: PriceLabsClearFinalPriceKeepMinMaxBatch,
+        *,
+        gate: PriceLabsLiveWriteGate,
+    ) -> PriceLabsWriteResult:
+        if not self.writes_enabled:
+            raise PriceLabsWriteDisabled("PriceLabs writer is disabled")
+        gate.assert_allows(batch)
+        body = batch.as_body()
+        path = batch.path()
+        status_code, response = self.transport.request(
+            "POST",
+            path,
+            body=body,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": WRITE_USER_AGENT,
+                "X-API-Key": self.credentials.credential,
+            },
+            timeout=self.timeout,
+        )
+        return PriceLabsWriteResult(
+            listing_id=batch.listing_id,
+            pms=batch.pms,
+            path=path,
+            status_code=status_code,
+            response=response,
+            request_body=body,
+            gate=gate,
+        )
+
 
 def batch_from_plan_changes(
     *,
@@ -280,6 +448,11 @@ def batch_from_plan_changes(
         if change_listing != listing_id:
             raise PriceLabsWriteValidationError(
                 f"plan change {index} listing_id {change_listing!r} does not match approved listing {listing_id!r}"
+            )
+        if not has_fixed_final_price_evidence(change):
+            raise PriceLabsWriteValidationError(
+                "fixed New Final Price writes require Airbnb-tip/guest-side evidence "
+                "or an explicit owner exception; use the clear-final-price/minmax-only path otherwise"
             )
         reason = " - ".join(
             part for part in [reason_prefix.strip(), str(change.get("reason") or "").strip()] if part
@@ -297,6 +470,125 @@ def batch_from_plan_changes(
     return PriceLabsOverrideBatch(listing_id=listing_id, pms=pms, overrides=overrides)
 
 
+def has_fixed_final_price_evidence(change: dict[str, Any]) -> bool:
+    for key in FIXED_FINAL_PRICE_EVIDENCE_KEYS:
+        if has_value(change.get(key)):
+            return True
+    for key in FIXED_FINAL_PRICE_EXCEPTION_KEYS:
+        if truthy_value(change.get(key)):
+            return True
+    return False
+
+
+def classify_minmax_only_readback(
+    *,
+    override_row: dict[str, Any] | None = None,
+    listing_price_row: dict[str, Any] | None = None,
+    price_breakdown: dict[str, Any] | None = None,
+) -> PriceLabsMinMaxReadbackClassification:
+    """Classify readback after a no-tip min/max-only PriceLabs write.
+
+    PriceLabs may echo a `price == min_price` row after a `price=0` clear.
+    That state is acceptable when breakdown evidence proves a floor clamp.
+    """
+    override = override_row or {}
+    listing = listing_price_row or {}
+    breakdown = price_breakdown or {}
+    min_price = first_money(
+        (override, listing, breakdown),
+        ("min_price", "local_min", "minimum_price", "min"),
+        "min_price",
+    )
+    max_price = first_money(
+        (override, listing, breakdown),
+        ("max_price", "local_max", "maximum_price", "max"),
+        "max_price",
+    )
+    override_price = money_from_mapping(override, ("price",), "override price")
+    final_price = first_money(
+        (listing, breakdown),
+        ("final_price", "final", "listing_override", "listing_price", "price"),
+        "final_price",
+    )
+    computed_price = first_money(
+        (breakdown, listing, override),
+        (
+            "customized_price",
+            "computed_price",
+            "user_price",
+            "recommended_price",
+            "unclamped_price",
+            "price_before_minmax",
+            "price_before_min_max",
+        ),
+        "computed_price",
+    )
+    price_type = normalized_optional_string(override.get("price_type"))
+
+    if min_price is None or max_price is None:
+        return PriceLabsMinMaxReadbackClassification(
+            status=MINMAX_READBACK_INSUFFICIENT,
+            reason="readback is missing fixed min/max evidence",
+            min_price=min_price,
+            max_price=max_price,
+            override_price=override_price,
+            final_price=final_price,
+            computed_price=computed_price,
+            price_type=price_type,
+        )
+
+    if override_price in (None, Decimal("0")) and price_type is None:
+        return PriceLabsMinMaxReadbackClassification(
+            status=MINMAX_READBACK_VERIFIED,
+            reason="readback has min/max bounds and no fixed final price override",
+            min_price=min_price,
+            max_price=max_price,
+            override_price=override_price,
+            final_price=final_price,
+            computed_price=computed_price,
+            price_type=price_type,
+        )
+
+    observed_final = final_price if final_price is not None else override_price
+    if computed_price is not None and observed_final == min_price and computed_price < min_price:
+        return PriceLabsMinMaxReadbackClassification(
+            status=MINMAX_FLOOR_CLAMP_VERIFIED,
+            reason="computed/customized price is below min_price and final price equals min_price",
+            min_price=min_price,
+            max_price=max_price,
+            override_price=override_price,
+            final_price=final_price,
+            computed_price=computed_price,
+            price_type=price_type,
+        )
+
+    if override_price == min_price or final_price == min_price:
+        return PriceLabsMinMaxReadbackClassification(
+            status=MINMAX_READBACK_AMBIGUOUS,
+            reason=(
+                "PriceLabs readback echoes price equal to min_price; this is not enough "
+                "by itself to prove a forbidden fixed New Final Price"
+            ),
+            min_price=min_price,
+            max_price=max_price,
+            override_price=override_price,
+            final_price=final_price,
+            computed_price=computed_price,
+            price_type=price_type,
+        )
+
+    return PriceLabsMinMaxReadbackClassification(
+        status=MINMAX_FIXED_FINAL_PRESENT,
+        reason="readback has a price value that is not explained by the local min floor",
+        min_price=min_price,
+        max_price=max_price,
+        override_price=override_price,
+        final_price=final_price,
+        computed_price=computed_price,
+        price_type=price_type,
+    )
+
+
 def optional_money(value: Any, name: str) -> Decimal | None:
     if value is None or str(value).strip() == "":
         return None
@@ -306,9 +598,46 @@ def optional_money(value: Any, name: str) -> Decimal | None:
 def first_present(payload: dict[str, Any], keys: tuple[str, ...]) -> Any | None:
     for key in keys:
         value = payload.get(key)
-        if value is not None and str(value).strip() != "":
+        if has_value(value):
             return value
     return None
+
+
+def has_value(value: Any) -> bool:
+    return value is not None and str(value).strip() != ""
+
+
+def truthy_value(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    return str(value).strip().lower() in {"1", "true", "yes", "y", "approved"}
+
+
+def first_money(mappings: tuple[dict[str, Any], ...], keys: tuple[str, ...], name: str) -> Decimal | None:
+    for mapping in mappings:
+        value = money_from_mapping(mapping, keys, name)
+        if value is not None:
+            return value
+    return None
+
+
+def money_from_mapping(mapping: dict[str, Any], keys: tuple[str, ...], name: str) -> Decimal | None:
+    value = first_present(mapping, keys)
+    if value is None:
+        return None
+    return parse_money(value, name)
+
+
+def normalized_optional_string(value: Any) -> str | None:
+    if value is None or str(value).strip() == "":
+        return None
+    return str(value).strip().lower()
+
+
+def decimal_as_string_or_none(value: Decimal | None) -> str | None:
+    return str(value) if value is not None else None
 
 
 def money_as_json_number(value: Decimal) -> int | float:
