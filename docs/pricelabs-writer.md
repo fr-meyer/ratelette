@@ -30,14 +30,16 @@ min/max-only correction path instead.
 ## Clear Final Price, Keep Min/Max
 
 The writer also has a narrow correction path for a date that should have local
-min/max bounds but no fixed New Final Price. It sends the PriceLabs-documented
-`price: 0` payload without `price_type`, plus fixed `min_price` / `max_price`
-fields in the same request.
+min/max bounds but no fixed New Final Price. It omits both `price` and
+`price_type`, and sends only fixed `min_price` / `max_price` fields.
+
+Live evidence on 2026-06-26 showed PriceLabs rejects `price: 0` without
+`price_type` for this min/max-only write shape with HTTP 400.
 
 Allowed fields for this correction path:
 
 - `date`
-- `price: 0`
+- no `price`
 - no `price_type`
 - `currency`
 - `min_price` with `min_price_type: fixed`
@@ -65,7 +67,9 @@ The eventual live CLI should expose no-tip writes separately from target-price
 writes:
 
 - `minmax-only apply`: sends fixed local min/max bounds and clears any fixed New
-  Final Price with the `price: 0` / no `price_type` shape.
+  Final Price state only when the approved preflight confirms no conflicting
+  existing fixed final price. The default payload omits both `price` and
+  `price_type`.
 - `fixed-final apply`: sends `price` / `price_type: fixed`, and is available
   only with date-level Airbnb tip evidence, equivalent guest-side evidence, or
   an explicit owner exception.
