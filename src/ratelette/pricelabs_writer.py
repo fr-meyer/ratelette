@@ -116,7 +116,6 @@ class PriceLabsClearFinalPriceKeepMinMaxOverride:
     def as_dict(self) -> dict[str, Any]:
         return {
             "date": self.date,
-            "price": 0,
             "currency": self.currency,
             "min_price": money_as_json_number(self.min_price),
             "min_price_type": "fixed",
@@ -488,7 +487,7 @@ def classify_minmax_only_readback(
 ) -> PriceLabsMinMaxReadbackClassification:
     """Classify readback after a no-tip min/max-only PriceLabs write.
 
-    PriceLabs may echo a `price == min_price` row after a `price=0` clear.
+    PriceLabs may echo a `price == min_price` row after min/max-only writes.
     That state is acceptable when breakdown evidence proves a floor clamp.
     """
     override = override_row or {}
