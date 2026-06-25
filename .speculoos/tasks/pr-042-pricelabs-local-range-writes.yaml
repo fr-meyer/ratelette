@@ -13,7 +13,7 @@ scope:
   - guard fixed New Final Price writes behind Airbnb-tip or equivalent guest-side evidence
   - model no-tip live changes as min/max-only or floor-bounds-only writes
   - classify PriceLabs final-price-equals-min states as possible floor clamps when computed/customized price is below the local minimum
-  - document PriceLabs API readback quirks, especially price=0/no price_type writes later echoing price == min_price
+  - document PriceLabs API readback quirks, especially min/max-only writes later echoing price == min_price
   - document API readback-first verification and manual UI fallback boundaries
   - define the future CLI split between minmax-only apply and fixed-final apply
 out_of_scope:
@@ -28,7 +28,7 @@ acceptance:
   - plan-derived batches carry local_min/local_max fields when supplied
   - invalid min/max ranges or targets outside the range fail closed
   - no-tip plan changes leave the DSO price/New Final Price unset unless Franck approves an explicit owner exception
-  - clear/minmax-only correction payloads use price=0 with no price_type while preserving fixed min_price and max_price
+  - clear/minmax-only correction payloads omit price and price_type while preserving fixed min_price and max_price
   - verification does not fail solely because listing_prices.price or GET overrides price equals min_price
   - verification can report floor-clamp-verified when PriceLabs breakdown evidence shows computed/customized price below min and final/listing override equal to min
   - docs distinguish min/max-only floor clamps from fixed final-price target overrides
@@ -42,5 +42,6 @@ validation:
 notes:
   - This task updates local write machinery only; it does not approve or perform any provider write.
   - The 2026-11-26 PriceLabs screenshot showed Customized Price 184, Min Price 235, Max Price 535, Listing Override 235, and Final 235; this is the reference case for floor-clamp verification.
+  - 2026-06-26 live API evidence showed PriceLabs rejects price=0 without price_type for fresh min/max-only writes; the accepted payload omitted price and price_type and sent fixed min_price/max_price only.
   - GitHub issue https://github.com/fr-meyer/ratelette/issues/85 tracks this scope and is linked to Ratelette Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgwqHeA with Status In Progress.
   - GitHub PR https://github.com/fr-meyer/ratelette/pull/86 is linked to Ratelette Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgwq7us with Status In Progress.

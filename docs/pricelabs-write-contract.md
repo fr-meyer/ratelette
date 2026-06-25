@@ -66,11 +66,16 @@ If a date only has local range evidence, Ratelette should not set the DSO
 `price` field. It should set/maintain local min/max bounds only.
 
 For a no-tip correction where a date should keep only local min/max bounds,
-Ratelette may use the PriceLabs-documented `price: 0` payload with no
-`price_type`, while sending fixed `min_price` / `max_price` in the same request.
-This is a clear-fixed-final-price correction, not a delete/rollback. Readback
-must verify that fixed min/max fields remain present and then classify the
-final-price state:
+Ratelette should omit both `price` and `price_type`, while sending fixed
+`min_price` / `max_price` in the same request. Live evidence on 2026-06-26
+showed that PriceLabs rejects `price: 0` without `price_type` for this
+min/max-only shape with HTTP 400.
+
+This min/max-only payload is not a delete/rollback path. If preflight sees an
+existing fixed final price, the run must stop for a separate approved handling
+path instead of assuming the min/max-only payload will clear it. Readback must
+verify that fixed min/max fields remain present and then classify the final-price
+state:
 
 - `minmax-only-verified`: no fixed final price appears in readback.
 - `floor-clamp-verified`: computed/customized price is below `min_price`, and
@@ -108,9 +113,8 @@ further write may run in the same batch. Manual PriceLabs UI save/refresh or
 Sync Now is a fallback evidence step only after repeated API mismatch or
 non-convergence.
 
-Observed PriceLabs quirk: after a `price: 0` / no `price_type` minmax-only
-write, the immediate POST response may omit `price`, while later GET readback
-may still echo `price == min_price`. Verification must not treat that echo alone
+Observed PriceLabs quirk: after min/max-only writes, GET readback may echo
+`price == min_price` in some states. Verification must not treat that echo alone
 as a hard failure; it needs either breakdown evidence for a floor clamp or an
 explicit unresolved/ambiguous result.
 
