@@ -179,7 +179,7 @@ class PriceLabsWriterTests(unittest.TestCase):
                 max_price="320",
             )
 
-    def test_clear_final_price_payload_uses_zero_without_price_type(self):
+    def test_clear_final_price_payload_omits_price_and_price_type(self):
         override = PriceLabsClearFinalPriceKeepMinMaxOverride(
             date="2026-12-24",
             currency="eur",
@@ -192,7 +192,6 @@ class PriceLabsWriterTests(unittest.TestCase):
             override.as_dict(),
             {
                 "date": "2026-12-24",
-                "price": 0,
                 "currency": "EUR",
                 "min_price": 180,
                 "min_price_type": "fixed",
@@ -201,6 +200,7 @@ class PriceLabsWriterTests(unittest.TestCase):
                 "reason": "no Airbnb tip; keep min/max only",
             },
         )
+        self.assertNotIn("price", override.as_dict())
         self.assertNotIn("price_type", override.as_dict())
 
     def test_clear_final_price_batch_rejects_unsafe_scope(self):
@@ -397,7 +397,6 @@ class PriceLabsWriterTests(unittest.TestCase):
                 "overrides": [
                     {
                         "date": "2026-12-24",
-                        "price": 0,
                         "currency": "EUR",
                         "min_price": 180,
                         "min_price_type": "fixed",
@@ -408,6 +407,7 @@ class PriceLabsWriterTests(unittest.TestCase):
                 ],
             },
         )
+        self.assertNotIn("price", call["body"]["overrides"][0])
         self.assertNotIn("price_type", call["body"]["overrides"][0])
         self.assertEqual(call["headers"]["X-API-Key"], "test-secret")
         self.assertEqual(call["timeout"], 5)
