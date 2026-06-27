@@ -106,6 +106,13 @@ The after-snapshot artifact must store:
 - pass/fail comparison against the approved target prices;
 - unresolved mismatch list requiring manual review.
 
+For `POST /v1/listing_prices`, PriceLabs documents `price` as the recommended
+PriceLabs price and `user_price` as the last seen PMS price (`-1` when the day is
+unavailable). Therefore read-after-write pass/fail must compare the effective
+`price` row and downstream PMS/ARI evidence. `user_price` is informational
+PMS-last-seen context only and must not be used as current-rate proof or as
+floor-clamp breakdown proof.
+
 Readback should retry the API on a timed loop before asking Franck for any UI
 action. If API read-after-write evidence cannot be collected or does not
 converge after the configured retries, the apply result is unresolved and no

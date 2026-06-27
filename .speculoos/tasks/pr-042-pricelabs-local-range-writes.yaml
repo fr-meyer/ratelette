@@ -31,6 +31,7 @@ acceptance:
   - clear/minmax-only correction payloads omit price and price_type while preserving fixed min_price and max_price
   - verification does not fail solely because listing_prices.price or GET overrides price equals min_price
   - verification can report floor-clamp-verified when PriceLabs breakdown evidence shows computed/customized price below min and final/listing override equal to min
+  - verification does not treat listing_prices.user_price as computed/customized price or floor-clamp proof
   - docs distinguish min/max-only floor clamps from fixed final-price target overrides
   - future CLI contract names minmax-only apply separately from fixed-final apply
   - docs require API verification retries before manual PriceLabs UI fallback

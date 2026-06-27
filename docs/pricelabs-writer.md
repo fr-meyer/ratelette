@@ -59,6 +59,9 @@ single echoed number:
 - `fixed-final-present`: readback has a price value that is not explained by
   the local min floor.
 
+PriceLabs `listing_prices.user_price` is the last seen PMS price, not the
+computed/customized PriceLabs price. Do not use it as floor-clamp proof.
+
 It must not fall back to delete/recreate behavior without a separate approval.
 
 ## Future CLI Split
