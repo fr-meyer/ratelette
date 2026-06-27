@@ -6,7 +6,7 @@ from ratelette.comparison import CurrentPrice, compare_prices
 from ratelette.evidence.airbnb import parse_price_tip_csv
 from ratelette.plans import build_plan_envelope, render_plan_text
 from ratelette.recommendations import (
-    REASON_AIRBNB_TIP_COMPATIBLE,
+    REASON_AIRBNB_TIP_OBJECTIVE,
     REASON_CURRENT_ABOVE_LOCAL_MAX,
     REASON_CURRENT_BELOW_LOCAL_MIN,
     build_price_recommendations,
@@ -61,7 +61,7 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(recommendations[0].reason, REASON_CURRENT_ABOVE_LOCAL_MAX)
         self.assertEqual(str(recommendations[0].target_price), "320")
 
-    def test_compatible_airbnb_tip_becomes_recommendation(self):
+    def test_airbnb_tip_becomes_recommendation_objective(self):
         price_range = self.make_range()
         comparison = compare_prices([self.make_current(price="240")], [price_range])
         airbnb = reconcile_airbnb_tips(
@@ -72,11 +72,11 @@ class RecommendationTests(unittest.TestCase):
 
         recommendations = build_price_recommendations(comparison, airbnb)
 
-        self.assertEqual(recommendations[0].reason, REASON_AIRBNB_TIP_COMPATIBLE)
+        self.assertEqual(recommendations[0].reason, REASON_AIRBNB_TIP_OBJECTIVE)
         self.assertEqual(str(recommendations[0].target_price), "255")
         self.assertEqual(recommendations[0].evidence_ref, "shot:1")
 
-    def test_below_floor_airbnb_tip_is_not_followed(self):
+    def test_below_floor_airbnb_tip_overrides_local_floor_recommendation(self):
         price_range = self.make_range()
         comparison = compare_prices([self.make_current(price="240")], [price_range])
         airbnb = reconcile_airbnb_tips(
@@ -87,7 +87,24 @@ class RecommendationTests(unittest.TestCase):
 
         recommendations = build_price_recommendations(comparison, airbnb)
 
-        self.assertEqual(recommendations, [])
+        self.assertEqual(len(recommendations), 1)
+        self.assertEqual(recommendations[0].reason, REASON_AIRBNB_TIP_OBJECTIVE)
+        self.assertEqual(str(recommendations[0].target_price), "170")
+
+    def test_above_max_airbnb_tip_overrides_local_max_recommendation(self):
+        price_range = self.make_range()
+        comparison = compare_prices([self.make_current(price="240")], [price_range])
+        airbnb = reconcile_airbnb_tips(
+            parse_price_tip_csv("date,price_tip,currency\n2026-12-24,350,EUR\n"),
+            [price_range],
+            listing_id="demo-listing",
+        )
+
+        recommendations = build_price_recommendations(comparison, airbnb)
+
+        self.assertEqual(len(recommendations), 1)
+        self.assertEqual(recommendations[0].reason, REASON_AIRBNB_TIP_OBJECTIVE)
+        self.assertEqual(str(recommendations[0].target_price), "350")
 
     def test_recommendations_feed_plan_envelope(self):
         comparison = compare_prices([self.make_current(price="170")], [self.make_range()])

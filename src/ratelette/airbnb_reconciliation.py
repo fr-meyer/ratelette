@@ -12,7 +12,6 @@ from ratelette.ranges import PriceRange, parse_date, validate_price_ranges
 AIRBNB_RECONCILIATION_SCHEMA = "ratelette.airbnb_tip_reconciliation/v1"
 
 STATUS_CANDIDATE_TARGET = "candidate-target"
-STATUS_CONFLICT = "conflict"
 STATUS_NEEDS_REVIEW = "needs-review"
 
 FLAG_BELOW_FLOOR = "below-floor"
@@ -117,12 +116,9 @@ def reconcile_one_tip(
             flags.append(FLAG_BELOW_FLOOR)
         if evidence.price_tip > price_range.local_max:
             flags.append(FLAG_ABOVE_MAX)
-        if not flags:
-            candidate_target = evidence.price_tip
+        candidate_target = evidence.price_tip
 
-    if FLAG_BELOW_FLOOR in flags or FLAG_ABOVE_MAX in flags:
-        status = STATUS_CONFLICT
-    elif candidate_target is not None:
+    if candidate_target is not None:
         status = STATUS_CANDIDATE_TARGET
     else:
         status = STATUS_NEEDS_REVIEW

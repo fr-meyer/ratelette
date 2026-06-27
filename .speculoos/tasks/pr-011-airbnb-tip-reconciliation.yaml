@@ -3,10 +3,10 @@ title: Airbnb price-tip reconciliation
 status: local-implementation
 scope:
   - compare Airbnb price-tip evidence against local ranges
-  - mark compatible tips as candidate targets
-  - flag below-floor tips as conflicts
-  - flag above-max tips as conflicts
-  - keep auto-follow disabled
+  - mark screenshot-backed tips as candidate targets
+  - flag below-floor tips as review context
+  - flag above-max tips as review context
+  - keep unattended provider auto-follow disabled
 out_of_scope:
   - Airbnb browser automation
   - Airbnb setting writes
@@ -14,9 +14,9 @@ out_of_scope:
   - provider writes
   - committing real operational source files
 acceptance:
-  - in-range tips become candidate-target decisions
-  - below-floor tips become conflicts
-  - above-max tips become conflicts
+  - screenshot-backed tips with matching ranges become candidate-target decisions
+  - below-floor tips retain below-floor review flags
+  - above-max tips retain above-max review flags
   - missing-range tips need review
   - reconciliation report states auto_follow_enabled=false
 validation:
