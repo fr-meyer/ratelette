@@ -514,7 +514,6 @@ def classify_minmax_only_readback(
         (
             "customized_price",
             "computed_price",
-            "user_price",
             "recommended_price",
             "unclamped_price",
             "price_before_minmax",
