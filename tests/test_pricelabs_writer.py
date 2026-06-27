@@ -469,6 +469,22 @@ class PriceLabsWriterTests(unittest.TestCase):
         self.assertFalse(classification.is_failure)
         self.assertIn("not enough", classification.reason)
 
+    def test_minmax_readback_does_not_use_user_price_as_floor_clamp_proof(self):
+        classification = classify_minmax_only_readback(
+            override_row={
+                "date": "2026-11-26",
+                "price": 235,
+                "price_type": "fixed",
+                "min_price": 235,
+                "max_price": 535,
+            },
+            listing_price_row={"date": "2026-11-26", "price": 235, "user_price": 184},
+        )
+
+        self.assertEqual(classification.status, MINMAX_READBACK_AMBIGUOUS)
+        self.assertFalse(classification.is_failure)
+        self.assertIsNone(classification.computed_price)
+
 
 if __name__ == "__main__":
     unittest.main()

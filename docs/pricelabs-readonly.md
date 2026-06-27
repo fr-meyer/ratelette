@@ -12,6 +12,16 @@ Allowed Customer API routes:
 
 `POST /v1/listing_prices` is included because the existing PriceLabs Customer API helper uses it to request computed prices for listings. It must not be confused with a settings or override write.
 
+PriceLabs' public Customer API spec defines the important per-date fields as:
+
+- `price`: the price recommended by PriceLabs;
+- `user_price`: the last seen price on the PMS, with `-1` meaning the day is unavailable;
+- `uncustomized_price`: the uncustomized PriceLabs price.
+
+Ratelette must use `price` as the effective PriceLabs row for downstream
+verification. `user_price` is retained as PMS last-seen context only; it is not
+proof of a current downstream rate and must not be used as floor-clamp proof.
+
 Forbidden for this connector:
 
 - min/base/max price writes;
