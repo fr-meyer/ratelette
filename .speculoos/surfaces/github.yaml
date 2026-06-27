@@ -17,11 +17,12 @@ project_v2:
 current_task:
   id: pr-044-airbnb-tip-objective
   issue: null
-  pull_request: null
+  pull_request: 93
   project_item: null
   issue_project_item: null
   pull_request_project_item: null
 notes:
+  - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
   - "Remote `dev` is present at `abe9ad6eaf7d712f0448eb17debadd21be8288a4` before this metadata update."

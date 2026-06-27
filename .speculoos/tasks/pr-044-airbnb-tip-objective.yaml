@@ -3,7 +3,7 @@ title: Treat screenshot-backed Airbnb tips as price objectives
 status: local-implementation
 github:
   issue: null
-  pull_request: null
+  pull_request: 93
   issue_project_item: null
   pull_request_project_item: null
   project_status: In Progress
@@ -31,3 +31,4 @@ validation:
 notes:
   - This task changes local recommendation policy only; it does not approve or perform any provider write.
   - Fixed final PriceLabs writes still require explicit approval and a fresh provider preflight before execution.
+  - GitHub PR https://github.com/fr-meyer/ratelette/pull/93 tracks this rule-hardening branch.
