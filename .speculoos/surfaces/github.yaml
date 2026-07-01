@@ -14,86 +14,171 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task:
-  id: pr-044-airbnb-tip-objective
-  issue: null
-  pull_request: 93
-  project_item: null
-  issue_project_item: null
-  pull_request_project_item: null
+current_task: null
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
-  - "Remote `dev` is present at `abe9ad6eaf7d712f0448eb17debadd21be8288a4` before this metadata update."
+  - "Remote `dev` is present at `abe9ad6eaf7d712f0448eb17debadd21be8288a4` before
+    this metadata update."
   - Private GitHub ProjectV2 #3 exists and is linked to `fr-meyer/ratelette`.
-  - Do not add an open-source license unless a future sanitized public package is explicitly approved.
+  - Do not add an open-source license unless a future sanitized public package
+    is explicitly approved.
   - Production write code is out of scope for the first task.
-  - "2026-06-22 repo bootstrap: Mergeguez created private `fr-meyer/ratelette`, pushed `main` and `dev`, and verified installation-token access."
-  - "2026-06-22 ProjectV2 follow-up: Mergeguez created `https://github.com/users/fr-meyer/projects/3`; repository link attempts with `--as-user` and `--with-project-token` were rejected by GitHub."
-  - "2026-06-22 ProjectV2 link retry: the host-side project token could access both the private repo and ProjectV2; `project-link-repo ratelette 3 --with-project-token --json` linked the repository."
-  - "2026-06-22 PR #21 promoted the pricing-analysis stack to `main`; `main` and `dev` were aligned at `342ffd9f601c66c91e813cedb0b733642e9f9f99`."
-  - "2026-06-22 PR #23 added the private evidence workspace and merged to `dev` at `461367190fa19c0cd58a506eb508ccca74ddfff5`."
-  - "2026-06-22 PR #25 added review-only recommendation plans and merged to `dev` at `29ba2abac718b41fc9aa62bc44adc0672d7a6726`."
-  - "2026-06-22 PR #26 promoted the evidence planning snapshot to `main`; `main` and `dev` were aligned at `9302fc9ac9c802f5db144fd6600d00599a2663e0`."
-  - "2026-06-22 PR #29 promoted prioritized review reports to `main`; `main` and `dev` were aligned at `d43c684670f4b977b3e529d2df7a0fa5c088a974`."
-  - "2026-06-22 PR #32 promoted freshness/current-state hardening to `main`; `main` and `dev` were aligned at `ff1a5154902daaa10f2c17efc25386ee7f90b241`."
-  - "2026-06-22 PR #34 added Nowistay read-only refresh normalization and merged to `dev` at `9b961185d87743a468424b5ded79ee9eb34ee1a8`; Issue #33 and ProjectV2 items were marked Done."
+  - "2026-06-22 repo bootstrap: Mergeguez created private `fr-meyer/ratelette`, pushed
+    `main` and `dev`, and verified installation-token access."
+  - "2026-06-22 ProjectV2 follow-up: Mergeguez created `https://github.com/users/fr-meyer/projects/3`;
+    repository link attempts with `--as-user` and `--with-project-token` were rejected
+    by GitHub."
+  - "2026-06-22 ProjectV2 link retry: the host-side project token could access both
+    the private repo and ProjectV2; `project-link-repo ratelette 3 --with-project-token
+    --json` linked the repository."
+  - "2026-06-22 PR #21 promoted the pricing-analysis stack to `main`; `main` and `dev`
+    were aligned at `342ffd9f601c66c91e813cedb0b733642e9f9f99`."
+  - "2026-06-22 PR #23 added the private evidence workspace and merged to `dev` at
+    `461367190fa19c0cd58a506eb508ccca74ddfff5`."
+  - "2026-06-22 PR #25 added review-only recommendation plans and merged to `dev`
+    at `29ba2abac718b41fc9aa62bc44adc0672d7a6726`."
+  - "2026-06-22 PR #26 promoted the evidence planning snapshot to `main`; `main` and
+    `dev` were aligned at `9302fc9ac9c802f5db144fd6600d00599a2663e0`."
+  - "2026-06-22 PR #29 promoted prioritized review reports to `main`; `main` and `dev`
+    were aligned at `d43c684670f4b977b3e529d2df7a0fa5c088a974`."
+  - "2026-06-22 PR #32 promoted freshness/current-state hardening to `main`; `main`
+    and `dev` were aligned at `ff1a5154902daaa10f2c17efc25386ee7f90b241`."
+  - "2026-06-22 PR #34 added Nowistay read-only refresh normalization and merged to
+    `dev` at `9b961185d87743a468424b5ded79ee9eb34ee1a8`; Issue #33 and ProjectV2 items
+    were marked Done."
   - "2026-06-22 PR #35 closed PR-018 metadata and merged to `dev` at `91fbf6a3f8a8d70b5b11b5555eb8bfbb17ea8cb1`."
-  - "2026-06-22 PR #36 promoted the Nowistay refresh snapshot to `main`; `main` ended at `370cc17d09191246fbe41517d22f6f7002ba29aa`."
-  - "2026-06-22 PR #38 added the approval/audit ledger and merged to `dev` at `8ce4fd118dc1a81804dd8f8302f9f519f735c45f`; Issue #37 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #40 added review report action buckets and merged to `dev` at `d217231296c6ca90fff7f18f074e35767c317c65`; Issue #39 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #42 added current-state report packs and merged to `dev` at `6f3fdad7f19b3ab4c0a8e94a59664bcd2983c139`; Issue #41 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #44 added append-only price history storage and merged to `dev` at `64d1509621ec72cd9abaaa8fab3952792df297b8`; Issue #43 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #46 added plan safety policy V2 and merged to `dev` at `39e712d43259de57a9509d1611308119ed0f8037`; Issue #45 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #48 added approval-ready plan export and merged to `dev` at `14d49ec1df8e469c931202cf64ed1dd59169a656`; Issue #47 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #50 added read-only provider refresh contracts and merged to `dev` at `fb27accc277e21c5e23200976fae00d6977a4d3f`; Issue #49 and ProjectV2 items were marked Done."
-  - "2026-06-22 PR #51 promoted the safety/approval/read-only-contract snapshot to `main`; `main` ended at `f7475eecad6501b86841c3686271682d50b26cea`; ProjectV2 item was marked Done."
-  - "2026-06-22 PR #53 closed the Speculoos milestone metadata and merged to `dev` at `eed6b7fb8f6e29fd54e914207f1425dd60a204e1`; Issue #52 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #54 opened PR-027 for a PriceLabs live read-only refresh caller; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweZ4E` is In Progress."
-  - "2026-06-22 PR #55 opened for PR-027; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwefO4` is In Progress."
-  - "2026-06-22 PR #55 added the PriceLabs live read-only refresh caller and merged to `dev` at `e3fc9cf08b7452a109e718d61538cdf04a74a040`; Issue #54 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #56 opened PR-028 for a Nowistay live read-only refresh caller; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweh0Y` is In Progress."
-  - "2026-06-22 PR #57 opened for PR-028; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwek1c` is In Progress."
-  - "2026-06-22 PR #57 added the Nowistay live read-only refresh caller and merged to `dev` at `54f8486713580eaece17f67e5f034ef5ca9ec59f`; Issue #56 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #58 opened PR-029 for a read-only Airbnb evidence capture workflow; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwen4A` is In Progress."
-  - "2026-06-22 PR #59 opened for PR-029; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwereo` is In Progress."
-  - "2026-06-22 PR #59 added the Airbnb read-only evidence capture workflow and merged to `dev` at `b77306dc33fd0dddeddb2bc297c2d14ae3673149`; Issue #58 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #60 opened PR-030 for booking history, ADR, and occupancy imports; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweuV0` is In Progress."
-  - "2026-06-22 PR #61 opened for PR-030; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwezBQ` is In Progress."
-  - "2026-06-22 PR #61 added booking history, ADR, and occupancy imports and merged to `dev` at `b836cd5e74ae31bab69473ff0d3cde9ce9649d96`; Issue #60 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #62 opened PR-031 for evidence-to-range generation; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwe1hY` is In Progress."
-  - "2026-06-22 PR #63 opened for PR-031; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwe58c` is In Progress."
-  - "2026-06-22 PR #63 added evidence-to-range generation and merged to `dev` at `a839871a52a6f73e28794b0d350c0cc1f76cac13`; Issue #62 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #64 opened PR-032 for strategy configuration; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwe71c` is In Progress."
-  - "2026-06-22 PR #65 opened for PR-032; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfAMA` is In Progress."
-  - "2026-06-22 PR #65 added strategy configuration and merged to `dev` at `32f8b7269f7e865101aabb34a4a8d2da586584d9`; Issue #64 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #66 opened PR-033 for private daily workflow manifests; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfB94` is In Progress."
-  - "2026-06-22 PR #67 opened for PR-033; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfFpM` is In Progress."
-  - "2026-06-22 PR #67 added private daily workflow manifests and merged to `dev` at `2d28c5453cdba79cd185d4296c6db43bc410f99b`; Issue #66 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #68 opened PR-034 for a write-path design spec; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfHYk` is In Progress."
-  - "2026-06-22 PR #69 opened for PR-034; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfKfo` is In Progress."
-  - "2026-06-22 PR #69 added the write-path design spec and merged to `dev` at `7d57154dc38cb1a6835aff4314981e4b7611a766`; Issue #68 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #70 opened PR-035 for a disabled dry-run apply skeleton; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfMek` is In Progress."
-  - "2026-06-22 PR #71 opened for PR-035; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfPpY` is In Progress."
-  - "2026-06-22 PR #71 added the disabled dry-run apply skeleton and merged to `dev` at `56074d1b0802e457db18cf9e1644d6a30719b38c`; Issue #70 and ProjectV2 items were marked Done."
-  - "2026-06-22 Issue #72 opened a finite status closeout for the write-capable approval gate; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfRdo` is In Progress."
-  - "After PR-035, Ratelette is paused at the write-capable approval gate. The next provider writer/pilot task requires fresh explicit Franck approval."
-  - "2026-06-23 Franck approved building write-capable machinery in sequence, while requiring fresh explicit approval before any live provider write or production pilot."
-  - "2026-06-23 Issue #74 opened PR-037 for the PriceLabs write contract; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfaOY` is In Progress."
-  - "2026-06-23 PR #75 opened for PR-037; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfbUM` is In Progress."
-  - "2026-06-23 PR #75 added the PriceLabs write contract and merged to `dev` at `6224126266d8e713ce102505477e26353dee1843`; Issue #74 and ProjectV2 items were marked Done."
-  - "2026-06-23 Issue #76 opened PR-038 for a disabled PriceLabs writer adapter; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfcbY` is In Progress."
-  - "2026-06-23 PR #77 opened for PR-038; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfgEc` is In Progress."
-  - "2026-06-23 PR #77 added the disabled PriceLabs writer adapter and merged to `dev` at `4f1d7d1653f2862c3995a730363ed0b205b6df63`; Issue #76 and ProjectV2 items were marked Done."
-  - "2026-06-23 Issue #78 opened PR-039 for live apply gate checks without execution; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfhak` is In Progress."
-  - "2026-06-23 PR #79 opened for PR-039; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwflYU` is In Progress."
-  - "2026-06-23 PR #79 added live apply gate checks without execution and merged to `dev` at `9f51b15ea3f00058f16094d4f19907caf9a76a0d`; Issue #78 and ProjectV2 items were marked Done."
-  - "2026-06-23 Issue #80 opened PR-040 for after-snapshot and rollback evidence scaffolding; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfmrg` is In Progress."
-  - "2026-06-23 PR #81 opened for PR-040; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfp3U` is In Progress."
-  - "2026-06-24 PR-042 local metadata was expanded after PriceLabs screenshot evidence: no-tip dates use min/max-only floor-bounds writes, fixed New Final Price writes require Airbnb-tip/guest-side evidence or explicit owner exception, verification must allow PriceLabs floor-clamp states where computed/customized price is below local min, and the future CLI should split minmax-only apply from fixed-final apply."
+  - "2026-06-22 PR #36 promoted the Nowistay refresh snapshot to `main`; `main` ended
+    at `370cc17d09191246fbe41517d22f6f7002ba29aa`."
+  - "2026-06-22 PR #38 added the approval/audit ledger and merged to `dev` at `8ce4fd118dc1a81804dd8f8302f9f519f735c45f`;
+    Issue #37 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #40 added review report action buckets and merged to `dev` at `d217231296c6ca90fff7f18f074e35767c317c65`;
+    Issue #39 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #42 added current-state report packs and merged to `dev` at `6f3fdad7f19b3ab4c0a8e94a59664bcd2983c139`;
+    Issue #41 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #44 added append-only price history storage and merged to `dev`
+    at `64d1509621ec72cd9abaaa8fab3952792df297b8`; Issue #43 and ProjectV2 items were
+    marked Done."
+  - "2026-06-22 PR #46 added plan safety policy V2 and merged to `dev` at `39e712d43259de57a9509d1611308119ed0f8037`;
+    Issue #45 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #48 added approval-ready plan export and merged to `dev` at `14d49ec1df8e469c931202cf64ed1dd59169a656`;
+    Issue #47 and ProjectV2 items were marked Done."
+  - "2026-06-22 PR #50 added read-only provider refresh contracts and merged to `dev`
+    at `fb27accc277e21c5e23200976fae00d6977a4d3f`; Issue #49 and ProjectV2 items were
+    marked Done."
+  - "2026-06-22 PR #51 promoted the safety/approval/read-only-contract snapshot to
+    `main`; `main` ended at `f7475eecad6501b86841c3686271682d50b26cea`; ProjectV2
+    item was marked Done."
+  - "2026-06-22 PR #53 closed the Speculoos milestone metadata and merged to `dev`
+    at `eed6b7fb8f6e29fd54e914207f1425dd60a204e1`; Issue #52 and ProjectV2 items were
+    marked Done."
+  - "2026-06-22 Issue #54 opened PR-027 for a PriceLabs live read-only refresh caller;
+    ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweZ4E` is In Progress."
+  - "2026-06-22 PR #55 opened for PR-027; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwefO4`
+    is In Progress."
+  - "2026-06-22 PR #55 added the PriceLabs live read-only refresh caller and merged
+    to `dev` at `e3fc9cf08b7452a109e718d61538cdf04a74a040`; Issue #54 and ProjectV2
+    items were marked Done."
+  - "2026-06-22 Issue #56 opened PR-028 for a Nowistay live read-only refresh caller;
+    ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweh0Y` is In Progress."
+  - "2026-06-22 PR #57 opened for PR-028; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwek1c`
+    is In Progress."
+  - "2026-06-22 PR #57 added the Nowistay live read-only refresh caller and merged
+    to `dev` at `54f8486713580eaece17f67e5f034ef5ca9ec59f`; Issue #56 and ProjectV2
+    items were marked Done."
+  - "2026-06-22 Issue #58 opened PR-029 for a read-only Airbnb evidence capture workflow;
+    ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwen4A` is In Progress."
+  - "2026-06-22 PR #59 opened for PR-029; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwereo`
+    is In Progress."
+  - "2026-06-22 PR #59 added the Airbnb read-only evidence capture workflow and merged
+    to `dev` at `b77306dc33fd0dddeddb2bc297c2d14ae3673149`; Issue #58 and ProjectV2
+    items were marked Done."
+  - "2026-06-22 Issue #60 opened PR-030 for booking history, ADR, and occupancy imports;
+    ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgweuV0` is In Progress."
+  - "2026-06-22 PR #61 opened for PR-030; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwezBQ`
+    is In Progress."
+  - "2026-06-22 PR #61 added booking history, ADR, and occupancy imports and merged
+    to `dev` at `b836cd5e74ae31bab69473ff0d3cde9ce9649d96`; Issue #60 and ProjectV2
+    items were marked Done."
+  - "2026-06-22 Issue #62 opened PR-031 for evidence-to-range generation; ProjectV2
+    item `PVTI_lAHOAZY4Cs4BbTT3zgwe1hY` is In Progress."
+  - "2026-06-22 PR #63 opened for PR-031; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwe58c`
+    is In Progress."
+  - "2026-06-22 PR #63 added evidence-to-range generation and merged to `dev` at `a839871a52a6f73e28794b0d350c0cc1f76cac13`;
+    Issue #62 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #64 opened PR-032 for strategy configuration; ProjectV2 item
+    `PVTI_lAHOAZY4Cs4BbTT3zgwe71c` is In Progress."
+  - "2026-06-22 PR #65 opened for PR-032; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfAMA`
+    is In Progress."
+  - "2026-06-22 PR #65 added strategy configuration and merged to `dev` at `32f8b7269f7e865101aabb34a4a8d2da586584d9`;
+    Issue #64 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #66 opened PR-033 for private daily workflow manifests; ProjectV2
+    item `PVTI_lAHOAZY4Cs4BbTT3zgwfB94` is In Progress."
+  - "2026-06-22 PR #67 opened for PR-033; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfFpM`
+    is In Progress."
+  - "2026-06-22 PR #67 added private daily workflow manifests and merged to `dev`
+    at `2d28c5453cdba79cd185d4296c6db43bc410f99b`; Issue #66 and ProjectV2 items were
+    marked Done."
+  - "2026-06-22 Issue #68 opened PR-034 for a write-path design spec; ProjectV2 item
+    `PVTI_lAHOAZY4Cs4BbTT3zgwfHYk` is In Progress."
+  - "2026-06-22 PR #69 opened for PR-034; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfKfo`
+    is In Progress."
+  - "2026-06-22 PR #69 added the write-path design spec and merged to `dev` at `7d57154dc38cb1a6835aff4314981e4b7611a766`;
+    Issue #68 and ProjectV2 items were marked Done."
+  - "2026-06-22 Issue #70 opened PR-035 for a disabled dry-run apply skeleton; ProjectV2
+    item `PVTI_lAHOAZY4Cs4BbTT3zgwfMek` is In Progress."
+  - "2026-06-22 PR #71 opened for PR-035; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfPpY`
+    is In Progress."
+  - "2026-06-22 PR #71 added the disabled dry-run apply skeleton and merged to `dev`
+    at `56074d1b0802e457db18cf9e1644d6a30719b38c`; Issue #70 and ProjectV2 items were
+    marked Done."
+  - "2026-06-22 Issue #72 opened a finite status closeout for the write-capable approval
+    gate; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfRdo` is In Progress."
+  - "After PR-035, Ratelette is paused at the write-capable approval gate. The next
+    provider writer/pilot task requires fresh explicit Franck approval."
+  - "2026-06-23 Franck approved building write-capable machinery in sequence, while
+    requiring fresh explicit approval before any live provider write or production
+    pilot."
+  - "2026-06-23 Issue #74 opened PR-037 for the PriceLabs write contract; ProjectV2
+    item `PVTI_lAHOAZY4Cs4BbTT3zgwfaOY` is In Progress."
+  - "2026-06-23 PR #75 opened for PR-037; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfbUM`
+    is In Progress."
+  - "2026-06-23 PR #75 added the PriceLabs write contract and merged to `dev` at `6224126266d8e713ce102505477e26353dee1843`;
+    Issue #74 and ProjectV2 items were marked Done."
+  - "2026-06-23 Issue #76 opened PR-038 for a disabled PriceLabs writer adapter; ProjectV2
+    item `PVTI_lAHOAZY4Cs4BbTT3zgwfcbY` is In Progress."
+  - "2026-06-23 PR #77 opened for PR-038; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfgEc`
+    is In Progress."
+  - "2026-06-23 PR #77 added the disabled PriceLabs writer adapter and merged to `dev`
+    at `4f1d7d1653f2862c3995a730363ed0b205b6df63`; Issue #76 and ProjectV2 items were
+    marked Done."
+  - "2026-06-23 Issue #78 opened PR-039 for live apply gate checks without execution;
+    ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfhak` is In Progress."
+  - "2026-06-23 PR #79 opened for PR-039; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwflYU`
+    is In Progress."
+  - "2026-06-23 PR #79 added live apply gate checks without execution and merged to
+    `dev` at `9f51b15ea3f00058f16094d4f19907caf9a76a0d`; Issue #78 and ProjectV2 items
+    were marked Done."
+  - "2026-06-23 Issue #80 opened PR-040 for after-snapshot and rollback evidence scaffolding;
+    ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfmrg` is In Progress."
+  - "2026-06-23 PR #81 opened for PR-040; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfp3U`
+    is In Progress."
+  - "2026-06-24 PR-042 local metadata was expanded after PriceLabs screenshot evidence:
+    no-tip dates use min/max-only floor-bounds writes, fixed New Final Price writes
+    require Airbnb-tip/guest-side evidence or explicit owner exception, verification
+    must allow PriceLabs floor-clamp states where computed/customized price is below
+    local min, and the future CLI should split minmax-only apply from fixed-final
+    apply."
   - "2026-06-24 GitHub issue #85 was created for PR-042: https://github.com/fr-meyer/ratelette/issues/85."
-  - "2026-06-24 Issue #85 was added to Ratelette GitHub Project #3 through the host-side Mergeguez project-token broker as item `PVTI_lAHOAZY4Cs4BbTT3zgwqHeA` with Status `In Progress`."
-  - "2026-06-24 PR #86 was opened for PR-042 and added to Ratelette GitHub Project #3 through the host-side Mergeguez project-token broker as item `PVTI_lAHOAZY4Cs4BbTT3zgwq7us` with Status `In Progress`."
-  - "2026-06-23 PR #81 added after-snapshot and rollback evidence scaffolding and merged to `dev` at `5eb6736b2598432dcfa68d4255fe561d3a7f9e64`; Issue #80 and ProjectV2 items were marked Done."
-  - "2026-06-23 Issue #82 opened PR-041 to close write-capable machinery status; ProjectV2 item `PVTI_lAHOAZY4Cs4BbTT3zgwfq7M` is In Progress."
+  - "2026-06-24 Issue #85 was added to Ratelette GitHub Project #3 through the host-side
+    Mergeguez project-token broker as item `PVTI_lAHOAZY4Cs4BbTT3zgwqHeA` with Status
+    `In Progress`."
+  - "2026-06-24 PR #86 was opened for PR-042 and added to Ratelette GitHub Project
+    #3 through the host-side Mergeguez project-token broker as item `PVTI_lAHOAZY4Cs4BbTT3zgwq7us`
+    with Status `In Progress`."
+  - "2026-06-23 PR #81 added after-snapshot and rollback evidence scaffolding and
+    merged to `dev` at `5eb6736b2598432dcfa68d4255fe561d3a7f9e64`; Issue #80 and ProjectV2
+    items were marked Done."
+  - "2026-06-23 Issue #82 opened PR-041 to close write-capable machinery status; ProjectV2
+    item `PVTI_lAHOAZY4Cs4BbTT3zgwfq7M` is In Progress."

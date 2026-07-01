@@ -1,15 +1,11 @@
 schema_version: 0.1
 project: Ratelette
-status: active
+status: planned
 current_task:
-  id: pr-044-airbnb-tip-objective
-  speculoos_task: pr-044-airbnb-tip-objective
-  vibe_task_id: b1086972-3cb4-5c39-84eb-ebc0ae9388d7
-  status: inreview
-  branch: speculoos/pr-044-airbnb-tip-objective
-  pull_request: 93
+  id: null
+  vibe_task_id: null
 notes:
-  - Local Vibe task `b1086972-3cb4-5c39-84eb-ebc0ae9388d7` tracks PR-044 / PR #93 in review.
+  - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
   - Local Speculoos metadata remains canonical; Vibe is a mirror/cockpit surface.
   - PR-026 leaves no active Vibe task pointer.
   - PR-027 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
@@ -21,7 +17,8 @@ notes:
   - PR-033 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-034 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-035 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
-  - After PR-035, no active Vibe task is open; Ratelette is paused at the write-capable approval gate.
+  - After PR-035, no active Vibe task is open; Ratelette is paused at the
+    write-capable approval gate.
   - PR-037 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-038 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
   - PR-039 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created.
