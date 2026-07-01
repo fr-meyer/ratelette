@@ -1,16 +1,20 @@
 id: pr-044-airbnb-tip-objective
 title: Treat screenshot-backed Airbnb tips as price objectives
-status: local-implementation
+status: merged
 github:
   issue: null
   pull_request: 93
   issue_project_item: null
-  pull_request_project_item: null
-  project_status: In Progress
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxWUrU
+  project_status: Done
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgxWUrU
+  merge_commit: 874cc02b89e7babb7a8f6293c32d6aecf643eeb0
 scope:
-  - treat screenshot-backed Airbnb price tips as candidate target prices even when outside local min/max bounds
+  - treat screenshot-backed Airbnb price tips as candidate target prices even
+    when outside local min/max bounds
   - keep below-floor and above-max flags as review context rather than blockers
-  - let Airbnb-tip recommendations override local floor/max recommendations for the same date
+  - let Airbnb-tip recommendations override local floor/max recommendations for
+    the same date
   - document the fixed-final-price objective rule for future plan generation
 out_of_scope:
   - provider write execution
@@ -18,17 +22,28 @@ out_of_scope:
   - real operational evidence files
   - availability, min-stay, stop-sell, CTA, or CTD changes
 acceptance:
-  - below-floor Airbnb tips become candidate-target decisions with below-floor review flags
-  - above-max Airbnb tips become candidate-target decisions with above-max review flags
+  - below-floor Airbnb tips become candidate-target decisions with below-floor
+    review flags
+  - above-max Airbnb tips become candidate-target decisions with above-max
+    review flags
   - Airbnb-tip recommendations use the airbnb-tip-objective reason
-  - recommendation generation prefers screenshot-backed tips over local floor/max corrections
-  - review reports continue to surface large-delta Airbnb-tip changes for human review
+  - recommendation generation prefers screenshot-backed tips over local
+    floor/max corrections
+  - review reports continue to surface large-delta Airbnb-tip changes for human
+    review
 validation:
   - PYTHONPATH=src python3 -m unittest discover -s tests
   - python3 -m compileall src tests
   - git diff --check
   - speculoos-loop validate --repo . --task pr-044-airbnb-tip-objective
 notes:
-  - This task changes local recommendation policy only; it does not approve or perform any provider write.
-  - Fixed final PriceLabs writes still require explicit approval and a fresh provider preflight before execution.
-  - GitHub PR https://github.com/fr-meyer/ratelette/pull/93 tracks this rule-hardening branch.
+  - This task changes local recommendation policy only; it does not approve or
+    perform any provider write.
+  - Fixed final PriceLabs writes still require explicit approval and a fresh
+    provider preflight before execution.
+  - GitHub PR https://github.com/fr-meyer/ratelette/pull/93 tracks this
+    rule-hardening branch.
+evidence:
+  - 'PR #93 merged with merge commit 874cc02b89e7babb7a8f6293c32d6aecf643eeb0'
+  - Project item PVTI_lAHOAZY4Cs4BbTT3zgxWUrU moved to Done
+  - surface-sync --close-merged-task cleared repo-local active task metadata
