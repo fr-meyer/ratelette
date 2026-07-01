@@ -28,37 +28,37 @@
     "local_validation": {
       "kind": "local_validation",
       "status": "passed",
-      "summary": "Ratelette PR #93 passed the local v0.5.10 bake validation suite for screenshot-backed Airbnb tip objective handling.",
-      "evidence_ref": ".speculoos/tasks/pr-044-airbnb-tip-objective.yaml",
-      "updated_at": "pr-044-airbnb-tip-objective"
+      "summary": "Ratelette PR-096 documents exact-head hosted Mergeguez review requests for opted-in Speculoos PR branches.",
+      "evidence_ref": ".speculoos/tasks/pr-096-hosted-review-command.yaml",
+      "updated_at": "pr-096-hosted-review-command"
     },
     "github_checks": {
       "kind": "github_checks",
       "status": "pending-live-read",
       "summary": "Live GitHub checks must be read through the broker before user_api merge execution.",
       "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-044-airbnb-tip-objective"
+      "updated_at": "pr-096-hosted-review-command"
     },
     "mergeguez_review": {
       "kind": "mergeguez_review",
       "status": "pending-live-read",
       "summary": "Live @mergeguez review evidence is the primary required reviewer source when exact-head and clean.",
       "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-044-airbnb-tip-objective"
+      "updated_at": "pr-096-hosted-review-command"
     },
     "self_managed": {
       "kind": "self_managed",
       "status": "pending",
       "summary": "Ignored local self-managed reviewer artifact is the emergency fallback if hosted Mergeguez review evidence is unavailable.",
-      "evidence_ref": "tmp/speculoos/reviews/pr-044-airbnb-tip-objective/self-managed-review.json",
-      "updated_at": "pr-044-airbnb-tip-objective"
+      "evidence_ref": "tmp/speculoos/reviews/pr-096-hosted-review-command/self-managed-review.json",
+      "updated_at": "pr-096-hosted-review-command"
     },
     "pullfrog": {
       "kind": "pullfrog",
       "status": "not-run",
-      "summary": "Pullfrog is optional for this PR and should not be required for the v0.5.10 bake.",
+      "summary": "Pullfrog is optional for this PR and should not be required for the hosted Mergeguez bake.",
       "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-044-airbnb-tip-objective"
+      "updated_at": "pr-096-hosted-review-command"
     }
   }
 }

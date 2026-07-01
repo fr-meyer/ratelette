@@ -1,0 +1,41 @@
+id: pr-096-hosted-review-command
+title: Document exact-head hosted Mergeguez review request
+status: in_progress
+branch: speculoos/pr-096-hosted-review-command
+base_branch: dev
+github:
+  issue: null
+  pull_request: null
+  issue_project_item: null
+  pull_request_project_item: null
+  project_item: null
+  project_status: In Progress
+scope:
+  - document that hosted Mergeguez review requests should pin the expected pull request head SHA
+  - bake the Ratelette non-Speculoos hosted review opt-in path on a tiny real PR
+  - keep Ratelette provider write boundaries unchanged
+out_of_scope:
+  - provider writes
+  - provider credentials
+  - production pricing behavior changes
+  - v0.5.11 release publication
+acceptance:
+  - README names the exact-head hosted review comment form
+  - hosted Mergeguez review approves the PR without self-managed fallback
+  - strict user_api merge gate is reached with exact PR, branch, SHA, and actor evidence
+  - closeout returns Ratelette metadata and Plancha readback to idle
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - speculoos validate
+notes:
+  - This is the second v0.5.10 bake after Ratelette PR #93/#94 and PR #95.
+  - The change is documentation-only and exists to exercise hosted review, merge, closeout, and Plancha idle readback.
+evidence:
+  - branch created from dev at c6e51b7a2c485c391399b1a3c5c6c67ee37d2f46
+  - local unittest discovery passed with 191 tests
+  - compileall passed for src and tests
+  - git diff --check passed
+  - speculoos validate passed with test, compile, whitespace, and Plancha readback commands
+  - initial Plancha readback showed the active task plus expected missing_local_vibe_task drift because no private Vibe row was created
