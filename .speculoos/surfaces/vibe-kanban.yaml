@@ -2,8 +2,9 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: null
+  id: pr-098-hosted-review-loop-docs
   vibe_task_id: null
+  status: local-implementation
 notes:
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
   - Local Speculoos metadata remains canonical; Vibe is a mirror/cockpit surface.

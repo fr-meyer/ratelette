@@ -1,0 +1,40 @@
+id: pr-098-hosted-review-loop-docs
+title: Document Ratelette hosted review loop boundary
+status: implementation
+branch: speculoos/pr-098-hosted-review-loop-docs
+base_branch: dev
+github:
+  issue: null
+  pull_request: 98
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgxYhSs
+  issue_project_item: null
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxYhSs
+  project_status: In Progress
+scope:
+  - add a concise Ratelette hosted-review operator loop document
+  - link the document from the README current-state section
+  - dogfood hosted Mergeguez review on a non-Speculoos repo branch
+non_goals:
+  - provider writes
+  - provider credentials
+  - pricing behavior changes
+  - broad Ratelette roadmap changes
+acceptance:
+  - docs name the exact-head review request form
+  - docs record the Ratelette opt-in boundary: base dev and speculoos/pr-* heads
+  - docs record the strict user_api merge and closeout expectations
+  - hosted Mergeguez review approves the PR without self-managed fallback
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - speculoos validate
+evidence:
+  - branch created from dev at ec3c15ccfe8ff96a8b8a1570247752d83fb5000d
+  - local unittest discovery passed with 191 tests
+  - compileall passed for src and tests
+  - git diff --check passed
+  - plancha-status --operator-only readback reported active task pr-098-hosted-review-loop-docs, drift none, and expected no-local-Vibe-row operator note
+  - speculoos validate passed with Ratelette tests, compileall, diff check, and Plancha readback commands
+  - PR #98 opened at https://github.com/fr-meyer/ratelette/pull/98
+  - PR #98 linked to Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgxYhSs with Status In Progress
