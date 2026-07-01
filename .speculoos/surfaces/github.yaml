@@ -14,7 +14,15 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task: null
+current_task:
+  id: pr-096-hosted-review-command
+  issue: null
+  pull_request: 96
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgxXFGE
+  issue_project_item: null
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxXFGE
+  branch: speculoos/pr-096-hosted-review-command
+  status: In Progress
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.

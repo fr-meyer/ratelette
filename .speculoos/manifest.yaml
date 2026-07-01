@@ -1,19 +1,19 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: null
+canonical_task: pr-096-hosted-review-command
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: null
+  working_branch: speculoos/pr-096-hosted-review-command
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: idle
-  pret_a_coder: idle
+  phase: implementation
+  pret_a_coder: in_progress
   blocker_summary: []
 publication_policy:
   repository_visibility: private
@@ -77,10 +77,10 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: none-active
+    status: open
     base_branch: dev
     default_branch_when_published: main
-    head_branch: null
+    head_branch: speculoos/pr-096-hosted-review-command
   vibe_kanban:
     enabled: planned
     status: not-created
