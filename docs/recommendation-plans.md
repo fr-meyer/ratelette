@@ -6,8 +6,9 @@ The recommendation layer is deliberately conservative:
 
 - if the current price is below `local_min`, recommend raising to `local_min`;
 - if the current price is above `local_max`, recommend lowering to `local_max`;
-- if an Airbnb tip is inside the local range, use it as the recommended target;
-- if an Airbnb tip is below `local_min` or above `local_max`, keep it as a conflict and do not follow it.
+- if screenshot-backed Airbnb tip evidence exists, use the tip as the recommended date objective;
+- if the tip is below `local_min`, recommend the tip and lower the proposed min enough to contain it during the approved write;
+- if the tip is above `local_max`, recommend the tip and raise the proposed max enough to contain it during the approved write.
 
 Local-range recommendations are review signals, not automatic permission to set
 a fixed PriceLabs New Final Price. Without date-level Airbnb tip evidence,
