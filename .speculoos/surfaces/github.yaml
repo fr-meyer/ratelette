@@ -14,14 +14,7 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task:
-  id: pr-098-hosted-review-loop-docs
-  issue: null
-  pull_request: 98
-  project_item: PVTI_lAHOAZY4Cs4BbTT3zgxYhSs
-  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxYhSs
-  branch: speculoos/pr-098-hosted-review-loop-docs
-  status: In Progress
+current_task: null
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
@@ -189,3 +182,4 @@ notes:
     items were marked Done."
   - "2026-06-23 Issue #82 opened PR-041 to close write-capable machinery status; ProjectV2
     item `PVTI_lAHOAZY4Cs4BbTT3zgwfq7M` is In Progress."
+pull_request: null
