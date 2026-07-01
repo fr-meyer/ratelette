@@ -12,8 +12,8 @@ After Ratelette compares current prices with local ranges and reconciles Airbnb 
 
 - Below-floor current prices recommend `local_min`.
 - Above-max current prices recommend `local_max`.
-- Airbnb tips inside the local range become candidate targets.
-- Airbnb tips outside the local range stay conflicts and are not followed.
+- Screenshot-backed Airbnb tips become candidate targets even when outside the local range.
+- Below-floor or above-max Airbnb tips retain review flags while still driving the proposed target.
 - `ratelette plan --evidence-manifest ...` emits a `ratelette.plan_envelope/v1` envelope.
 - Plan envelopes stay `review-only` and `writes_enabled=false`.
 - Stale current-state or range evidence refuses affected plan proposals.

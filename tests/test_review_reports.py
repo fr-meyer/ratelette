@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from ratelette.plans import PlanChange, PlanEnvelope, RISK_LARGE_DELTA
 from ratelette.recommendations import (
-    REASON_AIRBNB_TIP_COMPATIBLE,
+    REASON_AIRBNB_TIP_OBJECTIVE,
     REASON_CURRENT_BELOW_LOCAL_MIN,
 )
 from ratelette.review_reports import (
@@ -52,7 +52,7 @@ class ReviewReportTests(unittest.TestCase):
                     currency="EUR",
                     before_price=Decimal("150"),
                     after_price=Decimal("210"),
-                    reason=REASON_AIRBNB_TIP_COMPATIBLE,
+                    reason=REASON_AIRBNB_TIP_OBJECTIVE,
                     evidence_ref="festival:colmar",
                     risk_flags=[RISK_LARGE_DELTA],
                 ),

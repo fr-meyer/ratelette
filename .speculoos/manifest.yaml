@@ -1,7 +1,7 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-042-pricelabs-local-range-writes
+canonical_task: pr-044-airbnb-tip-objective
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
@@ -12,7 +12,7 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: local-range-write-hardening
+  phase: airbnb-tip-objective-hardening
   pret_a_coder: in_progress
   blocker_summary:
     - Safety/approval/read-only-contract snapshot was promoted to main through PR #51.
@@ -35,6 +35,7 @@ status:
     - No live provider write, rollback execution, production pilot, provider write credentials, or live apply run is approved.
     - Next step requires fresh explicit Franck approval before any live PriceLabs write or rollback-capable work.
     - PR-042 now covers the PriceLabs no-tip rule, min/max-only floor-bounds writes, floor-clamp verification, and the future CLI split between minmax-only and fixed-final apply modes.
+    - PR-044 tightens screenshot-backed Airbnb tips into price objectives while keeping below-floor/above-max flags as review context.
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -63,7 +64,7 @@ validation:
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
-    result: write-capable machinery only; no live provider write, rollback execution, production pilot, or production call approved
+    result: recommendation-policy hardening only; no live provider write, rollback execution, production pilot, or production call approved
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only

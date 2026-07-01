@@ -5,7 +5,7 @@ scope:
   - derive proposed targets from price comparison reports
   - recommend local_min for below-floor current prices
   - recommend local_max for above-max current prices
-  - prefer compatible Airbnb tips when inside local ranges
+  - prefer screenshot-backed Airbnb tips as date objectives
   - emit review-only plan envelopes from private evidence manifests
 out_of_scope:
   - provider writes
@@ -15,8 +15,8 @@ out_of_scope:
 acceptance:
   - below-floor current prices recommend local_min
   - above-max current prices recommend local_max
-  - compatible Airbnb tips recommend candidate targets
-  - below-floor Airbnb tips are not followed
+  - screenshot-backed Airbnb tips recommend candidate targets
+  - below-floor and above-max Airbnb tips keep review flags while still being followed as objectives
   - plan output stays writes_enabled=false
   - stale evidence still refuses affected plan proposals
 validation:

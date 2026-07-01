@@ -1,0 +1,86 @@
+{
+  "schema_version": "0.1",
+  "defaults": {
+    "commit_actor": "human_approved_agent_assisted",
+    "push_actor": "mergeguez_explicit_override",
+    "pr_actor": "mergeguez_explicit_override",
+    "merge_actor": "user_api",
+    "release_actor": "mergeguez_explicit_override",
+    "review_actor": "mergeguez_review"
+  },
+  "profiles": {
+    "human_approved_agent_assisted": {
+      "kind": "git_identity",
+      "roles": ["commit_actor"],
+      "status": "available",
+      "credential_location": "repo_git_config",
+      "requires_explicit_approval": true,
+      "secrets_in_repo": false,
+      "attribution": "human author plus mergeguez bot co-author trailer"
+    },
+    "user_api": {
+      "kind": "github_app_user_access_token",
+      "roles": ["merge_actor"],
+      "status": "available_private_host_config",
+      "credential_location": "private_host_config",
+      "requires_explicit_approval": true,
+      "secrets_in_repo": false,
+      "attribution": "approving GitHub user recorded by GitHub as merge actor",
+      "live_execution_status": "broker_user_merge_available",
+      "required_live_checks": [
+        "exact_pr_number",
+        "exact_base_branch",
+        "exact_head_branch",
+        "exact_head_sha",
+        "required_review_group_and_checks",
+        "explicit_approval",
+        "merged_by_verification"
+      ]
+    },
+    "mergeguez_explicit_override": {
+      "kind": "github_app_installation_broker",
+      "roles": ["push_actor", "pr_actor", "merge_actor", "release_actor"],
+      "status": "available_explicit_override",
+      "credential_location": "host_broker",
+      "requires_explicit_approval": true,
+      "secrets_in_repo": false,
+      "attribution": "GitHub App or bot actor; not the default merge actor"
+    },
+    "human_web": {
+      "kind": "github_web_ui",
+      "roles": ["merge_actor", "release_actor"],
+      "status": "available_manual_fallback",
+      "credential_location": "human_browser_session",
+      "requires_explicit_approval": true,
+      "secrets_in_repo": false,
+      "attribution": "human clicks the GitHub UI action"
+    },
+    "mergeguez_review": {
+      "kind": "review_service",
+      "roles": ["review_actor"],
+      "status": "hosted_listener",
+      "credential_location": "host_broker",
+      "requires_explicit_approval": false,
+      "secrets_in_repo": false,
+      "attribution": "hosted Mergeguez PR review evidence only; no push, publish, or merge authority"
+    },
+    "self_managed_reviewer": {
+      "kind": "review_service",
+      "roles": ["review_actor"],
+      "status": "available_local_evidence",
+      "credential_location": "private_byok_runtime",
+      "requires_explicit_approval": false,
+      "secrets_in_repo": false,
+      "attribution": "ignored local reviewer evidence only; no push, publish, or merge authority"
+    },
+    "pullfrog_optional": {
+      "kind": "review_service",
+      "roles": ["review_actor"],
+      "status": "optional",
+      "credential_location": "github_actions_workflow",
+      "requires_explicit_approval": false,
+      "secrets_in_repo": false,
+      "attribution": "external review evidence only; no merge authority"
+    }
+  }
+}

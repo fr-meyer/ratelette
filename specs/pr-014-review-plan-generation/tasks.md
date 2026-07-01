@@ -2,8 +2,8 @@
 
 - [x] Add recommendation module.
 - [x] Add local floor and local max recommendations.
-- [x] Add compatible Airbnb tip recommendations.
-- [x] Keep out-of-range Airbnb tips as conflicts.
+- [x] Add screenshot-backed Airbnb tip recommendations.
+- [x] Keep out-of-range Airbnb tip flags as review context.
 - [x] Extend manifest-backed `ratelette plan`.
 - [x] Add plan text rendering.
 - [x] Add synthetic tests.

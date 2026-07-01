@@ -23,7 +23,8 @@ PRICE_RECOMMENDATION_SCHEMA = "ratelette.price_recommendations/v1"
 
 REASON_CURRENT_BELOW_LOCAL_MIN = "current-below-local-min"
 REASON_CURRENT_ABOVE_LOCAL_MAX = "current-above-local-max"
-REASON_AIRBNB_TIP_COMPATIBLE = "airbnb-tip-compatible"
+REASON_AIRBNB_TIP_OBJECTIVE = "airbnb-tip-objective"
+REASON_AIRBNB_TIP_COMPATIBLE = REASON_AIRBNB_TIP_OBJECTIVE
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ def build_price_recommendations(
                 listing_id=decision.listing_id,
                 stay_date=stay_date,
                 target_price=decision.candidate_target,
-                reason=REASON_AIRBNB_TIP_COMPATIBLE,
+                reason=REASON_AIRBNB_TIP_OBJECTIVE,
                 evidence_ref=evidence_ref,
                 source="airbnb-tip",
             )

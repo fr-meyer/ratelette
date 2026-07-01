@@ -2,19 +2,19 @@
 
 ## Objective
 
-Reconcile Airbnb price-tip evidence against local ranges without automatically following tips.
+Reconcile Airbnb price-tip evidence against local ranges so screenshot-backed tips become reviewable price objectives without enabling unattended provider writes.
 
 ## User Need
 
-Airbnb tips can be useful targets when they fit inside local guardrails, but they can also undercut floors or exceed local maximums. Ratelette needs a report that distinguishes compatible candidate targets from conflicts.
+Airbnb tips are the strongest date-level guest-platform price evidence when screenshot-backed. Ratelette needs a report that promotes the tip as the candidate target while preserving below-floor or above-max flags as review context.
 
 ## Acceptance Criteria
 
 - In-range tips are marked as `candidate-target`.
-- Below-floor tips are `conflict` with `below-floor`.
-- Above-max tips are `conflict` with `above-max`.
+- Below-floor tips are marked as `candidate-target` with `below-floor`.
+- Above-max tips are marked as `candidate-target` with `above-max`.
 - Missing-range tips are `needs-review`.
-- Reports explicitly keep `auto_follow_enabled` false.
+- Reports explicitly keep `auto_follow_enabled` false to prevent unattended provider writes.
 - Tests use synthetic evidence only.
 
 ## Out Of Scope
