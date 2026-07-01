@@ -16,6 +16,8 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, disabled write machinery, and Speculoos metadata. It does not contain a live provider execution path.
 
+Hosted Mergeguez review is available for opted-in Speculoos PR branches and can be requested with `@mergeguez review` on a pull request comment.
+
 ## CLI Shape
 
 The initial CLI surface is read-only:
