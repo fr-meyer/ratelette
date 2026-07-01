@@ -1,6 +1,6 @@
 id: pr-098-hosted-review-loop-docs
 title: Document Ratelette hosted review loop boundary
-status: implementation
+status: merged
 branch: speculoos/pr-098-hosted-review-loop-docs
 base_branch: dev
 github:
@@ -9,7 +9,8 @@ github:
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgxYhSs
   issue_project_item: null
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxYhSs
-  project_status: In Progress
+  project_status: Done
+  merge_commit: 9c90022e6465cf9713328c178617295fa9c36469
 scope:
   - add a concise Ratelette hosted-review operator loop document
   - link the document from the README current-state section
@@ -38,3 +39,7 @@ evidence:
   - speculoos validate passed with Ratelette tests, compileall, diff check, and Plancha readback commands
   - PR #98 opened at https://github.com/fr-meyer/ratelette/pull/98
   - PR #98 linked to Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgxYhSs with Status In Progress
+  - 'PR #98 merged with merge commit 9c90022e6465cf9713328c178617295fa9c36469'
+  - Project item PVTI_lAHOAZY4Cs4BbTT3zgxYhSs moved to Done
+  - remote branch speculoos/pr-098-hosted-review-loop-docs deleted after exact PR number, branch, and SHA match
+  - surface-sync --close-merged-task cleared repo-local active task metadata
