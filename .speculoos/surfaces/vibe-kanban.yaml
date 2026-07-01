@@ -2,7 +2,7 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-096-hosted-review-command
+  id: null
   vibe_task_id: null
 notes:
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.

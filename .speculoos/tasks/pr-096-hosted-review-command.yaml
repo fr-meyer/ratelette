@@ -1,6 +1,6 @@
 id: pr-096-hosted-review-command
 title: Document exact-head hosted Mergeguez review request
-status: in_progress
+status: merged
 branch: speculoos/pr-096-hosted-review-command
 base_branch: dev
 github:
@@ -9,7 +9,8 @@ github:
   issue_project_item: null
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxXFGE
   project_item: PVTI_lAHOAZY4Cs4BbTT3zgxXFGE
-  project_status: In Progress
+  project_status: Done
+  merge_commit: 68ceb5f751108196a30be22917a65d50145e4171
 scope:
   - document that hosted Mergeguez review requests should pin the expected pull request head SHA
   - bake the Ratelette non-Speculoos hosted review opt-in path on a tiny real PR
@@ -42,3 +43,9 @@ evidence:
   - PR #96 opened at https://github.com/fr-meyer/ratelette/pull/96
   - PR #96 linked to Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgxXFGE with Status In Progress
   - PR #96 initial head is f3cc41e49bdf8b9b29b4d6b7c9393c91ab9237e6 and mergeable_state is clean
+  - hosted Mergeguez review run mergeguez-review-96-4d2228bdf957 approved exact head 4d2228bdf957733af9cff11e71d6520dfa025743 with 0 findings and 0 blockers
+  - strict user_api merge approved by fr-meyer and executed with exact base dev, branch speculoos/pr-096-hosted-review-command, and head 4d2228bdf957733af9cff11e71d6520dfa025743
+  - PR #96 merged with merge commit 68ceb5f751108196a30be22917a65d50145e4171
+  - Project item PVTI_lAHOAZY4Cs4BbTT3zgxXFGE moved to Done
+  - remote branch speculoos/pr-096-hosted-review-command verified absent after merge
+  - surface-sync --close-merged-task cleared repo-local active task metadata
