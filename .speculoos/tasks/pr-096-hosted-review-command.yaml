@@ -5,10 +5,10 @@ branch: speculoos/pr-096-hosted-review-command
 base_branch: dev
 github:
   issue: null
-  pull_request: null
+  pull_request: 96
   issue_project_item: null
-  pull_request_project_item: null
-  project_item: null
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgxXFGE
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgxXFGE
   project_status: In Progress
 scope:
   - document that hosted Mergeguez review requests should pin the expected pull request head SHA
@@ -39,3 +39,6 @@ evidence:
   - git diff --check passed
   - speculoos validate passed with test, compile, whitespace, and Plancha readback commands
   - initial Plancha readback showed the active task plus expected missing_local_vibe_task drift because no private Vibe row was created
+  - PR #96 opened at https://github.com/fr-meyer/ratelette/pull/96
+  - PR #96 linked to Project #3 item PVTI_lAHOAZY4Cs4BbTT3zgxXFGE with Status In Progress
+  - PR #96 initial head is f3cc41e49bdf8b9b29b4d6b7c9393c91ab9237e6 and mergeable_state is clean
