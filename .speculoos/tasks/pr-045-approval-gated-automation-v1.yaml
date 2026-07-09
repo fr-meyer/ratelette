@@ -1,12 +1,13 @@
 id: pr-045-approval-gated-automation-v1
 title: Approval-gated automation v1
-status: local-implementation
+status: in-review
 github:
   issue: null
-  pull_request: null
+  pull_request: 100
   issue_project_item: null
-  pull_request_project_item: null
-  project_status: null
+  pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgyRJo8
+  project_item: PVTI_lAHOAZY4Cs4BbTT3zgyRJo8
+  project_status: In Progress
 scope:
   - split responsibilities between Ratelette CLI domain safety and OpenClaw cron orchestration/reporting
   - define a Ratelette operator workflow with prepare, apply-approved, and check-sync modes
