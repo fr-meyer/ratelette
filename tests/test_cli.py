@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ratelette.approval_ledger import approval_entry_from_plan
 from ratelette.cli import main
 
 
@@ -711,6 +712,323 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--listing", stderr)
         self.assertIn("--work-dir", stderr)
+
+    def test_workflow_operator_scheduler_requests_writes_draft_cron_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path = root / "plan.json"
+            output_dir = root / "scheduler"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "ratelette.plan_envelope/v1",
+                        "id": "plan-demo",
+                        "created_at": "2026-06-22T10:00:00+09:00",
+                        "mode": "review-only",
+                        "writes_enabled": False,
+                        "trusted_current_state": True,
+                        "requires_human_approval": True,
+                        "approval_status": "reviewable",
+                        "approval_blockers": [],
+                        "changes": [
+                            {
+                                "listing_id": "demo-listing",
+                                "stay_date": "2026-12-01",
+                                "currency": "EUR",
+                                "before_price": "180",
+                                "after_price": "170",
+                                "delta": "-10",
+                                "delta_percent": "-0.0556",
+                                "reason": "synthetic",
+                                "evidence_ref": "fixture",
+                                "risk_flags": [],
+                            }
+                        ],
+                        "approvals": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "workflow",
+                "--operator-scheduler-requests",
+                "--listing",
+                "demo-listing",
+                "--property-id",
+                "demo-property",
+                "--work-dir",
+                str(root / "runs"),
+                "--plan",
+                str(plan_path),
+                "--run-date",
+                "2026-06-22",
+                "--observed-at",
+                "2026-06-22T10:00:00+09:00",
+                "--post-write-at",
+                "2026-06-22T10:00:00+09:00",
+                "--pricelabs-api-key-env",
+                "RATELETTE_TEST_PRICELABS_KEY",
+                "--output-scheduler-requests",
+                str(output_dir),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.operator.scheduler_requests/v1")
+            self.assertFalse(payload["cron_install_enabled"])
+            self.assertTrue(payload["installable"])
+            self.assertEqual(payload["summary"]["draft_requests"], 4)
+            self.assertTrue((output_dir / "scheduler-request-package.json").is_file())
+            self.assertTrue((output_dir / "daily-monitor-cron-request.json").is_file())
+            self.assertTrue((output_dir / "delayed-sync-check-next-morning-cron-request.json").is_file())
+            self.assertNotIn("super-secret", output)
+
+    def test_workflow_operator_scheduler_requests_requires_plan_and_output_dir(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "workflow",
+            "--operator-scheduler-requests",
+            "--listing",
+            "demo-listing",
+            "--work-dir",
+            "runs",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--property-id", stderr)
+        self.assertIn("--plan", stderr)
+        self.assertIn("--output-scheduler-requests", stderr)
+
+    def test_operator_prepare_writes_local_approval_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = self.write_evidence_bundle(root)
+            (root / "booking-history.csv").write_text(
+                "listing_id,stay_date,occupancy_status,currency,adr,revenue,nights,source,evidence_ref,observed_at,channel,booking_ref,note\n"
+                "demo-listing,2026-12-24,available,EUR,,,1,fixture,history:1,2026-06-20T12:00:00Z,,,\n",
+                encoding="utf-8",
+            )
+            output_dir = root / "operator"
+
+            code, output = self.run_cli(
+                "operator",
+                "--prepare",
+                "--evidence-manifest",
+                str(manifest_path),
+                "--output-dir",
+                str(output_dir),
+                "--reference-date",
+                "2026-06-22",
+                "--max-evidence-age-days",
+                "7",
+                "--generated-at",
+                "2026-06-22T12:00:00Z",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.operator.prepare/v1")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertFalse(payload["provider_writes_enabled"])
+            self.assertEqual(payload["summary"]["plan_changes"], 1)
+            self.assertTrue((output_dir / "normalized-tip-rows.json").is_file())
+            self.assertTrue((output_dir / "warning-blocker-report.json").is_file())
+            self.assertTrue((output_dir / "plan.json").is_file())
+            self.assertTrue((output_dir / "plan.sha256").is_file())
+            self.assertTrue((output_dir / "approval-request.md").is_file())
+
+    def test_operator_apply_approved_fake_transport_writes_local_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = {
+                "schema_version": "ratelette.plan_envelope/v1",
+                "id": "plan-cli-apply",
+                "created_at": "2026-06-22T12:00:00Z",
+                "mode": "review-only",
+                "writes_enabled": False,
+                "trusted_current_state": True,
+                "requires_human_approval": True,
+                "approval_status": "reviewable",
+                "approval_blockers": [],
+                "changes": [
+                    {
+                        "listing_id": "demo-listing",
+                        "stay_date": "2026-12-24",
+                        "currency": "EUR",
+                        "before_price": "240",
+                        "after_price": "255",
+                        "delta": "15",
+                        "delta_percent": "0.0625",
+                        "reason": "airbnb-tip-objective",
+                        "evidence_ref": "screenshots/dec24.png",
+                        "risk_flags": [],
+                    }
+                ],
+                "approvals": [],
+            }
+            plan_path = root / "plan.json"
+            ledger_path = root / "approval-ledger.jsonl"
+            output_dir = root / "operator-apply"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            approval = approval_entry_from_plan(
+                plan,
+                approver="Franck",
+                decision="approved",
+                decided_at="2026-06-22T12:05:00Z",
+            )
+            ledger_path.write_text(json.dumps(approval.as_dict(), sort_keys=True) + "\n", encoding="utf-8")
+
+            code, output = self.run_cli(
+                "operator",
+                "--apply-approved",
+                "--fake-transport",
+                "--plan",
+                str(plan_path),
+                "--approval-ledger",
+                str(ledger_path),
+                "--output-dir",
+                str(output_dir),
+                "--pms",
+                "channex",
+                "--exact-listing",
+                "demo-listing",
+                "--exact-date",
+                "2026-12-24",
+                "--execution-id",
+                "exec-cli",
+                "--after-snapshot-path",
+                "reports-private/after.json",
+                "--generated-at",
+                "2026-06-22T12:10:00Z",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.operator.apply_approved/v1")
+            self.assertEqual(payload["transport"], "local-fake")
+            self.assertFalse(payload["provider_writes_enabled"])
+            self.assertEqual(payload["summary"]["verified"], 1)
+            self.assertTrue((output_dir / "execution-summary.json").is_file())
+            self.assertTrue((output_dir / "chunk-01-readback-verification.json").is_file())
+
+    def test_operator_apply_approved_requires_fake_transport_in_slice_b(self):
+        code, _output, stderr = self.run_cli_with_stderr("operator", "--apply-approved")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--fake-transport", stderr)
+
+    def test_operator_check_sync_writes_local_read_only_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = {
+                "schema_version": "ratelette.plan_envelope/v1",
+                "id": "plan-cli-sync",
+                "created_at": "2026-06-22T12:00:00Z",
+                "mode": "review-only",
+                "writes_enabled": False,
+                "trusted_current_state": True,
+                "requires_human_approval": True,
+                "approval_status": "reviewable",
+                "approval_blockers": [],
+                "changes": [
+                    {
+                        "listing_id": "demo-listing",
+                        "stay_date": "2026-12-24",
+                        "currency": "EUR",
+                        "before_price": "240",
+                        "after_price": "255",
+                        "delta": "15",
+                        "delta_percent": "0.0625",
+                        "reason": "airbnb-tip-objective",
+                        "evidence_ref": "screenshots/dec24.png",
+                        "risk_flags": [],
+                    }
+                ],
+                "approvals": [],
+            }
+            pricelabs_state = {
+                "schema_version": "ratelette.pricelabs.current_state/v1",
+                "listing_id": "demo-listing",
+                "pms": "channex",
+                "observed_at": "2026-06-22T13:00:00Z",
+                "source": "fixture",
+                "items": [
+                    {"listing_id": "demo-listing", "stay_date": "2026-12-24", "currency": "EUR", "price": "255"}
+                ],
+                "snapshot": {
+                    "overrides": {
+                        "overrides": [
+                            {"date": "2026-12-24", "currency": "EUR", "price": "255", "price_type": "fixed"}
+                        ]
+                    }
+                },
+            }
+            nowistay_state = {
+                "schema_version": "ratelette.nowistay.current_state/v1",
+                "listing_id": "demo-listing",
+                "property_id": "demo-property",
+                "observed_at": "2026-06-22T13:05:00Z",
+                "source": "fixture",
+                "items": [
+                    {
+                        "listing_id": "demo-listing",
+                        "stay_date": "2026-12-24",
+                        "currency": "EUR",
+                        "price": "255",
+                        "available": True,
+                        "min_stay": 1,
+                    }
+                ],
+            }
+            plan_path = root / "plan.json"
+            pricelabs_state_path = root / "pricelabs-state.json"
+            nowistay_state_path = root / "nowistay-state.json"
+            output_dir = root / "operator-sync"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            pricelabs_state_path.write_text(json.dumps(pricelabs_state), encoding="utf-8")
+            nowistay_state_path.write_text(json.dumps(nowistay_state), encoding="utf-8")
+
+            code, output = self.run_cli(
+                "operator",
+                "--check-sync",
+                "--plan",
+                str(plan_path),
+                "--pricelabs-state",
+                str(pricelabs_state_path),
+                "--nowistay-state",
+                str(nowistay_state_path),
+                "--output-dir",
+                str(output_dir),
+                "--generated-at",
+                "2026-06-22T13:10:00Z",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.operator.check_sync/v1")
+            self.assertFalse(payload["provider_writes_enabled"])
+            self.assertFalse(payload["live_provider_call"])
+            self.assertEqual(payload["summary"]["synced"], 1)
+            self.assertTrue((output_dir / "sync-check-summary.json").is_file())
+            self.assertTrue((output_dir / "target-sync-check.csv").is_file())
+            self.assertTrue((output_dir / "target-pricelabs-effective-check.json").is_file())
+            self.assertTrue((output_dir / "target-pricelabs-overrides-check.json").is_file())
+            self.assertTrue((output_dir / "target-nowistay-ari-check.json").is_file())
+
+    def test_operator_check_sync_requires_local_state_files(self):
+        code, _output, stderr = self.run_cli_with_stderr("operator", "--check-sync")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--pricelabs-state", stderr)
+        self.assertIn("--nowistay-state", stderr)
 
     def test_plan_refuses_stale_current_state(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,0 +1,21 @@
+# PR-045 Tasks
+
+- [x] Capture Franck's automation v1 direction in a local spec.
+- [x] Record that internal chunking is not a total approved-date cap.
+- [x] Define private artifact schemas for `prepare`, `apply-approved`, and `check-sync`.
+- [x] Implement `prepare` mode for screenshot-backed Airbnb tip intake and approval-package generation.
+- [x] Implement full approved-set `apply-approved` orchestration around the existing PriceLabs writer using local fake transport.
+- [x] Implement aggregate immediate stored-override readback shape for every approved date in local fake mode.
+- [x] Implement read-only delayed propagation `check-sync`.
+- [x] Add scheduler request artifacts for daily read-only checks and post-write delayed checks.
+- [x] Add scheduler-readiness validation for stale one-shots, external-input placeholders, and non-PlanEnvelope plans.
+- [x] Make the Nowistay read-only export step cron-runnable through an explicit read-only tool contract and normalized `nowistay-state.json`.
+- [x] Document approval wording, run artifacts, failure states, and non-write boundaries.
+- [x] Add unit tests for prepare warning/blocker handling and no-write boundaries.
+- [x] Add unit tests for full approved-set chunk orchestration and exact approval refusal.
+- [x] Add unit tests for scheduler readiness, future-only delayed checks, and Nowistay no-write contract shape.
+- [x] Run unit tests.
+- [x] Run compile checks.
+- [x] Run diff check.
+- [x] Run Speculoos validation.
+- [ ] Ask Franck before installing any cron job, running a live pilot, or enabling a write runner against production credentials.

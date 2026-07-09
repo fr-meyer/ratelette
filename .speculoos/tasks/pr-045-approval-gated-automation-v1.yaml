@@ -1,0 +1,50 @@
+id: pr-045-approval-gated-automation-v1
+title: Approval-gated automation v1
+status: local-implementation
+github:
+  issue: null
+  pull_request: null
+  issue_project_item: null
+  pull_request_project_item: null
+  project_status: null
+scope:
+  - split responsibilities between Ratelette CLI domain safety and OpenClaw cron orchestration/reporting
+  - define a Ratelette operator workflow with prepare, apply-approved, and check-sync modes
+  - generate approval packages for all screenshot-backed Airbnb tip dates needing change
+  - preserve below-floor, above-max, and large-delta states as warnings rather than silent exclusions
+  - require explicit plan/hash/date-price approval before writes
+  - write PriceLabs only for every approved date that still needs change
+  - allow internal provider chunking without imposing a total approved-date cap
+  - verify stored PriceLabs overrides immediately for all approved dates
+  - schedule or prepare read-only delayed propagation checks after writes
+  - validate scheduler readiness before any cron install decision
+  - make Nowistay read-only export cron-runnable through an explicit no-write contract
+out_of_scope:
+  - autonomous price approval
+  - unattended daily write cron
+  - Airbnb tip discovery or browser screenshot automation
+  - Nowistay writes
+  - Airbnb direct writes
+  - availability, min-stay, stop-sell, CTA, CTD, or restriction changes
+  - rollback, delete, or recreate automation
+  - provider credentials or secrets in git
+acceptance:
+  - docs state that cron calls Ratelette CLI artifacts and does not embed pricing logic in free-form prompts
+  - prepare mode creates a complete approval package and stops before writes
+  - apply-approved refuses to run without exact approval metadata and plan hash
+  - apply-approved attempts every approved date needing change, even when multiple provider chunks are required
+  - aggregate readback reports approved, attempted, written, verified, failed, and held counts
+  - check-sync is read-only and compares PriceLabs stored overrides, PriceLabs effective prices, and Nowistay ARI
+  - scheduler drafts reject stale one-shot times, external-input placeholders, and non-PlanEnvelope plans
+  - Nowistay scheduler steps define a read-only export contract and normalize `nowistay-state.json`
+  - tests prove warnings are included, true blockers are held, and no forbidden provider surfaces are written
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - /home/node/.openclaw/workspace-franck/scripts/speculoos-loop validate --repo /home/node/.openclaw/repos/ratelette --task pr-045-approval-gated-automation-v1
+notes:
+  - Franck explicitly rejected a total seven-date automation cap. Seven dates may be a PriceLabs request chunk size only; approved batches must cover the full approved date set.
+  - Slice A implemented local operator prepare artifacts and tests only. It does not install cron, call providers, write prices, alter credentials, or approve a live pilot.
+  - Scheduler request artifacts are draft OpenClaw cron add payloads only. They set cron_install_enabled=false and cron_jobs_created=0; installing any job remains a separate Franck approval gate.
+  - Installable scheduler packages are allowed only when readiness issues are empty; stale delayed checks are omitted rather than carried forward.
