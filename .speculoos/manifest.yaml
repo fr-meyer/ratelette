@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: null
+canonical_task: pr-045-approval-gated-automation-v1
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: null
+  working_branch: speculoos/pr-045-approval-gated-automation-v1
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: idle
+  phase: planning
   pret_a_coder: idle
   blocker_summary: []
 publication_policy:
