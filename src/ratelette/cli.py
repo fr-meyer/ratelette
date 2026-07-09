@@ -18,6 +18,7 @@ from ratelette.approval_ledger import (
     append_approval_entry,
     approval_entry_from_plan_file,
     load_approval_entries,
+    load_plan_payload,
     render_approval_ledger_json,
     render_approval_ledger_text,
 )
@@ -56,13 +57,35 @@ from ratelette.live_apply_gate import (
     write_live_apply_gate_report,
 )
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
+from ratelette.operator import (
+    LocalFakePriceLabsTransport,
+    build_operator_apply_approved_package,
+    build_operator_check_sync_package,
+    build_operator_prepare_package,
+    render_operator_apply_approved_json,
+    render_operator_apply_approved_text,
+    render_operator_check_sync_json,
+    render_operator_check_sync_text,
+    render_operator_prepare_json,
+    render_operator_prepare_text,
+    write_operator_apply_approved_package,
+    write_operator_check_sync_package,
+    write_operator_prepare_package,
+)
 from ratelette.plans import PlanRefusal, build_plan_envelope, render_plan_json, render_plan_text
 from ratelette.connectors.pricelabs import DEFAULT_BASE_URL, PriceLabsClient, PriceLabsCredentials, PriceLabsError
 from ratelette.pricelabs_refresh import fetch_pricelabs_live_refresh
+from ratelette.pricelabs_writer import PriceLabsOverrideWriter
 from ratelette.range_generation import render_generated_ranges_json, render_generated_ranges_text
 from ratelette.recommendations import (
     build_price_recommendations,
     recommendations_to_proposed_targets,
+)
+from ratelette.scheduler_requests import (
+    build_operator_scheduler_request_package,
+    render_operator_scheduler_request_json,
+    render_operator_scheduler_request_text,
+    write_operator_scheduler_request_package,
 )
 from ratelette.review_reports import (
     build_plan_review_report,
@@ -388,6 +411,11 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Build a private daily snapshot/report workflow manifest.",
             )
             command_parser.add_argument(
+                "--operator-scheduler-requests",
+                action="store_true",
+                help="Build draft OpenClaw cron request artifacts for Ratelette operator sync checks.",
+            )
+            command_parser.add_argument(
                 "--work-dir",
                 help="Private root directory for workflow artifacts.",
             )
@@ -402,6 +430,10 @@ def build_parser() -> argparse.ArgumentParser:
             command_parser.add_argument(
                 "--evidence-manifest",
                 help="Private evidence manifest path used by workflow analysis/report steps.",
+            )
+            command_parser.add_argument(
+                "--plan",
+                help="Private review-only plan JSON used by operator sync scheduler requests.",
             )
             command_parser.add_argument(
                 "--strategy-config",
@@ -424,9 +456,120 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Number of days after --run-date to include in the Airbnb capture template.",
             )
             command_parser.add_argument(
+                "--daily-cron",
+                default="15 9,21 * * *",
+                help="Cron expression for the draft daily Ratelette sync monitor request.",
+            )
+            command_parser.add_argument(
+                "--schedule-timezone",
+                default="Asia/Seoul",
+                help="IANA timezone for draft cron schedules.",
+            )
+            command_parser.add_argument(
+                "--post-write-at",
+                help="ISO datetime used as the base for draft +30m/+2h/next-morning delayed checks.",
+            )
+            command_parser.add_argument(
                 "--output-workflow",
                 help="Write the daily workflow JSON manifest to this private path.",
             )
+            command_parser.add_argument(
+                "--output-scheduler-requests",
+                help="Private directory where draft operator scheduler request artifacts will be written.",
+            )
+    operator_help = "Build approval-gated operator artifacts; provider writes are disabled except approved future modes."
+    operator_parser = subparsers.add_parser("operator", help=operator_help, description=operator_help)
+    operator_mode = operator_parser.add_mutually_exclusive_group(required=True)
+    operator_mode.add_argument(
+        "--prepare",
+        action="store_true",
+        help="Generate a local approval package from private evidence without provider writes.",
+    )
+    operator_mode.add_argument(
+        "--apply-approved",
+        action="store_true",
+        help="Reserved for the future approved PriceLabs writer runner.",
+    )
+    operator_mode.add_argument(
+        "--check-sync",
+        action="store_true",
+        help="Reserved for future read-only propagation checks.",
+    )
+    operator_parser.add_argument(
+        "--evidence-manifest",
+        help="Path to a private local evidence manifest JSON file.",
+    )
+    operator_parser.add_argument(
+        "--plan",
+        help="Path to a private review-only plan JSON file.",
+    )
+    operator_parser.add_argument(
+        "--pricelabs-state",
+        help="Path to a private normalized PriceLabs current-state JSON file for --check-sync.",
+    )
+    operator_parser.add_argument(
+        "--nowistay-state",
+        help="Path to a private normalized Nowistay current-state JSON file for --check-sync.",
+    )
+    operator_parser.add_argument(
+        "--approval-ledger",
+        help="Path to a private approval ledger JSONL file.",
+    )
+    operator_parser.add_argument(
+        "--output-dir",
+        help="Private directory where operator artifacts will be written.",
+    )
+    operator_parser.add_argument(
+        "--pms",
+        help="Provider PMS identifier required by PriceLabs apply-approved.",
+    )
+    operator_parser.add_argument(
+        "--exact-listing",
+        help="Exact listing ID allowed by apply-approved.",
+    )
+    operator_parser.add_argument(
+        "--exact-date",
+        action="append",
+        default=[],
+        help="Exact stay date allowed by apply-approved. May be repeated.",
+    )
+    operator_parser.add_argument(
+        "--execution-id",
+        help="Execution ID for apply-approved artifacts.",
+    )
+    operator_parser.add_argument(
+        "--after-snapshot-path",
+        help="Future after-snapshot artifact path for apply-approved evidence.",
+    )
+    operator_parser.add_argument(
+        "--fake-transport",
+        action="store_true",
+        help="Use the local fake PriceLabs transport. Required for Slice B.",
+    )
+    operator_parser.add_argument(
+        "--reference-date",
+        help="ISO date used for freshness checks.",
+    )
+    operator_parser.add_argument(
+        "--max-evidence-age-days",
+        type=int,
+        help="Refuse or hold stale evidence older than this many days.",
+    )
+    operator_parser.add_argument(
+        "--large-delta-percent",
+        default="0.20",
+        help="Decimal threshold for large-delta warning flags, for example 0.20.",
+    )
+    operator_parser.add_argument(
+        "--generated-at",
+        help="ISO datetime for deterministic operator artifacts.",
+    )
+    operator_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format.",
+    )
     apply_help = "Generate local apply evidence; live provider writes are disabled."
     apply_parser = subparsers.add_parser("apply", help=apply_help, description=apply_help)
     apply_mode = apply_parser.add_mutually_exclusive_group()
@@ -1033,8 +1176,51 @@ def run_approval_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO
 
 
 def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.operator_scheduler_requests:
+        if args.daily_snapshot:
+            stderr.write("ratelette workflow: choose only one of --daily-snapshot or --operator-scheduler-requests\n")
+            return 2
+        missing = []
+        for attr, option in [
+            ("listing", "--listing"),
+            ("property_id", "--property-id"),
+            ("work_dir", "--work-dir"),
+            ("plan", "--plan"),
+            ("output_scheduler_requests", "--output-scheduler-requests"),
+        ]:
+            if not getattr(args, attr):
+                missing.append(option)
+        if missing:
+            stderr.write(f"ratelette workflow: {', '.join(missing)} required with --operator-scheduler-requests\n")
+            return 2
+        try:
+            result = build_operator_scheduler_request_package(
+                listing_id=args.listing,
+                property_id=args.property_id,
+                plan_path=args.plan,
+                work_dir=args.work_dir,
+                output_dir=args.output_scheduler_requests,
+                run_date=args.run_date,
+                observed_at=args.observed_at,
+                generated_at=args.observed_at,
+                post_write_at=args.post_write_at,
+                pms=args.pms,
+                pricelabs_api_key_env=args.pricelabs_api_key_env,
+                daily_cron=args.daily_cron,
+                schedule_timezone=args.schedule_timezone,
+            )
+            package = write_operator_scheduler_request_package(result)
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette workflow: {exc}\n")
+            return 2
+        stdout.write(
+            render_operator_scheduler_request_json(package)
+            if args.format == "json"
+            else render_operator_scheduler_request_text(package)
+        )
+        return 0
     if not args.daily_snapshot:
-        stderr.write("ratelette workflow: --daily-snapshot is required\n")
+        stderr.write("ratelette workflow: --daily-snapshot or --operator-scheduler-requests is required\n")
         return 2
     missing = []
     if not args.listing:
@@ -1067,6 +1253,135 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
     stdout.write(render_daily_workflow_json(plan) if args.format == "json" else render_daily_workflow_text(plan))
     return 0
+
+
+def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.apply_approved:
+        missing = []
+        for attr, option in [
+            ("plan", "--plan"),
+            ("approval_ledger", "--approval-ledger"),
+            ("output_dir", "--output-dir"),
+            ("pms", "--pms"),
+            ("exact_listing", "--exact-listing"),
+            ("execution_id", "--execution-id"),
+            ("after_snapshot_path", "--after-snapshot-path"),
+        ]:
+            if not getattr(args, attr):
+                missing.append(option)
+        if not args.exact_date:
+            missing.append("--exact-date")
+        if not args.fake_transport:
+            missing.append("--fake-transport")
+        if missing:
+            stderr.write(f"ratelette operator: {', '.join(missing)} required with --apply-approved\n")
+            return 2
+        try:
+            plan_payload = load_plan_payload(args.plan)
+            approval_entries = load_approval_entries(args.approval_ledger)
+            writer = PriceLabsOverrideWriter(
+                PriceLabsCredentials(credential="local-fake-transport"),
+                transport=LocalFakePriceLabsTransport(),
+                writes_enabled=True,
+            )
+            result = build_operator_apply_approved_package(
+                plan_payload=plan_payload,
+                approval_entries=approval_entries,
+                writer=writer,
+                pms=args.pms,
+                exact_listing=args.exact_listing,
+                exact_dates=args.exact_date,
+                execution_id=args.execution_id,
+                after_snapshot_path=args.after_snapshot_path,
+                generated_at=args.generated_at,
+            )
+            package = write_operator_apply_approved_package(args.output_dir, result)
+        except (OSError, ValueError, PriceLabsError) as exc:
+            stderr.write(f"ratelette operator: {exc}\n")
+            return 2
+        stdout.write(
+            render_operator_apply_approved_json(package)
+            if args.format == "json"
+            else render_operator_apply_approved_text(package)
+        )
+        return 0
+    if args.check_sync:
+        missing = []
+        for attr, option in [
+            ("plan", "--plan"),
+            ("pricelabs_state", "--pricelabs-state"),
+            ("nowistay_state", "--nowistay-state"),
+            ("output_dir", "--output-dir"),
+        ]:
+            if not getattr(args, attr):
+                missing.append(option)
+        if missing:
+            stderr.write(f"ratelette operator: {', '.join(missing)} required with --check-sync\n")
+            return 2
+        try:
+            plan_payload = load_plan_payload(args.plan)
+            pricelabs_state = load_json_object(args.pricelabs_state, "PriceLabs state")
+            nowistay_state = load_json_object(args.nowistay_state, "Nowistay state")
+            result = build_operator_check_sync_package(
+                plan_payload=plan_payload,
+                pricelabs_state=pricelabs_state,
+                nowistay_state=nowistay_state,
+                generated_at=args.generated_at,
+            )
+            package = write_operator_check_sync_package(args.output_dir, result)
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette operator: {exc}\n")
+            return 2
+        stdout.write(
+            render_operator_check_sync_json(package)
+            if args.format == "json"
+            else render_operator_check_sync_text(package)
+        )
+        return 0
+    if not args.prepare:
+        stderr.write("ratelette operator: --prepare is required for the current implementation slice\n")
+        return 2
+
+    missing = []
+    if not args.evidence_manifest:
+        missing.append("--evidence-manifest")
+    if not args.output_dir:
+        missing.append("--output-dir")
+    if missing:
+        stderr.write(f"ratelette operator: {', '.join(missing)} required with --prepare\n")
+        return 2
+
+    try:
+        bundle = load_local_evidence_bundle(
+            args.evidence_manifest,
+            reference_date=args.reference_date,
+            max_evidence_age_days=args.max_evidence_age_days,
+        )
+        result = build_operator_prepare_package(
+            bundle,
+            reference_date=args.reference_date,
+            max_evidence_age_days=args.max_evidence_age_days,
+            large_delta_percent=args.large_delta_percent,
+            generated_at=args.generated_at,
+        )
+        package = write_operator_prepare_package(args.output_dir, result)
+    except (OSError, EvidenceWorkspaceError, ValueError) as exc:
+        stderr.write(f"ratelette operator: {exc}\n")
+        return 2
+
+    stdout.write(render_operator_prepare_json(package) if args.format == "json" else render_operator_prepare_text(package))
+    return 0
+
+
+def load_json_object(path: str, label: str) -> dict[str, object]:
+    source = Path(path).expanduser().resolve()
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid {label} JSON: {exc.msg}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"{label} must be a JSON object")
+    return payload
 
 
 def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
@@ -1217,6 +1532,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_approval_export(args, sys.stdout, sys.stderr)
     if args.command == "workflow":
         return run_daily_workflow(args, sys.stdout, sys.stderr)
+    if args.command == "operator":
+        return run_operator(args, sys.stdout, sys.stderr)
     if args.command == "apply":
         return run_apply(args, sys.stdout, sys.stderr)
     result = build_result(args)
