@@ -1,13 +1,13 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-046-pricelabs-secretref-cron-bridge
+canonical_task: pr-047-six-month-review-generator
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-046-pricelabs-secretref-cron-bridge
+  working_branch: speculoos/pr-047-six-month-review-generator
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
@@ -37,11 +37,11 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task
-      pr-046-pricelabs-secretref-cron-bridge --validation
-      'PYTHONPATH=src python3 -m unittest discover -s tests'
-      --validation 'python3 -m compileall src tests' --validation
-      'git diff --check' --json
-    result: passed for PriceLabs SecretRef and Nowistay read-only cron bridge
+      pr-047-six-month-review-generator --validation 'PYTHONPATH=src
+      python3 -m unittest discover -s tests' --validation 'python3 -m
+      compileall src tests' --validation 'git diff --check' --validation
+      'bash -n scripts/le-reubell-six-month-review-readonly.sh' --json
+    result: passed with no blockers for six-month review generator
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo
@@ -51,9 +51,12 @@ validation:
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
-    result: SecretRef/auth-profile fallback and Nowistay read-only helper
-      bridge only; no live provider write, rollback execution, production
-      pilot, cron install/rerun, or production mutation performed
+    result: Six-month review generator and runner only; live evidence
+      gathering was read-only, generated approval packages with provider
+      writes disabled, and installed only a recurring read-only cron;
+      no PriceLabs writer/apply, Nowistay write, Airbnb write,
+      availability, min-stay, restriction, booking, or guest-message
+      mutation performed
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only

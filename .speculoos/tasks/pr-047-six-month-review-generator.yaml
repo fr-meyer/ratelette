@@ -1,0 +1,47 @@
+id: pr-047-six-month-review-generator
+title: Six-month Ratelette review generator
+status: validated
+github:
+  issue: null
+  pull_request: null
+  issue_project_item: null
+  pull_request_project_item: null
+  project_item: null
+  project_status: null
+scope:
+  - generate a read-only Ratelette review package for every date from today through six months out
+  - classify each date as fixed-tip candidate, fixed-tip already set, min/max-only candidate, held, or no action
+  - use Airbnb screenshot tips only for fixed New Final Price candidates
+  - use PriceLabs min/max-only candidates for no-tip dates
+  - include closed, blocked, and booked dates as reviewed and held
+  - write local review and approval-package artifacts without provider writes
+  - provide a stable read-only runner that cron can invoke without prompt-level pricing decisions
+out_of_scope:
+  - live PriceLabs writes
+  - Nowistay or Airbnb writes
+  - availability, min-stay, stop-sell, CTA, CTD, restriction, booking, or guest-message changes
+  - autonomous approval or unattended write cron
+  - deleting or replacing existing cron jobs without explicit approval
+  - storing provider secrets or private operational payloads in git
+acceptance:
+  - operator CLI exposes a read-only six-month review mode
+  - the review consumes normalized PriceLabs state, normalized Nowistay state, local range evidence, and optional repeated Airbnb tip files
+  - newer Airbnb tip files override older tips for the same date when supplied in chronological order
+  - fixed-price candidates are generated only for dates with Airbnb tips that are not already set
+  - no-tip dates can produce only min/max-only candidates, never invented fixed final prices
+  - booked/closed dates are included and held
+  - local output includes a machine-readable review and approval package with provider writes disabled
+  - recurring cron invokes the read-only runner and reports approval-package counts only
+  - focused and full tests pass
+validation:
+  - PYTHONPATH=src python3 -m unittest tests.test_six_month_review tests.test_cli.CliTests.test_operator_six_month_review_writes_approval_package
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - git diff --check
+  - bash -n scripts/le-reubell-six-month-review-readonly.sh
+  - speculoos validate --repo . --task pr-047-six-month-review-generator --validation 'PYTHONPATH=src python3 -m unittest discover -s tests' --validation 'python3 -m compileall src tests' --validation 'git diff --check' --validation 'bash -n scripts/le-reubell-six-month-review-readonly.sh' --json
+notes:
+  - Read-only smoke package generated at private/le-reubell-six-month-review-20260711-200729-kst/review.
+  - Smoke package reviewed 185 dates from 2026-07-11 through 2027-01-11 with writes_enabled=false and provider_writes_enabled=false.
+  - Smoke counts were fixed-tip-already-set 22, minmax-only-candidate 137, hold 24, no-action 2, fixed-tip-candidate 0.
+  - Recurring OpenClaw cron installed as 4a21c877-2216-446d-9723-9d32d48ef75b, daily 20:05 Asia/Seoul, to call scripts/le-reubell-six-month-review-readonly.sh and summarize only the approval package.
