@@ -101,7 +101,7 @@ def normalize_nowistay_current_state(
         raise ValueError("listing_id is required")
     observed = parse_datetime(observed_at, "observed_at")
     currency = normalize_currency(default_currency)
-    rows = list(iter_calendar_rows(payload))
+    rows = list(iter_calendar_rows(unwrap_mcp_tool_payload(payload)))
     items: list[NowistayStateItem] = []
     current_prices: list[CurrentPrice] = []
     errors: list[NowistayNormalizationErrorDetail] = []
@@ -151,6 +151,29 @@ def normalize_nowistay_current_state(
         current_prices=current_prices,
         errors=errors,
     )
+
+
+def unwrap_mcp_tool_payload(payload: Any) -> Any:
+    if not isinstance(payload, dict):
+        return payload
+    structured = payload.get("structuredContent") or payload.get("structured_content")
+    if isinstance(structured, (dict, list)):
+        return structured
+    content = payload.get("content")
+    if isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            text = block.get("text")
+            if not isinstance(text, str):
+                continue
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, (dict, list)):
+                return parsed
+    return payload
 
 
 def normalize_nowistay_export_file(

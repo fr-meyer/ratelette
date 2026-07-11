@@ -289,6 +289,115 @@ class CliTests(unittest.TestCase):
             self.assertIn("snapshot", state)
             self.assertNotIn("super-secret", state_path.read_text(encoding="utf-8"))
 
+    def test_snapshot_pricelabs_live_resolves_openclaw_auth_profile_when_env_is_absent(self):
+        captured = {}
+
+        class FakePriceLabsClient:
+            def __init__(self, credentials, *, base_url, timeout=30.0):
+                captured["credential"] = credentials.credential
+                self.base_url = base_url
+                self.timeout = timeout
+
+            def snapshot(self, *, pms, listing_id, reason=False, include_neighborhood=False):
+                return {
+                    "schema_version": "ratelette.pricelabs.snapshot/v1",
+                    "listing": {"pms": pms, "id": listing_id},
+                    "listing_prices": {
+                        "prices": [
+                            {"date": "2026-12-01", "price": 180, "currency": "EUR"},
+                        ]
+                    },
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            secrets_path = root / "openclaw-secrets.json"
+            config_path = root / "openclaw.json"
+            profiles_path = root / "auth-profiles.json"
+            state_path = root / "pricelabs-state.json"
+            secrets_path.write_text(
+                json.dumps(
+                    {
+                        "auth": {
+                            "profiles": {
+                                "pricelabs": {
+                                    "example-lodge": {
+                                        "api_key": "super-secret",
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            config_path.write_text(
+                json.dumps(
+                    {
+                        "secrets": {
+                            "providers": {
+                                "local_file": {
+                                    "source": "file",
+                                    "mode": "json",
+                                    "path": str(secrets_path),
+                                }
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            profiles_path.write_text(
+                json.dumps(
+                    {
+                        "profiles": {
+                            "pricelabs:default": {
+                                "provider": "pricelabs",
+                                "keyRef": {
+                                    "id": "/auth/profiles/pricelabs/example-lodge/api_key",
+                                    "provider": "local_file",
+                                    "source": "file",
+                                },
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True), patch(
+                "ratelette.cli.PriceLabsClient",
+                FakePriceLabsClient,
+            ):
+                code, output = self.run_cli(
+                    "snapshot",
+                    "--listing",
+                    "demo-listing",
+                    "--pricelabs-live",
+                    "--pms",
+                    "channex",
+                    "--observed-at",
+                    "2026-06-22T10:00:00Z",
+                    "--pricelabs-api-key-env",
+                    "RATELETTE_TEST_PRICELABS_KEY",
+                    "--pricelabs-auth-profile",
+                    "pricelabs:default",
+                    "--pricelabs-auth-profiles-path",
+                    str(profiles_path),
+                    "--openclaw-config-path",
+                    str(config_path),
+                    "--output-state",
+                    str(state_path),
+                    "--format",
+                    "json",
+                )
+
+            state = state_path.read_text(encoding="utf-8")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["credential"], "super-secret")
+        self.assertNotIn("super-secret", output)
+        self.assertNotIn("super-secret", state)
+
     def test_snapshot_pricelabs_live_requires_metadata_and_key(self):
         code, _output, stderr = self.run_cli_with_stderr(
             "snapshot",

@@ -34,6 +34,8 @@ class DailyWorkflowTests(unittest.TestCase):
         self.assertTrue(all(not step["provider_writes_enabled"] for step in payload["steps"]))
         self.assertIn("--property-id", payload["steps"][0]["command"])
         self.assertIn("RATELETTE_TEST_PRICELABS_KEY", payload["steps"][0]["command"])
+        self.assertIn("--pricelabs-auth-profile", payload["steps"][0]["command"])
+        self.assertIn("pricelabs:default", payload["steps"][0]["command"])
 
     def test_airbnb_window_must_be_non_negative(self):
         with self.assertRaises(ValueError):
