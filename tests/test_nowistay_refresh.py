@@ -52,6 +52,29 @@ class NowistayRefreshTests(unittest.TestCase):
         self.assertEqual(result.items[1].available, False)
         self.assertEqual(result.current_prices[0].price, 180)
 
+    def test_unwraps_structured_content_mcp_result(self):
+        result = normalize_nowistay_current_state(
+            {"isError": False, "structuredContent": {"days": [{"date": "2026-12-01", "rate": 180}]}},
+            listing_id="demo-listing",
+            observed_at="2026-06-22T10:00:00Z",
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(result.items[0].price, "180")
+
+    def test_unwraps_text_json_mcp_result(self):
+        result = normalize_nowistay_current_state(
+            {
+                "isError": False,
+                "content": [{"type": "text", "text": json.dumps({"days": [{"date": "2026-12-01", "rate": 180}]})}],
+            },
+            listing_id="demo-listing",
+            observed_at="2026-06-22T10:00:00Z",
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(result.items[0].price, "180")
+
     def test_current_prices_render_as_evidence_csv(self):
         result = normalize_nowistay_current_state(
             NOWISTAY_EXPORT,

@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+
+import { readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const READ_TOOLS = new Set([
+  "list_properties",
+  "get_property",
+  "get_calendar_ari",
+  "list_bookings",
+  "get_booking",
+  "get_welcome_book",
+  "list_welcome_book_pages",
+  "get_welcome_book_page",
+  "list_property_knowledge_questions",
+  "get_property_knowledge_question",
+  "list_threads",
+  "get_thread_messages",
+]);
+
+function usage() {
+  console.error("Usage: node scripts/openclaw-nowistay-readonly-call.mjs <catalog|tool> [toolName] [jsonArgs] [outputPath]");
+  process.exit(2);
+}
+
+async function importMatching(directory, patterns) {
+  let entries;
+  try {
+    entries = await readdir(directory);
+  } catch {
+    return null;
+  }
+  for (const pattern of patterns) {
+    const match = entries.sort().find((entry) => pattern.test(entry));
+    if (!match) {
+      continue;
+    }
+    return import(pathToFileURL(path.join(directory, match)).href);
+  }
+  return null;
+}
+
+async function loadOpenClawMcpRuntime() {
+  const runtimeModule =
+    (await importMatching("/app/dist", [/^agent-bundle-mcp-runtime.*\.js$/])) ??
+    (await importMatching("/app/node_modules/openclaw/dist/agents", [/^agent-bundle-mcp-runtime.*\.js$/]));
+  const configModule =
+    (await importMatching("/app/dist", [/^mcp-config-(?!normalize).*\.js$/, /^mcp-config\.js$/])) ??
+    (await importMatching("/app/node_modules/openclaw/dist", [/^mcp-config-(?!normalize).*\.js$/, /^mcp-config\.js$/]));
+
+  const createSessionMcpRuntime = runtimeModule?.createSessionMcpRuntime ?? runtimeModule?.n;
+  const listConfiguredMcpServers = configModule?.listConfiguredMcpServers ?? configModule?.t;
+  if (!createSessionMcpRuntime || !listConfiguredMcpServers) {
+    throw new Error("could not load OpenClaw MCP runtime helpers");
+  }
+  return { createSessionMcpRuntime, listConfiguredMcpServers };
+}
+
+const mode = process.argv[2];
+if (!mode) {
+  usage();
+}
+
+const { createSessionMcpRuntime, listConfiguredMcpServers } = await loadOpenClawMcpRuntime();
+const loaded = await listConfiguredMcpServers();
+if (!loaded.ok) {
+  console.error(loaded.error);
+  process.exit(1);
+}
+if (!loaded.mcpServers.nowistay) {
+  console.error(`No configured MCP server named "nowistay" in ${loaded.path}`);
+  process.exit(1);
+}
+
+const runtime = createSessionMcpRuntime({
+  sessionId: `ratelette-nowistay-readonly-${Date.now()}`,
+  workspaceDir: process.cwd(),
+  cfg: {
+    ...loaded.config,
+    mcp: {
+      ...loaded.config.mcp,
+      servers: { nowistay: loaded.mcpServers.nowistay },
+    },
+  },
+  manifestRegistry: { plugins: [] },
+});
+
+try {
+  let result;
+  if (mode === "catalog") {
+    result = await runtime.getCatalog();
+  } else if (mode === "tool") {
+    const toolName = process.argv[3];
+    if (!READ_TOOLS.has(toolName)) {
+      console.error(`Refusing non-read or unknown tool: ${toolName}`);
+      process.exit(2);
+    }
+    const args = process.argv[4] ? JSON.parse(process.argv[4]) : {};
+    result = await runtime.callTool("nowistay", toolName, args);
+  } else {
+    usage();
+  }
+
+  const serialized = `${JSON.stringify(result, null, 2)}\n`;
+  const outputPath = mode === "catalog" ? process.argv[3] : process.argv[5];
+  if (outputPath) {
+    await writeFile(outputPath, serialized, { mode: 0o600 });
+  } else {
+    process.stdout.write(serialized);
+  }
+} finally {
+  await runtime.dispose();
+}
