@@ -95,6 +95,15 @@ from ratelette.scheduler_requests import (
     render_operator_scheduler_request_text,
     write_operator_scheduler_request_package,
 )
+from ratelette.six_month_review import (
+    build_six_month_review,
+    load_airbnb_tips_file,
+    load_local_ranges_file,
+    load_nowistay_state_file,
+    load_pricelabs_state_file,
+    render_six_month_review_text,
+    write_six_month_review_package,
+)
 from ratelette.review_reports import (
     build_plan_review_report,
     render_plan_review_json,
@@ -517,6 +526,8 @@ def build_parser() -> argparse.ArgumentParser:
             )
     operator_help = "Build approval-gated operator artifacts; provider writes are disabled except approved future modes."
     operator_parser = subparsers.add_parser("operator", help=operator_help, description=operator_help)
+    operator_parser.add_argument("--listing", help="Provider listing identifier to scope the operator operation.")
+    operator_parser.add_argument("--property-id", help="Internal property identifier to scope the operator operation.")
     operator_mode = operator_parser.add_mutually_exclusive_group(required=True)
     operator_mode.add_argument(
         "--prepare",
@@ -533,6 +544,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Reserved for future read-only propagation checks.",
     )
+    operator_mode.add_argument(
+        "--six-month-review",
+        action="store_true",
+        help="Generate a read-only six-month fixed-tip/minmax review package.",
+    )
     operator_parser.add_argument(
         "--evidence-manifest",
         help="Path to a private local evidence manifest JSON file.",
@@ -548,6 +564,35 @@ def build_parser() -> argparse.ArgumentParser:
     operator_parser.add_argument(
         "--nowistay-state",
         help="Path to a private normalized Nowistay current-state JSON file for --check-sync.",
+    )
+    operator_parser.add_argument(
+        "--ranges",
+        help="Path to local range CSV/JSON used by --six-month-review.",
+    )
+    operator_parser.add_argument(
+        "--airbnb-tips",
+        action="append",
+        default=[],
+        help="Optional Airbnb price-tip CSV/JSON used by --six-month-review. May be repeated; later files win per date.",
+    )
+    operator_parser.add_argument(
+        "--start-date",
+        help="First stay date for --six-month-review. Defaults to generated-at date.",
+    )
+    operator_parser.add_argument(
+        "--end-date",
+        help="Last stay date for --six-month-review. Defaults to start date plus review months.",
+    )
+    operator_parser.add_argument(
+        "--review-months",
+        type=int,
+        default=6,
+        help="Months after --start-date to include when --end-date is omitted.",
+    )
+    operator_parser.add_argument(
+        "--currency",
+        default="EUR",
+        help="Default currency for local range rows used by --six-month-review.",
     )
     operator_parser.add_argument(
         "--approval-ledger",
@@ -1325,6 +1370,54 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 
 def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.six_month_review:
+        missing = []
+        for attr, option in [
+            ("listing", "--listing"),
+            ("pricelabs_state", "--pricelabs-state"),
+            ("nowistay_state", "--nowistay-state"),
+            ("ranges", "--ranges"),
+            ("output_dir", "--output-dir"),
+        ]:
+            if not getattr(args, attr):
+                missing.append(option)
+        if missing:
+            stderr.write(f"ratelette operator: {', '.join(missing)} required with --six-month-review\n")
+            return 2
+        try:
+            pricelabs_state = load_pricelabs_state_file(args.pricelabs_state)
+            nowistay_state = load_nowistay_state_file(args.nowistay_state)
+            local_ranges = load_local_ranges_file(
+                args.ranges,
+                listing_id=args.listing,
+                default_currency=args.currency,
+            )
+            airbnb_tips = []
+            for tips_path in args.airbnb_tips:
+                airbnb_tips.extend(load_airbnb_tips_file(tips_path))
+            review = build_six_month_review(
+                listing_id=args.listing,
+                property_id=args.property_id,
+                pricelabs_state=pricelabs_state,
+                nowistay_state=nowistay_state,
+                local_ranges=local_ranges,
+                airbnb_tips=airbnb_tips,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                months=args.review_months,
+                generated_at=args.generated_at,
+            )
+            package = write_six_month_review_package(args.output_dir, review)
+        except (OSError, ValueError) as exc:
+            stderr.write(f"ratelette operator: {exc}\n")
+            return 2
+        stdout.write(
+            json.dumps(package, indent=2, sort_keys=True) + "\n"
+            if args.format == "json"
+            else render_six_month_review_text(review)
+        )
+        return 0
+
     if args.apply_approved:
         missing = []
         for attr, option in [
