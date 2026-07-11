@@ -289,6 +289,93 @@ class CliTests(unittest.TestCase):
             self.assertIn("snapshot", state)
             self.assertNotIn("super-secret", state_path.read_text(encoding="utf-8"))
 
+    def test_operator_six_month_review_writes_approval_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pricelabs_state = root / "pricelabs-state.json"
+            nowistay_state = root / "nowistay-state.json"
+            ranges = root / "ranges.csv"
+            tips = root / "tips.csv"
+            output_dir = root / "review"
+
+            pricelabs_state.write_text(
+                json.dumps(
+                    {
+                        "items": [
+                            {"stay_date": "2026-07-11", "currency": "EUR", "price": "100"},
+                            {"stay_date": "2026-07-12", "currency": "EUR", "price": "95"},
+                        ],
+                        "snapshot": {
+                            "overrides": {
+                                "overrides": [
+                                    {"date": "2026-07-11", "currency": "EUR", "min_price": "80", "max_price": "120"},
+                                    {"date": "2026-07-12", "currency": "EUR", "min_price": "90", "max_price": "130"},
+                                ]
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            nowistay_state.write_text(
+                json.dumps(
+                    {
+                        "items": [
+                            {"stay_date": "2026-07-11", "available": True},
+                            {"stay_date": "2026-07-12", "available": True},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            ranges.write_text(
+                "date,proposed_local_min_eur,proposed_target_eur,proposed_high_eur\n"
+                "2026-07-11,90,120,140\n"
+                "2026-07-12,90,120,130\n",
+                encoding="utf-8",
+            )
+            tips.write_text(
+                "date,price_tip,currency,captured_at,screenshot_ref,note\n"
+                "2026-07-12,91,EUR,2026-07-10T12:00:00Z,shot#1,new tip\n",
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "operator",
+                "--six-month-review",
+                "--listing",
+                "demo-listing",
+                "--property-id",
+                "demo-property",
+                "--pricelabs-state",
+                str(pricelabs_state),
+                "--nowistay-state",
+                str(nowistay_state),
+                "--ranges",
+                str(ranges),
+                "--airbnb-tips",
+                str(tips),
+                "--start-date",
+                "2026-07-11",
+                "--end-date",
+                "2026-07-12",
+                "--output-dir",
+                str(output_dir),
+                "--generated-at",
+                "2026-07-11T10:00:00Z",
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertFalse(payload["provider_writes_enabled"])
+            self.assertEqual(payload["summary"]["approval_candidate_dates"], 2)
+            approval = json.loads((output_dir / "approval-package.json").read_text(encoding="utf-8"))
+            self.assertFalse(approval["writes_enabled"])
+            self.assertEqual(approval["summary"]["fixed_tip_candidates"], 1)
+            self.assertEqual(approval["summary"]["minmax_only_candidates"], 1)
+
     def test_snapshot_pricelabs_live_resolves_openclaw_auth_profile_when_env_is_absent(self):
         captured = {}
 
