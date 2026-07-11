@@ -45,6 +45,9 @@ ratelette snapshot \
   --pms channex \
   --observed-at 2026-06-22T10:00:00Z \
   --pricelabs-api-key-env PRICELABS_API_KEY \
+  --pricelabs-auth-profile pricelabs:le-reubell \
+  --pricelabs-auth-profiles-path ~/.openclaw/agents/main/agent/auth-profiles.json \
+  --openclaw-config-path ~/.openclaw/openclaw.json \
   --output-current-prices private/current-prices.csv \
   --output-state private/pricelabs-state.json \
   --format json
@@ -52,8 +55,10 @@ ratelette snapshot \
 
 Safety rules:
 
-- the API key is read only from the named environment variable;
-- missing credentials fail closed and print only the environment variable name, never the value;
+- the API key is read first from the named environment variable;
+- if the environment variable is absent and `--pricelabs-auth-profile` is supplied, Ratelette resolves the OpenClaw SecretRef-backed auth profile just in time and passes the key only in memory to the PriceLabs client;
+- generated OpenClaw scheduler requests include the `pricelabs:le-reubell` auth profile and auth/config paths by default, so isolated cron jobs do not require a long-lived exported `PRICELABS_API_KEY`;
+- missing credentials fail closed and print only the environment variable or auth profile name, never the value;
 - the caller asserts the PriceLabs provider refresh contract before invoking PriceLabs;
 - state JSON and normalized current-price CSV outputs are caller-selected private paths;
 - stdout JSON omits the raw provider snapshot; the full state file may contain provider payload details and must stay private;

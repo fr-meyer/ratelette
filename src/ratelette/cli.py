@@ -57,6 +57,14 @@ from ratelette.live_apply_gate import (
     write_live_apply_gate_report,
 )
 from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
+from ratelette.openclaw_auth import (
+    DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
+    DEFAULT_OPENCLAW_CONFIG_PATH,
+    DEFAULT_PRICELABS_AUTH_PROFILE,
+    OpenClawAuthError,
+    env_value,
+    resolve_auth_profile_credential,
+)
 from ratelette.operator import (
     LocalFakePriceLabsTransport,
     build_operator_apply_approved_package,
@@ -214,6 +222,21 @@ def build_parser() -> argparse.ArgumentParser:
                 "--pricelabs-api-key-env",
                 default="PRICELABS_API_KEY",
                 help="Environment variable name containing the PriceLabs API key.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-auth-profile",
+                default=env_value("PRICELABS_AUTH_PROFILE"),
+                help="OpenClaw auth profile to resolve if the PriceLabs env var is absent.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-auth-profiles-path",
+                default=env_value("PRICELABS_AUTH_PROFILES_PATH", DEFAULT_OPENCLAW_AUTH_PROFILES_PATH),
+                help="OpenClaw auth profiles JSON path used with --pricelabs-auth-profile.",
+            )
+            command_parser.add_argument(
+                "--openclaw-config-path",
+                default=env_value("OPENCLAW_CONFIG_PATH", DEFAULT_OPENCLAW_CONFIG_PATH),
+                help="OpenClaw config JSON path used to resolve SecretRef-backed auth profiles.",
             )
             command_parser.add_argument(
                 "--pricelabs-base-url",
@@ -448,6 +471,21 @@ def build_parser() -> argparse.ArgumentParser:
                 "--pricelabs-api-key-env",
                 default="PRICELABS_API_KEY",
                 help="Environment variable name used by the PriceLabs read-only snapshot step.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-auth-profile",
+                default=env_value("PRICELABS_AUTH_PROFILE", DEFAULT_PRICELABS_AUTH_PROFILE),
+                help="OpenClaw auth profile used by generated PriceLabs snapshot steps.",
+            )
+            command_parser.add_argument(
+                "--pricelabs-auth-profiles-path",
+                default=env_value("PRICELABS_AUTH_PROFILES_PATH", DEFAULT_OPENCLAW_AUTH_PROFILES_PATH),
+                help="OpenClaw auth profiles JSON path used by generated PriceLabs snapshot steps.",
+            )
+            command_parser.add_argument(
+                "--openclaw-config-path",
+                default=env_value("OPENCLAW_CONFIG_PATH", DEFAULT_OPENCLAW_CONFIG_PATH),
+                help="OpenClaw config JSON path used by generated PriceLabs snapshot steps.",
             )
             command_parser.add_argument(
                 "--airbnb-window-days",
@@ -936,14 +974,13 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
     if not api_key_env:
         stderr.write("ratelette snapshot: --pricelabs-api-key-env must name an environment variable\n")
         return 2
-    credential_value = os.environ.get(api_key_env)
-    if not credential_value:
-        stderr.write(f"ratelette snapshot: missing PriceLabs API key env var: {api_key_env}\n")
+    credential = resolve_pricelabs_snapshot_credential(args, api_key_env, stderr)
+    if credential is None:
         return 2
 
     try:
         client = PriceLabsClient(
-            PriceLabsCredentials(credential=credential_value),
+            PriceLabsCredentials(credential=credential),
             base_url=args.pricelabs_base_url,
         )
         result = fetch_pricelabs_live_refresh(
@@ -988,6 +1025,32 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
     payload["outputs"] = outputs
     write_json(payload, stdout) if args.format == "json" else write_pricelabs_snapshot_text(payload, stdout)
     return 0
+
+
+def resolve_pricelabs_snapshot_credential(
+    args: argparse.Namespace,
+    api_key_env: str,
+    stderr: TextIO,
+) -> str | None:
+    credential_value = os.environ.get(api_key_env)
+    if credential_value:
+        return credential_value
+
+    auth_profile = (getattr(args, "pricelabs_auth_profile", None) or "").strip()
+    if not auth_profile:
+        stderr.write(f"ratelette snapshot: missing PriceLabs API key env var: {api_key_env}\n")
+        return None
+
+    try:
+        return resolve_auth_profile_credential(
+            auth_profile=auth_profile,
+            auth_profiles_path=getattr(args, "pricelabs_auth_profiles_path", DEFAULT_OPENCLAW_AUTH_PROFILES_PATH),
+            openclaw_config_path=getattr(args, "openclaw_config_path", DEFAULT_OPENCLAW_CONFIG_PATH),
+            expected_provider="pricelabs",
+        ).value
+    except OpenClawAuthError as exc:
+        stderr.write(f"ratelette snapshot: could not resolve PriceLabs auth profile {auth_profile!r}: {exc}\n")
+        return None
 
 
 def run_snapshot_from_airbnb_capture_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
@@ -1206,6 +1269,9 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
                 post_write_at=args.post_write_at,
                 pms=args.pms,
                 pricelabs_api_key_env=args.pricelabs_api_key_env,
+                pricelabs_auth_profile=args.pricelabs_auth_profile,
+                pricelabs_auth_profiles_path=args.pricelabs_auth_profiles_path,
+                openclaw_config_path=args.openclaw_config_path,
                 daily_cron=args.daily_cron,
                 schedule_timezone=args.schedule_timezone,
             )
@@ -1243,6 +1309,9 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
             workflow_manifest=args.output_workflow,
             pms=args.pms,
             pricelabs_api_key_env=args.pricelabs_api_key_env,
+            pricelabs_auth_profile=args.pricelabs_auth_profile,
+            pricelabs_auth_profiles_path=args.pricelabs_auth_profiles_path,
+            openclaw_config_path=args.openclaw_config_path,
             airbnb_window_days=args.airbnb_window_days,
         )
         if args.output_workflow:

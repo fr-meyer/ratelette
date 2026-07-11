@@ -6,6 +6,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from ratelette.openclaw_auth import (
+    DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
+    DEFAULT_OPENCLAW_CONFIG_PATH,
+    DEFAULT_PRICELABS_AUTH_PROFILE,
+)
 from ratelette.ranges import parse_date, parse_datetime
 
 
@@ -65,6 +70,9 @@ def build_daily_workflow_plan(
     workflow_manifest: str | Path | None = None,
     pms: str = "channex",
     pricelabs_api_key_env: str = "PRICELABS_API_KEY",
+    pricelabs_auth_profile: str | None = DEFAULT_PRICELABS_AUTH_PROFILE,
+    pricelabs_auth_profiles_path: str | Path | None = DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
+    openclaw_config_path: str | Path | None = DEFAULT_OPENCLAW_CONFIG_PATH,
     airbnb_window_days: int = 30,
 ) -> DailyWorkflowPlan:
     listing = require_text(listing_id, "listing_id")
@@ -105,6 +113,9 @@ def build_daily_workflow_plan(
             observed_at=parsed_observed_at,
             pms=pms,
             pricelabs_api_key_env=pricelabs_api_key_env,
+            pricelabs_auth_profile=pricelabs_auth_profile,
+            pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
+            openclaw_config_path=openclaw_config_path,
             outputs=outputs,
         ),
         build_airbnb_capture_step(
@@ -185,6 +196,9 @@ def build_pricelabs_step(
     observed_at: datetime,
     pms: str,
     pricelabs_api_key_env: str,
+    pricelabs_auth_profile: str | None,
+    pricelabs_auth_profiles_path: str | Path | None,
+    openclaw_config_path: str | Path | None,
     outputs: dict[str, str],
 ) -> DailyWorkflowStep:
     command = [
@@ -208,12 +222,23 @@ def build_pricelabs_step(
     ]
     if property_id:
         command[4:4] = ["--property-id", property_id]
+    auth_profile = optional_text(pricelabs_auth_profile)
+    if auth_profile:
+        command.extend(["--pricelabs-auth-profile", auth_profile])
+        if pricelabs_auth_profiles_path:
+            command.extend(["--pricelabs-auth-profiles-path", str(pricelabs_auth_profiles_path)])
+        if openclaw_config_path:
+            command.extend(["--openclaw-config-path", str(openclaw_config_path)])
     return DailyWorkflowStep(
         name="pricelabs-read-only-snapshot",
         command=command,
         provider_writes_enabled=False,
         output_paths=[outputs["pricelabs_current_prices"], outputs["pricelabs_state"]],
-        note=f"Reads the API key from env var {pricelabs_api_key_env}; never store the value in files.",
+        note=(
+            f"Reads PriceLabs from env var {pricelabs_api_key_env}"
+            + (f" or OpenClaw auth profile {auth_profile}" if auth_profile else "")
+            + "; never store the secret value in files."
+        ),
     )
 
 

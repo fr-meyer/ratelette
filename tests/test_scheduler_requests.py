@@ -102,12 +102,26 @@ class SchedulerRequestTests(unittest.TestCase):
         steps = package["requests"]["daily_monitor"]["steps"]
         self.assertEqual(steps[0]["name"], "pricelabs-read-only-snapshot")
         self.assertIn("--pricelabs-live", steps[0]["command"])
+        self.assertIn("--pricelabs-auth-profile", steps[0]["command"])
+        self.assertIn("pricelabs:le-reubell", steps[0]["command"])
+        self.assertIn("--pricelabs-auth-profiles-path", steps[0]["command"])
+        self.assertIn("--openclaw-config-path", steps[0]["command"])
         self.assertEqual(steps[1]["name"], "nowistay-read-only-export")
         self.assertEqual(steps[1]["kind"], "openclaw-readonly-tool-contract")
         self.assertEqual(steps[1]["contract"]["schema_version"], NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA)
         self.assertFalse(steps[1]["contract"]["writes_enabled"])
         self.assertEqual(steps[1]["contract"]["required_operation"], "calendar.get")
         self.assertEqual(steps[1]["contract"]["required_mcp_tool"], "nowistay__get_calendar_ari")
+        self.assertEqual(
+            steps[1]["contract"]["tool_params"],
+            {"property_id": "demo-property", "start_date": "2026-12-01", "end_date": "2026-12-01"},
+        )
+        self.assertEqual(steps[1]["command"][0], "node")
+        self.assertTrue(Path(steps[1]["command"][1]).is_absolute())
+        self.assertEqual(Path(steps[1]["command"][1]).name, "openclaw-nowistay-readonly-call.mjs")
+        self.assertEqual(steps[1]["command"][2:4], ["tool", "get_calendar_ari"])
+        self.assertEqual(json.loads(steps[1]["command"][4]), steps[1]["contract"]["tool_params"])
+        self.assertEqual(steps[1]["command"][5], steps[1]["contract"]["output_path"])
         self.assertEqual(steps[1]["contract"]["output_path"], steps[1]["outputs"][0])
         self.assertEqual(
             steps[1]["contract"]["output_schema_hint"]["normalized_output_path"],
@@ -187,6 +201,26 @@ class SchedulerRequestTests(unittest.TestCase):
 
         self.assertFalse(report["installable"])
         self.assertIn("external-input-placeholder", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_validator_rejects_missing_readonly_helper_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        del package["requests"]["daily_monitor"]["steps"][1]["command"]
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertIn("missing-readonly-helper-command", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_validator_rejects_relative_readonly_helper_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        package["requests"]["daily_monitor"]["steps"][1]["command"][1] = "scripts/openclaw-nowistay-readonly-call.mjs"
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertIn("relative-readonly-helper-command", {issue["code"] for issue in report["issues"]})
 
     def test_non_plan_envelope_is_rejected_before_package_build(self):
         with tempfile.TemporaryDirectory() as tmp:

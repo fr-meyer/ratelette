@@ -9,6 +9,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ratelette.approval_ledger import load_plan_payload, plan_hash
 from ratelette.connectors.nowistay import mcp_tool_for_operation
+from ratelette.openclaw_auth import (
+    DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
+    DEFAULT_OPENCLAW_CONFIG_PATH,
+    DEFAULT_PRICELABS_AUTH_PROFILE,
+)
 from ratelette.plans import PLAN_ENVELOPE_SCHEMA
 from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
 from ratelette.ranges import parse_date, parse_datetime
@@ -22,6 +27,7 @@ NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA = "ratelette.nowistay.read_only_export
 DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
+DEFAULT_NOWISTAY_READONLY_HELPER = Path(__file__).resolve().parents[2] / "scripts" / "openclaw-nowistay-readonly-call.mjs"
 EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command", "openclaw-readonly-tool-contract"})
 
 
@@ -39,6 +45,9 @@ def build_operator_scheduler_request_package(
     property_id: str | None = None,
     pms: str = "channex",
     pricelabs_api_key_env: str = "PRICELABS_API_KEY",
+    pricelabs_auth_profile: str | None = DEFAULT_PRICELABS_AUTH_PROFILE,
+    pricelabs_auth_profiles_path: str | Path | None = DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
+    openclaw_config_path: str | Path | None = DEFAULT_OPENCLAW_CONFIG_PATH,
     run_date: Any | None = None,
     observed_at: Any | None = None,
     generated_at: Any | None = None,
@@ -80,6 +89,9 @@ def build_operator_scheduler_request_package(
         plan_summary=plan_summary,
         pms=pms,
         pricelabs_api_key_env=pricelabs_api_key_env,
+        pricelabs_auth_profile=pricelabs_auth_profile,
+        pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
+        openclaw_config_path=openclaw_config_path,
         observed_at=parsed_observed_at,
         request_artifact=outputs["daily_monitor_cron_request_json"],
         delete_after_run=False,
@@ -101,6 +113,9 @@ def build_operator_scheduler_request_package(
                 plan_summary=plan_summary,
                 pms=pms,
                 pricelabs_api_key_env=pricelabs_api_key_env,
+                pricelabs_auth_profile=pricelabs_auth_profile,
+                pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
+                openclaw_config_path=openclaw_config_path,
                 observed_at=run_at,
                 request_artifact=outputs[f"delayed_{slug}_cron_request_json"],
                 delete_after_run=True,
@@ -180,6 +195,9 @@ def build_cron_request(
     plan_summary: dict[str, Any],
     pms: str,
     pricelabs_api_key_env: str,
+    pricelabs_auth_profile: str | None,
+    pricelabs_auth_profiles_path: str | Path | None,
+    openclaw_config_path: str | Path | None,
     observed_at: datetime,
     request_artifact: str,
     delete_after_run: bool,
@@ -191,6 +209,9 @@ def build_cron_request(
         plan_summary=plan_summary,
         pms=pms,
         pricelabs_api_key_env=pricelabs_api_key_env,
+        pricelabs_auth_profile=pricelabs_auth_profile,
+        pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
+        openclaw_config_path=openclaw_config_path,
         observed_at=observed_at,
     )
     job = {
@@ -240,6 +261,9 @@ def build_scheduler_steps(
     plan_summary: dict[str, Any],
     pms: str,
     pricelabs_api_key_env: str,
+    pricelabs_auth_profile: str | None,
+    pricelabs_auth_profiles_path: str | Path | None,
+    openclaw_config_path: str | Path | None,
     observed_at: datetime,
 ) -> list[dict[str, Any]]:
     pricelabs_command = [
@@ -263,6 +287,13 @@ def build_scheduler_steps(
     ]
     if property_id:
         pricelabs_command[4:4] = ["--property-id", property_id]
+    auth_profile = optional_text(pricelabs_auth_profile)
+    if auth_profile:
+        pricelabs_command.extend(["--pricelabs-auth-profile", auth_profile])
+        if pricelabs_auth_profiles_path:
+            pricelabs_command.extend(["--pricelabs-auth-profiles-path", str(pricelabs_auth_profiles_path)])
+        if openclaw_config_path:
+            pricelabs_command.extend(["--openclaw-config-path", str(openclaw_config_path)])
 
     nowistay_normalize_command = [
         "ratelette",
@@ -280,6 +311,22 @@ def build_scheduler_steps(
     ]
     if property_id:
         nowistay_normalize_command[4:4] = ["--property-id", property_id]
+
+    nowistay_contract = nowistay_read_only_export_contract(
+        run_paths=run_paths,
+        listing_id=listing_id,
+        property_id=property_id,
+        plan_summary=plan_summary,
+        observed_at=observed_at,
+    )
+    nowistay_export_command = [
+        "node",
+        str(DEFAULT_NOWISTAY_READONLY_HELPER),
+        "tool",
+        "get_calendar_ari",
+        json.dumps(nowistay_contract["tool_params"], sort_keys=True),
+        run_paths["nowistay_export"],
+    ]
 
     check_sync_command = [
         "ratelette",
@@ -306,21 +353,20 @@ def build_scheduler_steps(
             "provider_writes_enabled": False,
             "command": pricelabs_command,
             "outputs": [run_paths["pricelabs_current_prices"], run_paths["pricelabs_state"]],
-            "note": f"Reads PriceLabs with env var name {pricelabs_api_key_env}; the secret value is not stored here.",
+            "note": (
+                f"Reads PriceLabs with env var name {pricelabs_api_key_env}"
+                + (f" or OpenClaw auth profile {auth_profile}" if auth_profile else "")
+                + "; the secret value is not stored here."
+            ),
         },
         {
             "name": "nowistay-read-only-export",
             "kind": "openclaw-readonly-tool-contract",
             "provider_writes_enabled": False,
-            "contract": nowistay_read_only_export_contract(
-                run_paths=run_paths,
-                listing_id=listing_id,
-                property_id=property_id,
-                plan_summary=plan_summary,
-                observed_at=observed_at,
-            ),
+            "contract": nowistay_contract,
+            "command": nowistay_export_command,
             "outputs": [run_paths["nowistay_export"]],
-            "note": "Cron may satisfy this only through the declared Nowistay read-only MCP tool contract.",
+            "note": "Cron may satisfy this through the declared Nowistay read-only MCP tool contract or the bundled read-only helper command.",
         },
         {
             "name": "nowistay-normalize-export",
@@ -383,7 +429,7 @@ def cron_prompt(*, request_id: str, request_artifact: str, run_paths: dict[str, 
         [
             f"Run Ratelette scheduler request `{request_id}` from `{request_artifact}`.",
             "Safety boundary: read-only sync checking only. Do not approve prices, do not write PriceLabs, Nowistay, Airbnb, availability, min-stay, restrictions, bookings, or guest messages.",
-            "Run the request steps in order. Use only the Ratelette commands and declared OpenClaw read-only tool contracts in the artifact.",
+            "Run the request steps in order. Use only Ratelette commands, declared OpenClaw read-only tool contracts, and helper commands embedded in the artifact.",
             f"After `ratelette operator --check-sync`, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
             "If required evidence is unavailable, report the blocker and stop; do not improvise pricing logic in the cron prompt.",
         ]
@@ -528,6 +574,7 @@ def nowistay_read_only_export_contract(
     observed_at: datetime,
 ) -> dict[str, Any]:
     property_ref = require_text(property_id, "property_id")
+    property_param: str | int = int(property_ref) if property_ref.isdigit() else property_ref
     date_window = plan_summary["date_window"]
     operation = "calendar.get"
     return {
@@ -545,9 +592,9 @@ def nowistay_read_only_export_contract(
         "allowed_operations": [operation],
         "allowed_mcp_tools": [mcp_tool_for_operation(operation)],
         "tool_params": {
-            "property_id": property_ref,
-            "start": date_window["start"],
-            "end": date_window["end"],
+            "property_id": property_param,
+            "start_date": date_window["start"],
+            "end_date": date_window["end"],
         },
         "output_path": run_paths["nowistay_export"],
         "output_schema_hint": {
@@ -684,6 +731,25 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                         "message": "read-only tool contract must declare an output path",
                     }
                 )
+        command = step.get("command")
+        if not command:
+            issues.append(
+                {
+                    "code": "missing-readonly-helper-command",
+                    "request_id": request_id,
+                    "step": name,
+                    "message": "read-only tool contract step must include a helper command for isolated cron fallback",
+                }
+            )
+        elif not isinstance(command, list) or len(command) < 2 or not Path(str(command[1])).is_absolute():
+            issues.append(
+                {
+                    "code": "relative-readonly-helper-command",
+                    "request_id": request_id,
+                    "step": name,
+                    "message": "read-only tool contract helper path must be absolute for isolated cron work directories",
+                }
+            )
     return issues
 
 
