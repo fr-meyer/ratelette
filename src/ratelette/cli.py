@@ -240,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
             command_parser.add_argument(
                 "--pricelabs-auth-profiles-path",
                 default=env_value("PRICELABS_AUTH_PROFILES_PATH", DEFAULT_OPENCLAW_AUTH_PROFILES_PATH),
-                help="OpenClaw auth profiles JSON path used with --pricelabs-auth-profile.",
+                help="OpenClaw SQLite auth store or legacy auth profiles JSON path used with --pricelabs-auth-profile.",
             )
             command_parser.add_argument(
                 "--openclaw-config-path",
