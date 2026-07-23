@@ -143,6 +143,7 @@ summary = {
     "review_path": str(review_path),
     "approval_package_path": str(approval_path),
     "markdown_path": str(review_path.with_suffix(".md")),
+    "whatsapp_summary_path": str(review_path.with_name("six-month-review-whatsapp.txt")),
 }
 summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 print(json.dumps(summary, indent=2))
