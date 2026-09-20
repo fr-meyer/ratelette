@@ -41,7 +41,7 @@ validation:
       python3 -m unittest discover -s tests' --validation 'python3 -m
       compileall src tests' --validation 'git diff --check' --validation
       'bash -n scripts/le-reubell-six-month-review-readonly.sh' --json
-    result: passed with no blockers; 231 tests and all custom validation commands passed
+    result: passed with no blockers; 232 tests and all custom validation commands passed
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo
