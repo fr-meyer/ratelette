@@ -8,6 +8,7 @@ from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from typing import Any, Iterable
+from zoneinfo import ZoneInfo
 
 from ratelette.evidence.airbnb import parse_price_tip_csv, parse_price_tip_json
 from ratelette.ranges import parse_date, parse_datetime, parse_money
@@ -619,20 +620,31 @@ def is_closed_or_booked(pricelabs: PriceLabsDateState, nowistay: NowistayDateSta
 
 def write_six_month_review_package(output_dir: str | Path, review: SixMonthReview) -> dict[str, Any]:
     root = Path(output_dir).expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=True)
     review_payload = review.as_dict()
     approval_payload = review.approval_package()
     paths = {
         "review_json": str(root / "six-month-review.json"),
         "approval_package_json": str(root / "approval-package.json"),
         "markdown": str(root / "six-month-review.md"),
+        "whatsapp_summary": str(root / "six-month-review-whatsapp.txt"),
     }
-    Path(paths["review_json"]).write_text(json.dumps(review_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    Path(paths["approval_package_json"]).write_text(
-        json.dumps(approval_payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    Path(paths["markdown"]).write_text(render_six_month_review_text(review), encoding="utf-8")
+
+    # Render and validate every artifact before touching the output directory. In
+    # particular, a fail-closed WhatsApp validation error must not leave fresh
+    # JSON/Markdown beside a stale WhatsApp summary from an earlier package.
+    rendered_outputs = {
+        "review_json": json.dumps(review_payload, indent=2, sort_keys=True) + "\n",
+        "approval_package_json": json.dumps(approval_payload, indent=2, sort_keys=True) + "\n",
+        "markdown": render_six_month_review_text(review),
+        "whatsapp_summary": render_six_month_review_whatsapp(
+            review,
+            approval_package_path=paths["approval_package_json"],
+        ),
+    }
+
+    root.mkdir(parents=True, exist_ok=True)
+    for output_name, content in rendered_outputs.items():
+        Path(paths[output_name]).write_text(content, encoding="utf-8")
     return {
         **review_payload,
         "outputs": paths,
@@ -668,6 +680,132 @@ def render_six_month_review_text(review: SixMonthReview) -> str:
     ]:
         lines.append(f"{action}: {counts.get(action, 0)}")
     return "\n".join(lines) + "\n"
+
+
+REASON_LABELS = {
+    "closed-or-booked-date-reviewed-held": "Closed/booked date",
+    "missing-local-range": "Missing local range",
+}
+
+WHATSAPP_FIXED_CANDIDATE_LIMIT = 10
+WHATSAPP_HOLD_REASON_LIMIT = 8
+
+
+def render_six_month_review_whatsapp(review: SixMonthReview, *, approval_package_path: str | None = None) -> str:
+    """Render a bounded, read-only summary suitable for separate WhatsApp delivery."""
+    payload = review.as_dict()
+    if payload.get("writes_enabled") is not False or payload.get("provider_writes_enabled") is not False:
+        raise ValueError("WhatsApp summary requires writes_enabled=false and provider_writes_enabled=false")
+    counts = payload["summary"]["counts"]
+    fixed_candidates = [item for item in review.items if item.action == ACTION_FIXED_TIP_CANDIDATE]
+    minmax_candidates = [item for item in review.items if item.action == ACTION_MINMAX_ONLY_CANDIDATE]
+    held_items = [item for item in review.items if is_hold_action(item.action)]
+    hold_counts = hold_reason_counts(review)
+
+    lines = [
+        "*Ratelette — Six-month review*",
+        "Read-only pricing package",
+        "",
+        f"• KST: {format_review_datetime(review.generated_at)}",
+        f"• Window: {review.start_date.isoformat()} → {review.end_date.isoformat()}",
+        f"• Dates reviewed: {payload['summary']['total_dates']}",
+        "",
+        "*Needs approval*",
+    ]
+    if fixed_candidates:
+        lines.append(f"• Fixed Airbnb-tip prices: {len(fixed_candidates)}")
+        for item in fixed_candidates[:WHATSAPP_FIXED_CANDIDATE_LIMIT]:
+            currency = item.airbnb_tip.currency if item.airbnb_tip else None
+            lines.append(f"  - {item.stay_date.isoformat()}: {format_money(item.proposed_price, currency)}")
+        if len(fixed_candidates) > WHATSAPP_FIXED_CANDIDATE_LIMIT:
+            lines.append(
+                f"  - … {len(fixed_candidates) - WHATSAPP_FIXED_CANDIDATE_LIMIT} more in the approval package"
+            )
+    else:
+        lines.append("• Fixed Airbnb-tip prices: none")
+
+    lines.append(
+        format_minmax_candidate_summary(minmax_candidates)
+        if minmax_candidates
+        else "• Min/max-only candidates: none"
+    )
+    lines.extend([
+        "",
+        "*Review outcome*",
+        f"• Tips already set: {counts.get(ACTION_FIXED_TIP_ALREADY_SET, 0)}",
+        f"• Held dates: {len(held_items)}",
+        f"• No action: {counts.get(ACTION_NO_ACTION, 0)}",
+    ])
+    if hold_counts:
+        lines.extend(["", "*Why dates are held*"])
+        sorted_reasons = sorted(hold_counts.items(), key=lambda item: (-item[1], item[0]))
+        for reason, count in sorted_reasons[:WHATSAPP_HOLD_REASON_LIMIT]:
+            lines.append(f"• {human_reason(reason)}: {count}")
+        omitted_reasons = sorted_reasons[WHATSAPP_HOLD_REASON_LIMIT:]
+        if omitted_reasons:
+            lines.append(
+                f"• Other hold reasons: {len(omitted_reasons)} categories / "
+                f"{sum(count for _reason, count in omitted_reasons)} dates; see review package"
+            )
+
+    lines.extend([
+        "",
+        "✅ Safety: read-only confirmed. writes_enabled=false and provider_writes_enabled=false; no provider or booking-system write was attempted.",
+    ])
+    if approval_package_path:
+        lines.extend(["", f"Approval package: {approval_package_path}"])
+    return "\n".join(lines) + "\n"
+
+
+def hold_reason_counts(review: SixMonthReview) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for item in review.items:
+        if not is_hold_action(item.action):
+            continue
+        counts[item.reason] = counts.get(item.reason, 0) + 1
+    return counts
+
+
+def is_hold_action(action: str) -> bool:
+    return action == ACTION_HOLD or action.endswith("-hold")
+
+
+def human_reason(reason: str) -> str:
+    return REASON_LABELS.get(reason, reason.replace("-", " ").capitalize())
+
+
+def format_review_datetime(value: datetime) -> str:
+    if value.tzinfo is None:
+        raise ValueError("review generated_at must include a timezone")
+    value = value.astimezone(ZoneInfo("Asia/Seoul"))
+    return value.strftime("%Y-%m-%d %H:%M")
+
+
+def format_money(value: Decimal | None, currency: str | None) -> str:
+    if value is None:
+        return "n/a"
+    amount = format(value.normalize(), "f")
+    if currency == "EUR":
+        return f"€{amount}"
+    return f"{amount} {currency}" if currency else amount
+
+
+def format_minmax_candidate_summary(candidates: list[SixMonthReviewItem]) -> str:
+    if len(candidates) <= 5:
+        lines = [f"• Min/max-only candidates: {len(candidates)}"]
+        for item in candidates:
+            currency = item.local_range.currency if item.local_range else item.pricelabs.currency if item.pricelabs else None
+            lines.append(
+                f"  - {item.stay_date.isoformat()}: "
+                f"{format_money(item.proposed_min_price, currency)}–{format_money(item.proposed_max_price, currency)}"
+            )
+        return "\n".join(lines)
+    first = min(item.stay_date for item in candidates)
+    last = max(item.stay_date for item in candidates)
+    return (
+        f"• Min/max-only candidates: {len(candidates)} dates "
+        f"({first.isoformat()} → {last.isoformat()}); see approval package for exact ranges"
+    )
 
 
 def add_months(value: date, months: int) -> date:
