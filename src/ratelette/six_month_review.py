@@ -620,7 +620,6 @@ def is_closed_or_booked(pricelabs: PriceLabsDateState, nowistay: NowistayDateSta
 
 def write_six_month_review_package(output_dir: str | Path, review: SixMonthReview) -> dict[str, Any]:
     root = Path(output_dir).expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=True)
     review_payload = review.as_dict()
     approval_payload = review.approval_package()
     paths = {
@@ -629,16 +628,23 @@ def write_six_month_review_package(output_dir: str | Path, review: SixMonthRevie
         "markdown": str(root / "six-month-review.md"),
         "whatsapp_summary": str(root / "six-month-review-whatsapp.txt"),
     }
-    Path(paths["review_json"]).write_text(json.dumps(review_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    Path(paths["approval_package_json"]).write_text(
-        json.dumps(approval_payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    Path(paths["markdown"]).write_text(render_six_month_review_text(review), encoding="utf-8")
-    Path(paths["whatsapp_summary"]).write_text(
-        render_six_month_review_whatsapp(review, approval_package_path=paths["approval_package_json"]),
-        encoding="utf-8",
-    )
+
+    # Render and validate every artifact before touching the output directory. In
+    # particular, a fail-closed WhatsApp validation error must not leave fresh
+    # JSON/Markdown beside a stale WhatsApp summary from an earlier package.
+    rendered_outputs = {
+        "review_json": json.dumps(review_payload, indent=2, sort_keys=True) + "\n",
+        "approval_package_json": json.dumps(approval_payload, indent=2, sort_keys=True) + "\n",
+        "markdown": render_six_month_review_text(review),
+        "whatsapp_summary": render_six_month_review_whatsapp(
+            review,
+            approval_package_path=paths["approval_package_json"],
+        ),
+    }
+
+    root.mkdir(parents=True, exist_ok=True)
+    for output_name, content in rendered_outputs.items():
+        Path(paths[output_name]).write_text(content, encoding="utf-8")
     return {
         **review_payload,
         "outputs": paths,

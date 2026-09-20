@@ -256,6 +256,37 @@ class SixMonthReviewTests(unittest.TestCase):
             self.assertEqual(result["outputs"]["review_json"], str((output_dir / "six-month-review.json").resolve()))
             self.assertIn("*Ratelette — Six-month review*", whatsapp_path.read_text(encoding="utf-8"))
 
+    def test_write_package_preserves_existing_artifacts_when_validation_fails(self):
+        with self.tmpdir() as tmp:
+            review = build_six_month_review(
+                listing_id=LISTING_ID,
+                property_id="987654",
+                pricelabs_state=self.pricelabs_state(),
+                nowistay_state=self.nowistay_state(),
+                local_ranges=self.ranges(tmp),
+                airbnb_tips=self.tips(tmp),
+                start_date="2026-07-11",
+                end_date="2026-07-14",
+                generated_at="2026-07-11T10:00:00Z",
+            )
+            invalid_review = replace(review, generated_at=review.generated_at.replace(tzinfo=None))
+            output_dir = tmp / "review"
+            output_dir.mkdir()
+            existing_artifacts = {
+                "six-month-review.json": "existing review\n",
+                "approval-package.json": "existing approval\n",
+                "six-month-review.md": "existing markdown\n",
+                "six-month-review-whatsapp.txt": "existing WhatsApp summary\n",
+            }
+            for filename, content in existing_artifacts.items():
+                (output_dir / filename).write_text(content, encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "must include a timezone"):
+                write_six_month_review_package(output_dir, invalid_review)
+
+            for filename, content in existing_artifacts.items():
+                self.assertEqual((output_dir / filename).read_text(encoding="utf-8"), content)
+
     def tmpdir(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path

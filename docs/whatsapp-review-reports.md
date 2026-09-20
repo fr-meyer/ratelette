@@ -18,9 +18,11 @@ The message is intentionally designed for quick human scanning:
 - the local approval-package path for follow-up.
 
 Rendering fails closed unless both review write flags are exactly `false` and
-the generation timestamp includes a timezone. Fixed-price details and hold
-reason categories are bounded, with omitted details redirected to the full
-approval package. All hold-style actions, including future `*-hold`
+the generation timestamp includes a timezone. Every artifact is rendered and
+validated before package files are written, so a validation failure leaves any
+existing JSON, Markdown, and WhatsApp artifacts unchanged. Fixed-price details
+and hold reason categories are bounded, with omitted details redirected to the
+full approval package. All hold-style actions, including future `*-hold`
 classifications, contribute to the displayed held-date total.
 
 The output uses plain bullets and short sections rather than Markdown tables or
