@@ -24,30 +24,57 @@ function usage() {
   process.exit(2);
 }
 
-async function importMatching(directory, patterns) {
+async function importMatching(directory, patterns, requiredExportGroups = []) {
   let entries;
   try {
-    entries = await readdir(directory);
+    entries = (await readdir(directory)).sort();
   } catch {
     return null;
   }
   for (const pattern of patterns) {
-    const match = entries.sort().find((entry) => pattern.test(entry));
-    if (!match) {
-      continue;
+    for (const match of entries.filter((entry) => pattern.test(entry))) {
+      const loaded = await import(pathToFileURL(path.join(directory, match)).href);
+      const hasRequiredExports = requiredExportGroups.every((names) =>
+        names.some((name) => typeof loaded[name] === "function"),
+      );
+      if (hasRequiredExports) {
+        return loaded;
+      }
     }
-    return import(pathToFileURL(path.join(directory, match)).href);
   }
   return null;
 }
 
 async function loadOpenClawMcpRuntime() {
+  const runtimeExports = [["createSessionMcpRuntime", "n"]];
+  const configExports = [["listConfiguredMcpServers", "t"]];
   const runtimeModule =
-    (await importMatching("/app/dist", [/^agent-bundle-mcp-runtime.*\.js$/])) ??
-    (await importMatching("/app/node_modules/openclaw/dist/agents", [/^agent-bundle-mcp-runtime.*\.js$/]));
+    (await importMatching(
+      "/app/dist/agents",
+      [/^agent-bundle-mcp-runtime\.js$/],
+      runtimeExports,
+    )) ??
+    (await importMatching(
+      "/app/dist",
+      [/^agent-bundle-mcp-runtime(?!-(?:config|shared)(?:-|\.)).*\.(?:js|mjs)$/],
+      runtimeExports,
+    )) ??
+    (await importMatching(
+      "/app/node_modules/openclaw/dist/agents",
+      [/^agent-bundle-mcp-runtime.*\.(?:js|mjs)$/],
+      runtimeExports,
+    ));
   const configModule =
-    (await importMatching("/app/dist", [/^mcp-config-(?!normalize).*\.js$/, /^mcp-config\.js$/])) ??
-    (await importMatching("/app/node_modules/openclaw/dist", [/^mcp-config-(?!normalize).*\.js$/, /^mcp-config\.js$/]));
+    (await importMatching(
+      "/app/dist",
+      [/^mcp-config-(?!mutation|normalize).*\.(?:js|mjs)$/, /^mcp-config\.(?:js|mjs)$/],
+      configExports,
+    )) ??
+    (await importMatching(
+      "/app/node_modules/openclaw/dist",
+      [/^mcp-config-(?!mutation|normalize).*\.(?:js|mjs)$/, /^mcp-config\.(?:js|mjs)$/],
+      configExports,
+    ));
 
   const createSessionMcpRuntime = runtimeModule?.createSessionMcpRuntime ?? runtimeModule?.n;
   const listConfiguredMcpServers = configModule?.listConfiguredMcpServers ?? configModule?.t;
@@ -110,5 +137,6 @@ try {
     process.stdout.write(serialized);
   }
 } finally {
-  await runtime.dispose();
+  await runtime.dispose?.();
+  await runtime.joinCleanup?.();
 }
