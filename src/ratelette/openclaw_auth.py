@@ -64,7 +64,7 @@ def load_json_file(path: Path, *, max_bytes: int | None = None) -> Any:
 def sqlite_auth_store_candidate(path: Path) -> Path | None:
     if path.suffix == ".sqlite":
         return path
-    if path.name == "auth-profiles.json":
+    if path.name == "auth-profiles.json" and not path.exists():
         candidate = path.with_name("openclaw-agent.sqlite")
         if candidate.exists():
             return candidate
