@@ -178,6 +178,36 @@ class OpenClawAuthTests(unittest.TestCase):
         self.assertEqual(credential.value, "super-secret")
         self.assertEqual(credential.source, "auth-profile:pricelabs:le-reubell")
 
+    def test_existing_legacy_json_path_wins_over_sqlite_sibling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config_path = self.write_secret_files(root)
+            profiles_path = root / "auth-profiles.json"
+            profiles_path.write_text(
+                json.dumps(
+                    {
+                        "profiles": {
+                            "pricelabs:le-reubell": {
+                                "type": "api_key",
+                                "provider": "pricelabs",
+                                "key": "legacy-secret",
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.write_auth_store(root / "openclaw-agent.sqlite")
+
+            credential = resolve_auth_profile_credential(
+                auth_profile="pricelabs:le-reubell",
+                auth_profiles_path=profiles_path,
+                openclaw_config_path=config_path,
+            )
+
+        self.assertEqual(credential.value, "legacy-secret")
+        self.assertEqual(credential.source, "auth-profile:pricelabs:le-reubell")
+
 
 if __name__ == "__main__":
     unittest.main()
