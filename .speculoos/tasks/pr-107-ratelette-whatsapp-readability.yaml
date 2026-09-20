@@ -1,0 +1,48 @@
+id: pr-107-ratelette-whatsapp-readability
+title: Ratelette WhatsApp review readability
+status: validated
+github:
+  issue: null
+  pull_request: null
+  issue_project_item: null
+  pull_request_project_item: null
+  project_item: null
+  project_status: null
+scope:
+  - emit a dedicated WhatsApp-friendly summary for the read-only Le Reubell six-month review
+  - use short sections, human-readable labels, bullets, and compact date/range summaries
+  - expose the generated WhatsApp summary path in the runner summary artifact
+  - keep the existing read-only safety boundary and cron delivery behavior
+  - fail closed unless both write flags are exactly false and the review timestamp is timezone-aware
+  - bound detailed candidates and hold reasons while counting every hold-style action
+out_of_scope:
+  - PriceLabs, Nowistay, Airbnb, availability, min-stay, restriction, booking, or guest-message writes
+  - merging the pull request or changing production configuration
+  - installing, enabling, updating, or running an OpenClaw delivery automation
+  - changing the six-month review classification rules
+  - replacing or deleting unrelated worktree changes
+acceptance:
+  - review package generation writes six-month-review-whatsapp.txt
+  - summary.json exposes whatsapp_summary_path
+  - WhatsApp output has no raw JSON or Markdown tables and contains clear sections for approval needs, review outcome, holds, safety, and artifact path
+  - long min/max candidate sets are summarized by count and date range rather than dumped
+  - legacy and future `*-hold` categories are included in held-date and reason totals
+  - artifact generation does not send WhatsApp or install, enable, or modify an automation
+  - explicit local-only delivery policy is recorded as stop_after_review
+  - focused and full tests, compile, shell syntax, diff, and Speculoos validation pass
+  - no external publication or provider write is performed
+delivery_policy:
+  mode: stop_after_review
+  reason: local validation only; deliberate human checkpoint before any publication or merge
+documentation_impact:
+  status: updated
+  rationale: Added docs/whatsapp-review-reports.md to document the human-readable WhatsApp artifact and its safety boundary.
+validation:
+  - PYTHONPATH=src python3 -m unittest tests.test_six_month_review tests.test_cli
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests
+  - bash -n scripts/le-reubell-six-month-review-readonly.sh
+  - git diff --check
+notes:
+  - Follow-up to the already merged PR-047 review generator; created on 2026-07-23 from current dev HEAD.
+  - Tightened and rebased after merged GitHub PR #106; publication is approved but merge remains a separate gate.

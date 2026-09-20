@@ -1,13 +1,13 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-047-six-month-review-generator
+canonical_task: pr-107-ratelette-whatsapp-readability
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-047-six-month-review-generator
+  working_branch: speculoos/pr-107-ratelette-whatsapp-readability
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
@@ -37,11 +37,11 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task
-      pr-047-six-month-review-generator --validation 'PYTHONPATH=src
+      pr-107-ratelette-whatsapp-readability --validation 'PYTHONPATH=src
       python3 -m unittest discover -s tests' --validation 'python3 -m
       compileall src tests' --validation 'git diff --check' --validation
       'bash -n scripts/le-reubell-six-month-review-readonly.sh' --json
-    result: passed with no blockers for six-month review generator
+    result: passed with no blockers; 232 tests and all custom validation commands passed
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo
@@ -51,12 +51,11 @@ validation:
   no_write_code:
     status: passed
     command: manual inspection of changed files and custom grep
-    result: Six-month review generator and runner only; live evidence
-      gathering was read-only, generated approval packages with provider
-      writes disabled, and installed only a recurring read-only cron;
-      no PriceLabs writer/apply, Nowistay write, Airbnb write,
-      availability, min-stay, restriction, booking, or guest-message
-      mutation performed
+    result: WhatsApp-friendly artifact generation only; rendering fails closed
+      unless both write flags are false, and no delivery automation is
+      installed, enabled, updated, or run; no PriceLabs writer/apply,
+      Nowistay write, Airbnb write, availability, min-stay, restriction,
+      booking, or guest-message mutation performed
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
