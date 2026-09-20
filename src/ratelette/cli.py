@@ -233,6 +233,11 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Environment variable name containing the PriceLabs API key.",
             )
             command_parser.add_argument(
+                "--pricelabs-api-key-file",
+                default=env_value("PRICELABS_API_KEY_FILE"),
+                help="Read the PriceLabs API key from this private file if the environment variable is absent.",
+            )
+            command_parser.add_argument(
                 "--pricelabs-auth-profile",
                 default=env_value("PRICELABS_AUTH_PROFILE"),
                 help="OpenClaw auth profile to resolve if the PriceLabs env var is absent.",
@@ -1079,6 +1084,19 @@ def resolve_pricelabs_snapshot_credential(
 ) -> str | None:
     credential_value = os.environ.get(api_key_env)
     if credential_value:
+        return credential_value
+
+    api_key_file = (getattr(args, "pricelabs_api_key_file", None) or "").strip()
+    if api_key_file:
+        path = Path(api_key_file).expanduser()
+        try:
+            credential_value = path.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            stderr.write(f"ratelette snapshot: could not read PriceLabs API key file {path}: {exc}\n")
+            return None
+        if not credential_value:
+            stderr.write(f"ratelette snapshot: PriceLabs API key file is empty: {path}\n")
+            return None
         return credential_value
 
     auth_profile = (getattr(args, "pricelabs_auth_profile", None) or "").strip()

@@ -485,6 +485,60 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("super-secret", output)
         self.assertNotIn("super-secret", state)
 
+    def test_snapshot_pricelabs_live_reads_private_key_file_when_env_is_absent(self):
+        captured = {}
+
+        class FakePriceLabsClient:
+            def __init__(self, credentials, *, base_url, timeout=30.0):
+                captured["credential"] = credentials.credential
+
+            def snapshot(self, *, pms, listing_id, reason=False, include_neighborhood=False):
+                return {
+                    "schema_version": "ratelette.pricelabs.snapshot/v1",
+                    "listing": {"pms": pms, "id": listing_id},
+                    "listing_prices": {
+                        "prices": [
+                            {"date": "2026-12-01", "price": 180, "currency": "EUR"},
+                        ]
+                    },
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key_path = root / "pricelabs-api-key"
+            state_path = root / "pricelabs-state.json"
+            key_path.write_text("file-backed-secret\n", encoding="utf-8")
+            key_path.chmod(0o400)
+            with patch.dict(os.environ, {}, clear=True), patch(
+                "ratelette.cli.PriceLabsClient",
+                FakePriceLabsClient,
+            ):
+                code, output = self.run_cli(
+                    "snapshot",
+                    "--listing",
+                    "demo-listing",
+                    "--pricelabs-live",
+                    "--pms",
+                    "channex",
+                    "--observed-at",
+                    "2026-06-22T10:00:00Z",
+                    "--pricelabs-api-key-env",
+                    "RATELETTE_TEST_PRICELABS_KEY",
+                    "--pricelabs-api-key-file",
+                    str(key_path),
+                    "--output-state",
+                    str(state_path),
+                    "--format",
+                    "json",
+                )
+
+            state = state_path.read_text(encoding="utf-8")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["credential"], "file-backed-secret")
+        self.assertNotIn("file-backed-secret", output)
+        self.assertNotIn("file-backed-secret", state)
+
     def test_snapshot_pricelabs_live_requires_metadata_and_key(self):
         code, _output, stderr = self.run_cli_with_stderr(
             "snapshot",
