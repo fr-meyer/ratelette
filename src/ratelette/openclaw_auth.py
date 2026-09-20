@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 
 DEFAULT_OPENCLAW_CONFIG_PATH = "~/.openclaw/openclaw.json"
-DEFAULT_OPENCLAW_AUTH_PROFILES_PATH = "~/.openclaw/agents/main/agent/auth-profiles.json"
+DEFAULT_OPENCLAW_AUTH_PROFILES_PATH = "~/.openclaw/agents/main/agent/openclaw-agent.sqlite"
 DEFAULT_PRICELABS_AUTH_PROFILE = "pricelabs:le-reubell"
 OPENCLAW_HOME_ALIASES = (
     Path("/home/node/.openclaw"),
@@ -58,6 +59,46 @@ def load_json_file(path: Path, *, max_bytes: int | None = None) -> Any:
         raise OpenClawAuthError(f"could not read JSON file: {path}") from exc
     except json.JSONDecodeError as exc:
         raise OpenClawAuthError(f"invalid JSON file: {path}") from exc
+
+
+def sqlite_auth_store_candidate(path: Path) -> Path | None:
+    if path.suffix == ".sqlite":
+        return path
+    if path.name == "auth-profiles.json" and not path.exists():
+        candidate = path.with_name("openclaw-agent.sqlite")
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def load_sqlite_auth_profile_store(path: Path) -> Any:
+    try:
+        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.Error as exc:
+        raise OpenClawAuthError(f"could not read SQLite auth profile store: {path}") from exc
+    try:
+        row = connection.execute(
+            "SELECT store_json FROM auth_profile_store WHERE store_key = ? LIMIT 1",
+            ("primary",),
+        ).fetchone()
+    except sqlite3.Error as exc:
+        raise OpenClawAuthError(f"invalid SQLite auth profile store: {path}") from exc
+    finally:
+        connection.close()
+    if row is None or not isinstance(row[0], str):
+        raise OpenClawAuthError(f"SQLite auth profile store has no primary row: {path}")
+    try:
+        return json.loads(row[0])
+    except json.JSONDecodeError as exc:
+        raise OpenClawAuthError(f"invalid JSON in SQLite auth profile store: {path}") from exc
+
+
+def load_auth_profile_store(path: str | Path) -> Any:
+    localized_path = localize_openclaw_path(path)
+    sqlite_path = sqlite_auth_store_candidate(localized_path)
+    if sqlite_path is not None:
+        return load_sqlite_auth_profile_store(sqlite_path)
+    return load_json_file(localized_path)
 
 
 def resolve_json_pointer(data: Any, pointer: str) -> Any:
@@ -134,7 +175,7 @@ def resolve_auth_profile_credential(
     if not profile_name:
         raise OpenClawAuthError("auth profile name is required")
 
-    data = load_json_file(localize_openclaw_path(auth_profiles_path))
+    data = load_auth_profile_store(auth_profiles_path)
     if not isinstance(data, dict):
         raise OpenClawAuthError("auth profiles file must be a JSON object")
     profiles = data.get("profiles") if isinstance(data.get("profiles"), dict) else data

@@ -1,0 +1,39 @@
+id: pr-105-openclaw-sqlite-auth-bridge
+title: OpenClaw SQLite auth-profile bridge
+status: validated
+github:
+  issue: null
+  pull_request: null
+  issue_project_item: null
+  pull_request_project_item: null
+  project_item: null
+  project_status: null
+scope:
+  - resolve the existing SecretRef-backed `pricelabs:le-reubell` profile from OpenClaw's canonical per-agent SQLite auth store
+  - preserve legacy JSON auth-profile support for older OpenClaw installations and focused fixtures
+  - update generated/default PriceLabs read-only commands to point at the canonical main-agent SQLite store
+  - rerun the Le Reubell six-month review in read-only mode and verify both provider-write flags remain false
+out_of_scope:
+  - storing, rotating, printing, copying, or migrating the PriceLabs API key value
+  - adding the PriceLabs profile to the `franck` agent auth store
+  - PriceLabs, Nowistay, Airbnb, availability, min-stay, restriction, booking, or guest-message writes
+  - changing the review schedule or creating another cron job
+acceptance:
+  - explicit SQLite auth-store paths resolve SecretRef-backed profiles without serializing the key
+  - a missing retired `auth-profiles.json` path falls back to its canonical sibling `openclaw-agent.sqlite`
+  - an existing legacy JSON fixture still resolves
+  - missing or malformed stores fail closed without secret output
+  - default and generated read-only commands reference `openclaw-agent.sqlite`
+  - full tests, compile, shell syntax, and diff checks pass
+validation:
+  - PYTHONPATH=src python3 -m unittest tests.test_openclaw_auth tests.test_cli.CliTests.test_snapshot_pricelabs_live_resolves_openclaw_auth_profile_when_env_is_absent tests.test_scheduler_requests tests.test_daily_workflow
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall src tests
+  - bash -n scripts/le-reubell-six-month-review-readonly.sh
+  - git diff --check
+notes:
+  - Root cause observed 2026-07-18: OpenClaw 2026.7.1 imported and retired `auth-profiles.json` on 2026-07-14, but Ratelette's cron bridge still opened that JSON path. The canonical main-agent SQLite store contains the non-secret `pricelabs:le-reubell` profile and its existing file/json SecretRef.
+  - Focused auth/CLI/scheduler/workflow tests passed: 17 tests.
+  - Full suite passed: 225 tests; compileall, shell syntax, and diff checks passed.
+  - Live credential-resolution smoke passed without printing the key.
+  - Read-only six-month rerun passed at `private/le-reubell-six-month-review-20260718-210059-kst`: 185 dates, 40 min/max-only approval candidates, zero fixed-tip candidates, with both write flags false.
