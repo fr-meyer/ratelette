@@ -24,7 +24,7 @@ function usage() {
   process.exit(2);
 }
 
-async function importMatching(directory, patterns) {
+async function importMatching(directory, patterns, requiredExports = []) {
   let entries;
   try {
     entries = await readdir(directory);
@@ -36,18 +36,40 @@ async function importMatching(directory, patterns) {
     if (!match) {
       continue;
     }
-    return import(pathToFileURL(path.join(directory, match)).href);
+    const loaded = await import(pathToFileURL(path.join(directory, match)).href);
+    if (requiredExports.some((name) => typeof loaded[name] !== "function")) {
+      continue;
+    }
+    return loaded;
   }
   return null;
 }
 
 async function loadOpenClawMcpRuntime() {
   const runtimeModule =
-    (await importMatching("/app/dist", [/^agent-bundle-mcp-runtime.*\.js$/])) ??
-    (await importMatching("/app/node_modules/openclaw/dist/agents", [/^agent-bundle-mcp-runtime.*\.js$/]));
+    (await importMatching(
+      "/app/dist/agents",
+      [/^agent-bundle-mcp-runtime\.js$/],
+      ["createSessionMcpRuntime"],
+    )) ??
+    (await importMatching(
+      "/app/dist",
+      [/^agent-bundle-mcp-runtime(?!-(?:config|shared)(?:-|\.)).*\.(?:js|mjs)$/],
+    )) ??
+    (await importMatching(
+      "/app/node_modules/openclaw/dist/agents",
+      [/^agent-bundle-mcp-runtime.*\.(?:js|mjs)$/],
+    ));
   const configModule =
-    (await importMatching("/app/dist", [/^mcp-config-(?!normalize).*\.js$/, /^mcp-config\.js$/])) ??
-    (await importMatching("/app/node_modules/openclaw/dist", [/^mcp-config-(?!normalize).*\.js$/, /^mcp-config\.js$/]));
+    (await importMatching(
+      "/app/dist",
+      [/^mcp-config-(?!mutation|normalize).*\.(?:js|mjs)$/, /^mcp-config\.(?:js|mjs)$/],
+      ["listConfiguredMcpServers"],
+    )) ??
+    (await importMatching(
+      "/app/node_modules/openclaw/dist",
+      [/^mcp-config-(?!mutation|normalize).*\.(?:js|mjs)$/, /^mcp-config\.(?:js|mjs)$/],
+    ));
 
   const createSessionMcpRuntime = runtimeModule?.createSessionMcpRuntime ?? runtimeModule?.n;
   const listConfiguredMcpServers = configModule?.listConfiguredMcpServers ?? configModule?.t;
@@ -110,5 +132,6 @@ try {
     process.stdout.write(serialized);
   }
 } finally {
-  await runtime.dispose();
+  await runtime.dispose?.();
+  await runtime.joinCleanup?.();
 }
