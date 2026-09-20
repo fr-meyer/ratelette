@@ -31,6 +31,7 @@ if [[ ! -f "$RANGES_FILE" || ! -r "$RANGES_FILE" || ! -s "$RANGES_FILE" ]]; then
 fi
 
 PRICELABS_API_KEY_ENV="${PRICELABS_API_KEY_ENV:-PRICELABS_API_KEY}"
+PRICELABS_API_KEY_FILE="${PRICELABS_API_KEY_FILE:-}"
 PRICELABS_AUTH_PROFILE="${PRICELABS_AUTH_PROFILE:-pricelabs:default}"
 PRICELABS_AUTH_PROFILES_PATH="${PRICELABS_AUTH_PROFILES_PATH:-$HOME/.openclaw/agents/main/agent/openclaw-agent.sqlite}"
 OPENCLAW_CONFIG_PATH="${OPENCLAW_CONFIG_PATH:-$HOME/.openclaw/openclaw.json}"
@@ -69,6 +70,11 @@ python_json() {
   PYTHONPATH=src python3 -m ratelette.cli "$@" --format json
 }
 
+pricelabs_key_file_args=()
+if [[ -s "$PRICELABS_API_KEY_FILE" ]]; then
+  pricelabs_key_file_args+=(--pricelabs-api-key-file "$PRICELABS_API_KEY_FILE")
+fi
+
 python_json snapshot \
   --pricelabs-live \
   --listing "$LISTING_ID" \
@@ -76,6 +82,7 @@ python_json snapshot \
   --pms "$PMS" \
   --observed-at "$GENERATED_AT" \
   --pricelabs-api-key-env "$PRICELABS_API_KEY_ENV" \
+  ${pricelabs_key_file_args[@]+"${pricelabs_key_file_args[@]}"} \
   --pricelabs-auth-profile "$PRICELABS_AUTH_PROFILE" \
   --pricelabs-auth-profiles-path "$PRICELABS_AUTH_PROFILES_PATH" \
   --openclaw-config-path "$OPENCLAW_CONFIG_PATH" \
