@@ -9,7 +9,13 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Protocol
 
-from ratelette.connectors.pricelabs import DEFAULT_BASE_URL, PriceLabsCredentials, PriceLabsError, quote_path_part
+from ratelette.connectors.pricelabs import (
+    DEFAULT_BASE_URL,
+    PriceLabsClient,
+    PriceLabsCredentials,
+    PriceLabsError,
+    quote_path_part,
+)
 from ratelette.ranges import parse_date, parse_datetime, parse_money
 
 
@@ -318,6 +324,11 @@ class PriceLabsTransport(Protocol):
         ...
 
 
+class PriceLabsOverrideReader(Protocol):
+    def overrides(self, *, pms: str, listing_id: str) -> Any:
+        ...
+
+
 class UrllibPriceLabsTransport:
     def __init__(self, *, base_url: str = DEFAULT_BASE_URL) -> None:
         self.base_url = base_url.rstrip("/")
@@ -357,6 +368,7 @@ class PriceLabsOverrideWriter:
         credentials: PriceLabsCredentials,
         *,
         transport: PriceLabsTransport | None = None,
+        live_reader: PriceLabsOverrideReader | None = None,
         writes_enabled: bool = False,
         timeout: float = 30.0,
     ) -> None:
@@ -364,6 +376,7 @@ class PriceLabsOverrideWriter:
             raise ValueError("PriceLabs API key is required")
         self.credentials = credentials
         self.transport = transport or UrllibPriceLabsTransport()
+        self.live_reader = live_reader or PriceLabsClient(credentials, timeout=timeout)
         self.writes_enabled = writes_enabled
         self.timeout = timeout
 
@@ -405,11 +418,14 @@ class PriceLabsOverrideWriter:
         batch: PriceLabsClearFinalPriceKeepMinMaxBatch,
         *,
         gate: PriceLabsLiveWriteGate,
-        live_override_readback: Any = None,
     ) -> PriceLabsWriteResult:
         if not self.writes_enabled:
             raise PriceLabsWriteDisabled("PriceLabs writer is disabled")
         gate.assert_allows(batch)
+        live_override_readback = self.live_reader.overrides(
+            pms=batch.pms.strip(),
+            listing_id=batch.listing_id.strip(),
+        )
         assert_no_existing_fixed_final_for_minmax_batch(batch, live_override_readback)
         body = batch.as_body()
         path = batch.path()
