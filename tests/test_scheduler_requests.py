@@ -1,4 +1,5 @@
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -101,7 +102,7 @@ class SchedulerRequestTests(unittest.TestCase):
 
         steps = package["requests"]["daily_monitor"]["steps"]
         self.assertEqual(steps[0]["name"], "pricelabs-read-only-snapshot")
-        self.assertEqual(steps[0]["command"][:5], ["env", steps[0]["command"][1], "python3", "-m", "ratelette.cli"])
+        self.assertEqual(steps[0]["command"][:5], ["env", steps[0]["command"][1], sys.executable, "-m", "ratelette.cli"])
         self.assertTrue(steps[0]["command"][1].startswith("PYTHONPATH="))
         self.assertIn("--pricelabs-live", steps[0]["command"])
         self.assertIn("--pricelabs-auth-profile", steps[0]["command"])
@@ -227,6 +228,18 @@ class SchedulerRequestTests(unittest.TestCase):
 
         self.assertFalse(report["installable"])
         self.assertIn("bare-ratelette-command", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_validator_rejects_malformed_ratelette_commands_without_raising(self):
+        malformed_commands = ("python3", {"0": "python3"}, 7, True, [1], [""])
+        for command in malformed_commands:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
+                package = self.build_package(Path(tmp)).payload
+                package["requests"]["daily_monitor"]["steps"][0]["command"] = command
+
+                report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+                self.assertFalse(report["installable"])
+                self.assertIn("invalid-command", {issue["code"] for issue in report["issues"]})
 
     def test_readiness_validator_rejects_relative_readonly_helper_command(self):
         with tempfile.TemporaryDirectory() as tmp:
