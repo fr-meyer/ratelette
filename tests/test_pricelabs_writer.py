@@ -35,6 +35,16 @@ class FakeTransport:
         return 200, {"ok": True}
 
 
+class FakeLiveOverrideReader:
+    def __init__(self, payload):
+        self.payload = payload
+        self.calls = []
+
+    def overrides(self, *, pms, listing_id):
+        self.calls.append({"pms": pms, "listing_id": listing_id})
+        return self.payload
+
+
 def valid_gate(exact_dates=None):
     return PriceLabsLiveWriteGate(
         live_write_approved=True,
@@ -362,9 +372,20 @@ class PriceLabsWriterTests(unittest.TestCase):
 
     def test_clear_final_price_writer_uses_live_gate_and_fake_transport(self):
         transport = FakeTransport()
+        live_reader = FakeLiveOverrideReader(
+            [
+                {
+                    "date": "2026-12-24",
+                    "currency": "EUR",
+                    "min_price": 180,
+                    "max_price": 320,
+                }
+            ]
+        )
         writer = PriceLabsOverrideWriter(
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
+            live_reader=live_reader,
             writes_enabled=True,
             timeout=5,
         )
@@ -385,14 +406,6 @@ class PriceLabsWriterTests(unittest.TestCase):
         result = writer.clear_final_price_keep_minmax(
             batch,
             gate=valid_gate(),
-            live_override_readback=[
-                {
-                    "date": "2026-12-24",
-                    "currency": "EUR",
-                    "min_price": 180,
-                    "max_price": 320,
-                }
-            ],
         )
 
         self.assertEqual(result.status_code, 200)
@@ -422,12 +435,14 @@ class PriceLabsWriterTests(unittest.TestCase):
         self.assertNotIn("price_type", call["body"]["overrides"][0])
         self.assertEqual(call["headers"]["X-API-Key"], "test-secret")
         self.assertEqual(call["timeout"], 5)
+        self.assertEqual(live_reader.calls, [{"pms": "channex", "listing_id": "demo-listing"}])
 
     def test_clear_final_price_writer_requires_live_override_readback(self):
         transport = FakeTransport()
         writer = PriceLabsOverrideWriter(
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
+            live_reader=FakeLiveOverrideReader(None),
             writes_enabled=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
@@ -451,9 +466,24 @@ class PriceLabsWriterTests(unittest.TestCase):
 
     def test_clear_final_price_writer_blocks_existing_fixed_final_override(self):
         transport = FakeTransport()
+        live_reader = FakeLiveOverrideReader(
+            {
+                "overrides": [
+                    {
+                        "date": "2026-12-24",
+                        "currency": "EUR",
+                        "price": 280,
+                        "price_type": "fixed",
+                        "min_price": 180,
+                        "max_price": 320,
+                    }
+                ]
+            }
+        )
         writer = PriceLabsOverrideWriter(
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
+            live_reader=live_reader,
             writes_enabled=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
@@ -474,27 +504,30 @@ class PriceLabsWriterTests(unittest.TestCase):
             writer.clear_final_price_keep_minmax(
                 batch,
                 gate=valid_gate(),
-                live_override_readback={
-                    "overrides": [
-                        {
-                            "date": "2026-12-24",
-                            "currency": "EUR",
-                            "price": 280,
-                            "price_type": "fixed",
-                            "min_price": 180,
-                            "max_price": 320,
-                        }
-                    ]
-                },
             )
 
         self.assertEqual(transport.calls, [])
 
     def test_clear_final_price_writer_does_not_treat_listing_price_rows_as_override_readback(self):
         transport = FakeTransport()
+        live_reader = FakeLiveOverrideReader(
+            {
+                "items": [
+                    {
+                        "stay_date": "2026-12-24",
+                        "currency": "EUR",
+                        "price": 280,
+                        "source": "pricelabs-readonly",
+                        "reason": "listing price context, not override readback",
+                    }
+                ],
+                "snapshot": {"overrides": {"overrides": [{"date": "2026-12-24", "min_price": 180, "max_price": 320}]}},
+            }
+        )
         writer = PriceLabsOverrideWriter(
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
+            live_reader=live_reader,
             writes_enabled=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
@@ -514,18 +547,6 @@ class PriceLabsWriterTests(unittest.TestCase):
         writer.clear_final_price_keep_minmax(
             batch,
             gate=valid_gate(),
-            live_override_readback={
-                "items": [
-                    {
-                        "stay_date": "2026-12-24",
-                        "currency": "EUR",
-                        "price": 280,
-                        "source": "pricelabs-readonly",
-                        "reason": "listing price context, not override readback",
-                    }
-                ],
-                "snapshot": {"overrides": {"overrides": [{"date": "2026-12-24", "min_price": 180, "max_price": 320}]}},
-            },
         )
 
         self.assertEqual(len(transport.calls), 1)
@@ -594,24 +615,29 @@ class PriceLabsWriterTests(unittest.TestCase):
         for name, live_override_readback, expected_error in cases:
             with self.subTest(name=name):
                 transport = FakeTransport()
+                live_reader = FakeLiveOverrideReader(live_override_readback)
                 writer = PriceLabsOverrideWriter(
                     PriceLabsCredentials(credential="test-secret"),
                     transport=transport,
+                    live_reader=live_reader,
                     writes_enabled=True,
                 )
                 with self.assertRaisesRegex(PriceLabsWriteValidationError, expected_error):
                     writer.clear_final_price_keep_minmax(
                         batch,
                         gate=valid_gate(["2026-12-24", "2026-12-25"]),
-                        live_override_readback=live_override_readback,
                     )
                 self.assertEqual(transport.calls, [])
+                self.assertEqual(live_reader.calls, [{"pms": "channex", "listing_id": "demo-listing"}])
 
     def test_clear_final_price_writer_blocks_price_only_fixed_final_override(self):
         transport = FakeTransport()
         writer = PriceLabsOverrideWriter(
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
+            live_reader=FakeLiveOverrideReader(
+                {"overrides": [{"date": "2026-12-24", "final_price": 280}]}
+            ),
             writes_enabled=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
@@ -632,7 +658,6 @@ class PriceLabsWriterTests(unittest.TestCase):
             writer.clear_final_price_keep_minmax(
                 batch,
                 gate=valid_gate(),
-                live_override_readback={"overrides": [{"date": "2026-12-24", "final_price": 280}]},
             )
 
         self.assertEqual(transport.calls, [])
