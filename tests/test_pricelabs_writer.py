@@ -551,7 +551,7 @@ class PriceLabsWriterTests(unittest.TestCase):
 
         self.assertEqual(len(transport.calls), 1)
 
-    def test_clear_final_price_writer_requires_one_authoritative_row_per_batch_date(self):
+    def test_clear_final_price_writer_accepts_authoritative_empty_or_sparse_readback(self):
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
             listing_id="demo-listing",
             pms="channex",
@@ -573,12 +573,52 @@ class PriceLabsWriterTests(unittest.TestCase):
             ],
         )
         cases = (
-            ("empty", {"overrides": []}, "missing dates 2026-12-24, 2026-12-25"),
+            ("empty", {"overrides": []}),
             (
                 "missing",
                 {"overrides": [{"date": "2026-12-24", "min_price": 180, "max_price": 320}]},
-                "missing dates 2026-12-25",
             ),
+        )
+
+        for name, live_override_readback in cases:
+            with self.subTest(name=name):
+                transport = FakeTransport()
+                live_reader = FakeLiveOverrideReader(live_override_readback)
+                writer = PriceLabsOverrideWriter(
+                    PriceLabsCredentials(credential="test-secret"),
+                    transport=transport,
+                    live_reader=live_reader,
+                    writes_enabled=True,
+                )
+                writer.clear_final_price_keep_minmax(
+                    batch,
+                    gate=valid_gate(["2026-12-24", "2026-12-25"]),
+                )
+                self.assertEqual(len(transport.calls), 1)
+                self.assertEqual(live_reader.calls, [{"pms": "channex", "listing_id": "demo-listing"}])
+
+    def test_clear_final_price_writer_rejects_duplicate_malformed_or_unrecognized_rows(self):
+        batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo-listing",
+            pms="channex",
+            overrides=[
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-24",
+                    currency="EUR",
+                    min_price="180",
+                    max_price="320",
+                    reason="no Airbnb tip; keep min/max only",
+                ),
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-25",
+                    currency="EUR",
+                    min_price="190",
+                    max_price="330",
+                    reason="no Airbnb tip; keep min/max only",
+                ),
+            ],
+        )
+        cases = (
             (
                 "duplicate",
                 {
