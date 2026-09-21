@@ -629,10 +629,8 @@ def airbnb_tip_is_newer(candidate: AirbnbTipState, current: AirbnbTipState) -> b
         if candidate.captured_at != current.captured_at:
             return candidate.captured_at > current.captured_at
         return True
-    if candidate.captured_at is not None:
-        return True
-    if current.captured_at is not None:
-        return False
+    # Mixed or absent timestamps are not comparable. Preserve the file's
+    # chronological override contract by letting the later row win.
     return True
 
 
