@@ -19,12 +19,32 @@ APPROVAL_PACKAGE_SCHEMA = "ratelette.six_month_review_approval_package/v1"
 
 ACTION_FIXED_TIP_CANDIDATE = "fixed-tip-candidate"
 ACTION_FIXED_TIP_ALREADY_SET = "fixed-tip-already-set"
+ACTION_FIXED_FINAL_HOLD = "fixed-final-hold"
 ACTION_MINMAX_ONLY_CANDIDATE = "minmax-only-candidate"
 ACTION_HOLD = "hold"
 ACTION_NO_ACTION = "no-action"
 
 WRITE_SHAPE_FIXED_FINAL = "fixed-final"
 WRITE_SHAPE_MINMAX_ONLY = "minmax-only"
+
+FIXED_FINAL_AIRBNB_TIP_PROVENANCE_MARKERS = (
+    "airbnb price-tip",
+    "airbnb tip",
+    "screenshot-backed",
+    "screenshot tip",
+    "screenshot-tip",
+    "visible-tip",
+    "green airbnb tip",
+)
+FIXED_FINAL_NO_AIRBNB_TIP_MARKERS = (
+    "no airbnb tip",
+    "without airbnb tip",
+    "without current airbnb tip",
+)
+
+
+class ApprovalPackageValidationError(ValueError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -99,6 +119,7 @@ class AirbnbTipState:
     price_tip: Decimal
     currency: str | None
     evidence_ref: str
+    captured_at: datetime | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -106,6 +127,7 @@ class AirbnbTipState:
             "price_tip": str(self.price_tip),
             "currency": self.currency,
             "evidence_ref": self.evidence_ref,
+            "captured_at": self.captured_at.isoformat() if self.captured_at else None,
         }
 
 
@@ -186,6 +208,7 @@ class SixMonthReview:
             item for item in self.items
             if item.action in {ACTION_FIXED_TIP_CANDIDATE, ACTION_MINMAX_ONLY_CANDIDATE}
         ]
+        validate_approval_candidates(candidates)
         return {
             "schema_version": APPROVAL_PACKAGE_SCHEMA,
             "mode": "review-only",
@@ -203,6 +226,10 @@ class SixMonthReview:
                 "fixed_tip_candidates": sum(1 for item in candidates if item.action == ACTION_FIXED_TIP_CANDIDATE),
                 "minmax_only_candidates": sum(1 for item in candidates if item.action == ACTION_MINMAX_ONLY_CANDIDATE),
                 "total_candidates": len(candidates),
+                "fixed_final_candidates_blocked": 0,
+                "clean_minmax_only_candidates": sum(
+                    1 for item in candidates if item.action == ACTION_MINMAX_ONLY_CANDIDATE
+                ),
             },
             "approval_boundary": {
                 "requires_exact_dates": True,
@@ -245,7 +272,7 @@ def build_six_month_review(
         raise ValueError("end_date must be on or after start_date")
 
     ranges_by_date = {item.stay_date: item for item in local_ranges if item.listing_id == listing}
-    tips_by_date = {item.stay_date: item for item in airbnb_tips}
+    tips_by_date = select_latest_airbnb_tips(airbnb_tips)
     pricelabs_by_date = merge_pricelabs_state(pricelabs_state)
     nowistay_by_date = load_nowistay_index(nowistay_state)
 
@@ -318,7 +345,7 @@ def classify_review_date(
         if (
             pricelabs.override_price is not None
             and pricelabs.override_price == airbnb_tip.price_tip
-            and normalize_text(pricelabs.override_price_type) == "fixed"
+            and pricelabs_has_fixed_final_price(pricelabs)
         ):
             return SixMonthReviewItem(
                 listing_id=listing_id,
@@ -370,8 +397,6 @@ def classify_review_date(
             ["missing-local-range"],
         )
 
-    if pricelabs.override_price is not None and normalize_text(pricelabs.override_price_type) == "fixed":
-        flags.append("existing-fixed-final-price-without-current-airbnb-tip")
     if pricelabs.effective_price is not None:
         if pricelabs.effective_price < local_range.local_min:
             flags.append("effective-price-below-local-min")
@@ -380,6 +405,29 @@ def classify_review_date(
 
     min_matches = pricelabs.override_min_price == local_range.local_min
     max_matches = pricelabs.override_max_price == local_range.local_max
+    if pricelabs_has_fixed_final_price(pricelabs):
+        flags.append("existing-fixed-final-price-without-current-airbnb-tip")
+        if pricelabs_reason_has_airbnb_tip_provenance(pricelabs.reason):
+            flags.append("airbnb-tip-provenance-in-pricelabs-note")
+            reason = "existing-fixed-final-price-hold-airbnb-tip-provenance"
+        else:
+            flags.append("no-airbnb-tip-provenance-in-pricelabs-note")
+            reason = "existing-fixed-final-price-hold-no-airbnb-tip-provenance"
+        if min_matches and max_matches:
+            reason = "existing-fixed-final-minmax-range-matches-local-range"
+        return SixMonthReviewItem(
+            listing_id=listing_id,
+            stay_date=stay_date,
+            action=ACTION_FIXED_FINAL_HOLD,
+            write_shape=None,
+            flags=sorted(set(flags)),
+            reason=reason,
+            pricelabs=pricelabs,
+            nowistay=nowistay,
+            local_range=local_range,
+            airbnb_tip=None,
+        )
+
     if not (min_matches and max_matches):
         return SixMonthReviewItem(
             listing_id=listing_id,
@@ -431,6 +479,31 @@ def held_item(
         nowistay=nowistay,
         local_range=local_range,
         airbnb_tip=airbnb_tip,
+    )
+
+
+def validate_approval_candidates(candidates: list[SixMonthReviewItem]) -> None:
+    minmax_candidates = [item for item in candidates if item.action == ACTION_MINMAX_ONLY_CANDIDATE]
+    fixed_final_in_minmax = [
+        item for item in minmax_candidates
+        if item.pricelabs is not None and pricelabs_has_fixed_final_price(item.pricelabs)
+    ]
+    if not fixed_final_in_minmax:
+        return
+    fixed_dates = [item.stay_date.isoformat() for item in fixed_final_in_minmax]
+    non_airbnb_provenance_dates = [
+        item.stay_date.isoformat()
+        for item in fixed_final_in_minmax
+        if item.pricelabs is not None and not pricelabs_reason_has_airbnb_tip_provenance(item.pricelabs.reason)
+    ]
+    raise ApprovalPackageValidationError(
+        "approval package blocked: minmax-only candidates contain existing fixed final PriceLabs overrides; "
+        f"total_candidates={len(candidates)}; "
+        f"minmax_candidates_total={len(minmax_candidates)}; "
+        f"fixed_final_in_minmax={len(fixed_final_in_minmax)}; "
+        f"clean_minmax_candidates={len(minmax_candidates) - len(fixed_final_in_minmax)}; "
+        f"fixed_final_dates={fixed_dates}; "
+        f"non_airbnb_tip_provenance_fixed_final_dates={non_airbnb_provenance_dates}"
     )
 
 
@@ -536,9 +609,29 @@ def load_airbnb_tips_file(path: str | Path) -> list[AirbnbTipState]:
                 price_tip=item.price_tip,
                 currency=item.currency,
                 evidence_ref=item.screenshot_ref or f"{source}#{item.date}",
+                captured_at=parse_datetime(item.captured_at, "captured_at") if item.captured_at else None,
             )
         )
     return tips
+
+
+def select_latest_airbnb_tips(airbnb_tips: Iterable[AirbnbTipState]) -> dict[date, AirbnbTipState]:
+    by_date: dict[date, AirbnbTipState] = {}
+    for tip in airbnb_tips:
+        current = by_date.get(tip.stay_date)
+        if current is None or airbnb_tip_is_newer(tip, current):
+            by_date[tip.stay_date] = tip
+    return by_date
+
+
+def airbnb_tip_is_newer(candidate: AirbnbTipState, current: AirbnbTipState) -> bool:
+    if candidate.captured_at is not None and current.captured_at is not None:
+        if candidate.captured_at != current.captured_at:
+            return candidate.captured_at > current.captured_at
+        return True
+    # Mixed or absent timestamps are not comparable. Preserve the file's
+    # chronological override contract by letting the later row win.
+    return True
 
 
 def merge_pricelabs_state(payload: dict[str, Any]) -> dict[date, PriceLabsDateState]:
@@ -618,6 +711,19 @@ def is_closed_or_booked(pricelabs: PriceLabsDateState, nowistay: NowistayDateSta
     return any(token in status_text for token in ("booked", "unavailable", "blocked", "closed"))
 
 
+def pricelabs_has_fixed_final_price(pricelabs: PriceLabsDateState) -> bool:
+    return pricelabs.override_price is not None and normalize_text(pricelabs.override_price_type) == "fixed"
+
+
+def pricelabs_reason_has_airbnb_tip_provenance(reason: str | None) -> bool:
+    text = normalize_text(reason)
+    if text is None:
+        return False
+    if any(marker in text for marker in FIXED_FINAL_NO_AIRBNB_TIP_MARKERS):
+        return False
+    return any(marker in text for marker in FIXED_FINAL_AIRBNB_TIP_PROVENANCE_MARKERS)
+
+
 def write_six_month_review_package(output_dir: str | Path, review: SixMonthReview) -> dict[str, Any]:
     root = Path(output_dir).expanduser().resolve()
     review_payload = review.as_dict()
@@ -660,6 +766,25 @@ def render_six_month_review_json(review: SixMonthReview) -> str:
     return json.dumps(review.as_dict(), indent=2, sort_keys=True) + "\n"
 
 
+ACTION_LABELS = {
+    ACTION_FIXED_TIP_CANDIDATE: "Fixed-tip candidates",
+    ACTION_MINMAX_ONLY_CANDIDATE: "Min/max-only candidates",
+    ACTION_FIXED_TIP_ALREADY_SET: "Tips already set",
+    ACTION_FIXED_FINAL_HOLD: "Fixed-final holds",
+    ACTION_HOLD: "Other holds",
+    ACTION_NO_ACTION: "No action",
+}
+
+REASON_LABELS = {
+    "closed-or-booked": "Closed/booked date",
+    "closed-or-booked-date-reviewed-held": "Closed/booked date",
+    "existing-fixed-final-price-hold-airbnb-tip-provenance": "Existing fixed price, awaiting Airbnb-tip provenance",
+    "existing-fixed-final-price-hold-no-airbnb-tip-provenance": "Existing fixed price without Airbnb-tip provenance",
+    "missing-local-range": "Missing local range",
+    "existing-fixed-final-minmax-range-matches-local-range": "Existing fixed price with matching min/max range",
+}
+
+
 def render_six_month_review_text(review: SixMonthReview) -> str:
     payload = review.as_dict()
     counts = payload["summary"]["counts"]
@@ -675,17 +800,13 @@ def render_six_month_review_text(review: SixMonthReview) -> str:
         ACTION_FIXED_TIP_CANDIDATE,
         ACTION_MINMAX_ONLY_CANDIDATE,
         ACTION_FIXED_TIP_ALREADY_SET,
+        ACTION_FIXED_FINAL_HOLD,
         ACTION_HOLD,
         ACTION_NO_ACTION,
     ]:
         lines.append(f"{action}: {counts.get(action, 0)}")
     return "\n".join(lines) + "\n"
 
-
-REASON_LABELS = {
-    "closed-or-booked-date-reviewed-held": "Closed/booked date",
-    "missing-local-range": "Missing local range",
-}
 
 WHATSAPP_FIXED_CANDIDATE_LIMIT = 10
 WHATSAPP_HOLD_REASON_LIMIT = 8
@@ -724,11 +845,11 @@ def render_six_month_review_whatsapp(review: SixMonthReview, *, approval_package
     else:
         lines.append("• Fixed Airbnb-tip prices: none")
 
-    lines.append(
-        format_minmax_candidate_summary(minmax_candidates)
-        if minmax_candidates
-        else "• Min/max-only candidates: none"
-    )
+    if minmax_candidates:
+        lines.append(format_minmax_candidate_summary(minmax_candidates))
+    else:
+        lines.append("• Min/max-only candidates: none")
+
     lines.extend([
         "",
         "*Review outcome*",
@@ -736,6 +857,7 @@ def render_six_month_review_whatsapp(review: SixMonthReview, *, approval_package
         f"• Held dates: {len(held_items)}",
         f"• No action: {counts.get(ACTION_NO_ACTION, 0)}",
     ])
+
     if hold_counts:
         lines.extend(["", "*Why dates are held*"])
         sorted_reasons = sorted(hold_counts.items(), key=lambda item: (-item[1], item[0]))
@@ -784,10 +906,13 @@ def format_review_datetime(value: datetime) -> str:
 def format_money(value: Decimal | None, currency: str | None) -> str:
     if value is None:
         return "n/a"
-    amount = format(value.normalize(), "f")
+    normalized = value.normalize()
+    amount = format(normalized, "f")
     if currency == "EUR":
         return f"€{amount}"
-    return f"{amount} {currency}" if currency else amount
+    if currency:
+        return f"{amount} {currency}"
+    return amount
 
 
 def format_minmax_candidate_summary(candidates: list[SixMonthReviewItem]) -> str:
@@ -802,10 +927,7 @@ def format_minmax_candidate_summary(candidates: list[SixMonthReviewItem]) -> str
         return "\n".join(lines)
     first = min(item.stay_date for item in candidates)
     last = max(item.stay_date for item in candidates)
-    return (
-        f"• Min/max-only candidates: {len(candidates)} dates "
-        f"({first.isoformat()} → {last.isoformat()}); see approval package for exact ranges"
-    )
+    return f"• Min/max-only candidates: {len(candidates)} dates ({first.isoformat()} → {last.isoformat()}); see approval package for exact ranges"
 
 
 def add_months(value: date, months: int) -> date:
