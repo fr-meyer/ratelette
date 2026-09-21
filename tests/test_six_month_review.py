@@ -317,6 +317,33 @@ class SixMonthReviewTests(unittest.TestCase):
         self.assertEqual(approval["summary"]["minmax_only_candidates"], 0)
         self.assertEqual(approval["summary"]["clean_minmax_only_candidates"], 0)
 
+    def test_later_undated_airbnb_tip_supersedes_timestamped_earlier_row(self):
+        with self.tmpdir() as tmp:
+            tips_path = tmp / "tips.csv"
+            tips_path.write_text(
+                "date,price_tip,currency,captured_at,screenshot_ref,note\n"
+                "2026-07-12,100,EUR,2026-07-10T12:00:00Z,shot#dated,earlier timestamped row\n"
+                "2026-07-12,95,EUR,,shot#undated,later legacy row\n",
+                encoding="utf-8",
+            )
+            review = build_six_month_review(
+                listing_id=LISTING_ID,
+                property_id="2776",
+                pricelabs_state=self.pricelabs_state(),
+                nowistay_state=self.nowistay_state(),
+                local_ranges=self.ranges(tmp),
+                airbnb_tips=load_airbnb_tips_file(tips_path),
+                start_date="2026-07-12",
+                end_date="2026-07-12",
+                generated_at="2026-07-13T13:00:00Z",
+            )
+
+        item = review.items[0]
+        self.assertEqual(item.action, ACTION_FIXED_TIP_CANDIDATE)
+        self.assertEqual(str(item.proposed_price), "95")
+        self.assertEqual(item.airbnb_tip.evidence_ref, "shot#undated")
+        self.assertIsNone(item.airbnb_tip.captured_at)
+
     def test_regression_135_split_excludes_existing_fixed_final_from_minmax_package(self):
         start_date = "2026-07-01"
         dates = [f"2026-{month:02d}-{day:02d}" for month, day in month_days(135, start_month=7)]
