@@ -414,18 +414,7 @@ def classify_review_date(
             flags.append("no-airbnb-tip-provenance-in-pricelabs-note")
             reason = "existing-fixed-final-price-hold-no-airbnb-tip-provenance"
         if min_matches and max_matches:
-            return SixMonthReviewItem(
-                listing_id=listing_id,
-                stay_date=stay_date,
-                action=ACTION_NO_ACTION,
-                write_shape=None,
-                flags=sorted(set(flags)),
-                reason="existing-fixed-final-minmax-range-matches-local-range",
-                pricelabs=pricelabs,
-                nowistay=nowistay,
-                local_range=local_range,
-                airbnb_tip=None,
-            )
+            reason = "existing-fixed-final-minmax-range-matches-local-range"
         return SixMonthReviewItem(
             listing_id=listing_id,
             stay_date=stay_date,

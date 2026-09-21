@@ -401,6 +401,52 @@ class SixMonthReviewTests(unittest.TestCase):
             )
         )
 
+    def test_fixed_final_with_matching_minmax_is_still_held_for_separate_handling(self):
+        stay_date = "2026-09-16"
+        review = build_six_month_review(
+            listing_id=LISTING_ID,
+            pricelabs_state={
+                "items": [{"stay_date": stay_date, "currency": "EUR", "price": "120"}],
+                "snapshot": {
+                    "overrides": {
+                        "overrides": [
+                            {
+                                "date": stay_date,
+                                "currency": "EUR",
+                                "price": "120",
+                                "price_type": "fixed",
+                                "min_price": "100",
+                                "max_price": "160",
+                            }
+                        ]
+                    }
+                },
+            },
+            nowistay_state={"items": [{"stay_date": stay_date, "available": True}]},
+            local_ranges=[
+                LocalRangeState(
+                    listing_id=LISTING_ID,
+                    stay_date=stay_date_from_text(stay_date),
+                    currency="EUR",
+                    local_min=Decimal("100"),
+                    target=Decimal("120"),
+                    local_max=Decimal("160"),
+                    evidence_ref="fixture",
+                    source="fixture",
+                )
+            ],
+            start_date=stay_date,
+            end_date=stay_date,
+            generated_at="2026-09-15T00:00:00Z",
+        )
+
+        item = review.items[0]
+        self.assertEqual(item.action, ACTION_FIXED_FINAL_HOLD)
+        self.assertIsNone(item.write_shape)
+        self.assertEqual(item.reason, "existing-fixed-final-minmax-range-matches-local-range")
+        self.assertIn("existing-fixed-final-price-without-current-airbnb-tip", item.flags)
+        self.assertEqual(review.approval_package()["summary"]["total_candidates"], 0)
+
     def test_approval_package_blocks_bad_minmax_candidate_with_fixed_final_details(self):
         fixed = SixMonthReviewItem(
             listing_id=LISTING_ID,

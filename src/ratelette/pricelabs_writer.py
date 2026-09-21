@@ -598,35 +598,85 @@ def assert_no_existing_fixed_final_for_minmax_batch(
             "min/max-only writes require fresh live PriceLabs override readback before transport"
         )
     batch_dates = set(batch.dates())
-    fixed_final_dates = sorted(
-        date
-        for row in iter_live_override_rows(live_override_readback)
-        if (date := override_row_date(row)) in batch_dates and override_row_has_fixed_final_price(row)
-    )
+    rows = authoritative_live_override_rows(live_override_readback)
+    rows_by_date: dict[str, list[dict[str, Any]]] = {}
+    malformed_rows: list[str] = []
+    fixed_final_dates: list[str] = []
+    for index, row in enumerate(rows):
+        date = override_row_date(row)
+        if date is None:
+            malformed_rows.append(f"row {index + 1} has a missing or invalid date")
+            continue
+        if not has_live_override_shape(row):
+            malformed_rows.append(f"row {index + 1} for {date} has no recognized override fields")
+            continue
+        try:
+            for key in ("price", "final_price", "listing_price", "min_price", "max_price"):
+                if has_value(row.get(key)):
+                    parse_money(row[key], key)
+            has_fixed_final = override_row_has_fixed_final_price(row)
+        except ValueError as exc:
+            malformed_rows.append(f"row {index + 1} for {date} is malformed: {exc}")
+            continue
+        rows_by_date.setdefault(date, []).append(row)
+        if date in batch_dates and has_fixed_final:
+            fixed_final_dates.append(date)
+
+    missing_dates = sorted(batch_dates - rows_by_date.keys())
+    duplicate_dates = sorted(date for date, date_rows in rows_by_date.items() if len(date_rows) != 1)
+    if malformed_rows or missing_dates or duplicate_dates:
+        details: list[str] = []
+        if missing_dates:
+            details.append("missing dates " + ", ".join(missing_dates))
+        if duplicate_dates:
+            details.append("duplicate dates " + ", ".join(duplicate_dates))
+        if malformed_rows:
+            details.append("; ".join(malformed_rows))
+        raise PriceLabsWriteValidationError(
+            "min/max-only write refused: live PriceLabs override readback must contain exactly one "
+            "authoritative valid row for every batch date; " + "; ".join(details)
+        )
     if fixed_final_dates:
         raise PriceLabsWriteValidationError(
             "min/max-only write refused: existing fixed final PriceLabs override present for dates "
-            + ", ".join(fixed_final_dates)
+            + ", ".join(sorted(set(fixed_final_dates)))
         )
 
 
-def iter_live_override_rows(payload: Any) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
+def authoritative_live_override_rows(payload: Any, *, path: str = "readback") -> list[dict[str, Any]]:
     if isinstance(payload, list):
-        for item in payload:
-            if isinstance(item, dict):
-                rows.extend(iter_live_override_rows(item))
+        rows: list[dict[str, Any]] = []
+        for index, item in enumerate(payload):
+            if not isinstance(item, dict):
+                raise PriceLabsWriteValidationError(
+                    f"min/max-only write refused: {path}[{index}] is not an override row"
+                )
+            if any(key in item for key in ("date", "stay_date", "day")):
+                rows.append(item)
+            else:
+                rows.extend(authoritative_live_override_rows(item, path=f"{path}[{index}]"))
         return rows
     if not isinstance(payload, dict):
-        return rows
-    if has_live_override_shape(payload):
-        rows.append(payload)
-        return rows
-    for key in ("overrides", "data", "items", "rows", "dates", "snapshot"):
-        value = payload.get(key)
-        if isinstance(value, (dict, list)):
-            rows.extend(iter_live_override_rows(value))
-    return rows
+        raise PriceLabsWriteValidationError(
+            f"min/max-only write refused: {path} is not a PriceLabs override payload"
+        )
+    if any(key in payload for key in ("date", "stay_date", "day")):
+        return [payload]
+
+    # Prefer the explicit override snapshot over sibling listing-price `items`.
+    # Listing-price rows describe effective prices, not stored override state.
+    for key in ("overrides", "snapshot", "data", "rows", "dates", "items"):
+        if key not in payload:
+            continue
+        value = payload[key]
+        if not isinstance(value, (dict, list)):
+            raise PriceLabsWriteValidationError(
+                f"min/max-only write refused: {path}.{key} is not an override container"
+            )
+        return authoritative_live_override_rows(value, path=f"{path}.{key}")
+    raise PriceLabsWriteValidationError(
+        f"min/max-only write refused: {path} has no recognized PriceLabs override rows"
+    )
 
 
 def override_row_date(row: dict[str, Any]) -> str | None:
@@ -643,15 +693,25 @@ def override_row_date(row: dict[str, Any]) -> str | None:
 def has_live_override_shape(row: dict[str, Any]) -> bool:
     if override_row_date(row) is None:
         return False
-    return any(has_value(row.get(key)) for key in ("price_type", "min_price", "max_price", "min_price_type", "max_price_type"))
+    return any(
+        has_value(row.get(key))
+        for key in (
+            "price",
+            "final_price",
+            "listing_price",
+            "min_price",
+            "max_price",
+        )
+    )
 
 
 def override_row_has_fixed_final_price(row: dict[str, Any]) -> bool:
-    try:
-        price = money_from_mapping(row, ("price", "final_price", "listing_price"), "price")
-    except ValueError:
-        return False
-    if price in (None, Decimal("0")):
+    prices = [
+        parse_money(row[key], key)
+        for key in ("price", "final_price", "listing_price")
+        if has_value(row.get(key))
+    ]
+    if not prices or all(price == Decimal("0") for price in prices):
         return False
     price_type = normalized_optional_string(row.get("price_type"))
     return price_type in (None, "fixed")
