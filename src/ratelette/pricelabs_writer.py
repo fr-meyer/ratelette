@@ -405,10 +405,12 @@ class PriceLabsOverrideWriter:
         batch: PriceLabsClearFinalPriceKeepMinMaxBatch,
         *,
         gate: PriceLabsLiveWriteGate,
+        live_override_readback: Any = None,
     ) -> PriceLabsWriteResult:
         if not self.writes_enabled:
             raise PriceLabsWriteDisabled("PriceLabs writer is disabled")
         gate.assert_allows(batch)
+        assert_no_existing_fixed_final_for_minmax_batch(batch, live_override_readback)
         body = batch.as_body()
         path = batch.path()
         status_code, response = self.transport.request(
@@ -585,6 +587,74 @@ def classify_minmax_only_readback(
         computed_price=computed_price,
         price_type=price_type,
     )
+
+
+def assert_no_existing_fixed_final_for_minmax_batch(
+    batch: PriceLabsClearFinalPriceKeepMinMaxBatch,
+    live_override_readback: Any,
+) -> None:
+    if live_override_readback is None:
+        raise PriceLabsWriteValidationError(
+            "min/max-only writes require fresh live PriceLabs override readback before transport"
+        )
+    batch_dates = set(batch.dates())
+    fixed_final_dates = sorted(
+        date
+        for row in iter_live_override_rows(live_override_readback)
+        if (date := override_row_date(row)) in batch_dates and override_row_has_fixed_final_price(row)
+    )
+    if fixed_final_dates:
+        raise PriceLabsWriteValidationError(
+            "min/max-only write refused: existing fixed final PriceLabs override present for dates "
+            + ", ".join(fixed_final_dates)
+        )
+
+
+def iter_live_override_rows(payload: Any) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    if isinstance(payload, list):
+        for item in payload:
+            if isinstance(item, dict):
+                rows.extend(iter_live_override_rows(item))
+        return rows
+    if not isinstance(payload, dict):
+        return rows
+    if has_live_override_shape(payload):
+        rows.append(payload)
+        return rows
+    for key in ("overrides", "data", "items", "rows", "dates", "snapshot"):
+        value = payload.get(key)
+        if isinstance(value, (dict, list)):
+            rows.extend(iter_live_override_rows(value))
+    return rows
+
+
+def override_row_date(row: dict[str, Any]) -> str | None:
+    for key in ("date", "stay_date", "day"):
+        value = row.get(key)
+        if has_value(value):
+            try:
+                return parse_date(str(value), key).isoformat()
+            except ValueError:
+                return None
+    return None
+
+
+def has_live_override_shape(row: dict[str, Any]) -> bool:
+    if override_row_date(row) is None:
+        return False
+    return any(has_value(row.get(key)) for key in ("price_type", "min_price", "max_price", "min_price_type", "max_price_type"))
+
+
+def override_row_has_fixed_final_price(row: dict[str, Any]) -> bool:
+    try:
+        price = money_from_mapping(row, ("price", "final_price", "listing_price"), "price")
+    except ValueError:
+        return False
+    if price in (None, Decimal("0")):
+        return False
+    price_type = normalized_optional_string(row.get("price_type"))
+    return price_type in (None, "fixed")
 
 
 def optional_money(value: Any, name: str) -> Decimal | None:

@@ -382,7 +382,18 @@ class PriceLabsWriterTests(unittest.TestCase):
             ],
         )
 
-        result = writer.clear_final_price_keep_minmax(batch, gate=valid_gate())
+        result = writer.clear_final_price_keep_minmax(
+            batch,
+            gate=valid_gate(),
+            live_override_readback=[
+                {
+                    "date": "2026-12-24",
+                    "currency": "EUR",
+                    "min_price": 180,
+                    "max_price": 320,
+                }
+            ],
+        )
 
         self.assertEqual(result.status_code, 200)
         self.assertEqual(len(transport.calls), 1)
@@ -411,6 +422,113 @@ class PriceLabsWriterTests(unittest.TestCase):
         self.assertNotIn("price_type", call["body"]["overrides"][0])
         self.assertEqual(call["headers"]["X-API-Key"], "test-secret")
         self.assertEqual(call["timeout"], 5)
+
+    def test_clear_final_price_writer_requires_live_override_readback(self):
+        transport = FakeTransport()
+        writer = PriceLabsOverrideWriter(
+            PriceLabsCredentials(credential="test-secret"),
+            transport=transport,
+            writes_enabled=True,
+        )
+        batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo-listing",
+            pms="channex",
+            overrides=[
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-24",
+                    currency="EUR",
+                    min_price="180",
+                    max_price="320",
+                    reason="no Airbnb tip; keep min/max only",
+                )
+            ],
+        )
+
+        with self.assertRaisesRegex(PriceLabsWriteValidationError, "fresh live PriceLabs override readback"):
+            writer.clear_final_price_keep_minmax(batch, gate=valid_gate())
+
+        self.assertEqual(transport.calls, [])
+
+    def test_clear_final_price_writer_blocks_existing_fixed_final_override(self):
+        transport = FakeTransport()
+        writer = PriceLabsOverrideWriter(
+            PriceLabsCredentials(credential="test-secret"),
+            transport=transport,
+            writes_enabled=True,
+        )
+        batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo-listing",
+            pms="channex",
+            overrides=[
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-24",
+                    currency="EUR",
+                    min_price="180",
+                    max_price="320",
+                    reason="no Airbnb tip; keep min/max only",
+                )
+            ],
+        )
+
+        with self.assertRaisesRegex(PriceLabsWriteValidationError, "existing fixed final PriceLabs override"):
+            writer.clear_final_price_keep_minmax(
+                batch,
+                gate=valid_gate(),
+                live_override_readback={
+                    "overrides": [
+                        {
+                            "date": "2026-12-24",
+                            "currency": "EUR",
+                            "price": 280,
+                            "price_type": "fixed",
+                            "min_price": 180,
+                            "max_price": 320,
+                        }
+                    ]
+                },
+            )
+
+        self.assertEqual(transport.calls, [])
+
+    def test_clear_final_price_writer_does_not_treat_listing_price_rows_as_override_readback(self):
+        transport = FakeTransport()
+        writer = PriceLabsOverrideWriter(
+            PriceLabsCredentials(credential="test-secret"),
+            transport=transport,
+            writes_enabled=True,
+        )
+        batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo-listing",
+            pms="channex",
+            overrides=[
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-24",
+                    currency="EUR",
+                    min_price="180",
+                    max_price="320",
+                    reason="no Airbnb tip; keep min/max only",
+                )
+            ],
+        )
+
+        writer.clear_final_price_keep_minmax(
+            batch,
+            gate=valid_gate(),
+            live_override_readback={
+                "items": [
+                    {
+                        "stay_date": "2026-12-24",
+                        "currency": "EUR",
+                        "price": 280,
+                        "source": "pricelabs-readonly",
+                        "reason": "listing price context, not override readback",
+                    }
+                ],
+                "snapshot": {"overrides": {"overrides": [{"date": "2026-12-24", "min_price": 180, "max_price": 320}]}},
+            },
+        )
+
+        self.assertEqual(len(transport.calls), 1)
 
     def test_minmax_readback_classifies_clean_minmax_only_state(self):
         classification = classify_minmax_only_readback(
