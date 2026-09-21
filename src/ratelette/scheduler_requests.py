@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
@@ -394,7 +395,7 @@ def ratelette_cli_command_prefix() -> list[str]:
     return [
         "env",
         f"PYTHONPATH={DEFAULT_RATELETTE_SRC}",
-        "python3",
+        sys.executable,
         "-m",
         "ratelette.cli",
     ]
@@ -710,13 +711,26 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
         )
     if kind == "ratelette-command":
         command = step.get("command")
-        if not command:
+        if command is None:
             issues.append(
                 {
                     "code": "missing-command",
                     "request_id": request_id,
                     "step": name,
                     "message": "ratelette-command step must include a command",
+                }
+            )
+        elif (
+            not isinstance(command, list)
+            or not command
+            or any(not isinstance(part, str) or not part for part in command)
+        ):
+            issues.append(
+                {
+                    "code": "invalid-command",
+                    "request_id": request_id,
+                    "step": name,
+                    "message": "ratelette-command step command must be a non-empty list of non-empty strings",
                 }
             )
         elif command[0] == "ratelette":
