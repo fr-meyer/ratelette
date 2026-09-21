@@ -1,4 +1,5 @@
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -101,6 +102,8 @@ class SchedulerRequestTests(unittest.TestCase):
 
         steps = package["requests"]["daily_monitor"]["steps"]
         self.assertEqual(steps[0]["name"], "pricelabs-read-only-snapshot")
+        self.assertEqual(steps[0]["command"][:5], ["env", steps[0]["command"][1], sys.executable, "-m", "ratelette.cli"])
+        self.assertTrue(steps[0]["command"][1].startswith("PYTHONPATH="))
         self.assertIn("--pricelabs-live", steps[0]["command"])
         self.assertIn("--pricelabs-auth-profile", steps[0]["command"])
         self.assertIn("pricelabs:default", steps[0]["command"])
@@ -128,10 +131,14 @@ class SchedulerRequestTests(unittest.TestCase):
             package["requests"]["daily_monitor"]["expected_outputs"]["nowistay_state"],
         )
         self.assertEqual(steps[2]["name"], "nowistay-normalize-export")
+        self.assertEqual(steps[2]["command"][:5], steps[0]["command"][:5])
         self.assertIn("--nowistay-export", steps[2]["command"])
         self.assertEqual(steps[3]["name"], "ratelette-check-sync")
+        self.assertEqual(steps[3]["command"][:5], steps[0]["command"][:5])
         self.assertIn("--check-sync", steps[3]["command"])
         self.assertTrue(all(not step["provider_writes_enabled"] for step in steps))
+        for step in (steps[0], steps[2], steps[3]):
+            self.assertNotEqual(step["command"][0], "ratelette")
         contract_text = json.dumps(steps[1]["contract"], sort_keys=True)
         self.assertNotIn("update_calendar", contract_text)
         self.assertNotIn("set_rates", contract_text)
@@ -211,6 +218,28 @@ class SchedulerRequestTests(unittest.TestCase):
 
         self.assertFalse(report["installable"])
         self.assertIn("missing-readonly-helper-command", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_validator_rejects_bare_ratelette_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        package["requests"]["daily_monitor"]["steps"][0]["command"][0:5] = ["ratelette"]
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertIn("bare-ratelette-command", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_validator_rejects_malformed_ratelette_commands_without_raising(self):
+        malformed_commands = ("python3", {"0": "python3"}, 7, True, [1], [""])
+        for command in malformed_commands:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
+                package = self.build_package(Path(tmp)).payload
+                package["requests"]["daily_monitor"]["steps"][0]["command"] = command
+
+                report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+                self.assertFalse(report["installable"])
+                self.assertIn("invalid-command", {issue["code"] for issue in report["issues"]})
 
     def test_readiness_validator_rejects_relative_readonly_helper_command(self):
         with tempfile.TemporaryDirectory() as tmp:

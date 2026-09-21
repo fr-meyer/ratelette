@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
@@ -27,6 +28,7 @@ NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA = "ratelette.nowistay.read_only_export
 DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
+DEFAULT_RATELETTE_SRC = Path(__file__).resolve().parents[1]
 DEFAULT_NOWISTAY_READONLY_HELPER = Path(__file__).resolve().parents[2] / "scripts" / "openclaw-nowistay-readonly-call.mjs"
 EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command", "openclaw-readonly-tool-contract"})
 
@@ -267,10 +269,14 @@ def build_scheduler_steps(
     observed_at: datetime,
 ) -> list[dict[str, Any]]:
     pricelabs_command = [
-        "ratelette",
+        *ratelette_cli_command_prefix(),
         "snapshot",
         "--listing",
         listing_id,
+    ]
+    if property_id:
+        pricelabs_command.extend(["--property-id", property_id])
+    pricelabs_command.extend([
         "--pricelabs-live",
         "--pms",
         pms,
@@ -284,9 +290,7 @@ def build_scheduler_steps(
         run_paths["pricelabs_state"],
         "--format",
         "json",
-    ]
-    if property_id:
-        pricelabs_command[4:4] = ["--property-id", property_id]
+    ])
     auth_profile = optional_text(pricelabs_auth_profile)
     if auth_profile:
         pricelabs_command.extend(["--pricelabs-auth-profile", auth_profile])
@@ -296,10 +300,14 @@ def build_scheduler_steps(
             pricelabs_command.extend(["--openclaw-config-path", str(openclaw_config_path)])
 
     nowistay_normalize_command = [
-        "ratelette",
+        *ratelette_cli_command_prefix(),
         "snapshot",
         "--listing",
         listing_id,
+    ]
+    if property_id:
+        nowistay_normalize_command.extend(["--property-id", property_id])
+    nowistay_normalize_command.extend([
         "--nowistay-export",
         run_paths["nowistay_export"],
         "--observed-at",
@@ -308,9 +316,7 @@ def build_scheduler_steps(
         run_paths["nowistay_state"],
         "--format",
         "json",
-    ]
-    if property_id:
-        nowistay_normalize_command[4:4] = ["--property-id", property_id]
+    ])
 
     nowistay_contract = nowistay_read_only_export_contract(
         run_paths=run_paths,
@@ -329,7 +335,7 @@ def build_scheduler_steps(
     ]
 
     check_sync_command = [
-        "ratelette",
+        *ratelette_cli_command_prefix(),
         "operator",
         "--check-sync",
         "--plan",
@@ -385,6 +391,16 @@ def build_scheduler_steps(
     ]
 
 
+def ratelette_cli_command_prefix() -> list[str]:
+    return [
+        "env",
+        f"PYTHONPATH={DEFAULT_RATELETTE_SRC}",
+        sys.executable,
+        "-m",
+        "ratelette.cli",
+    ]
+
+
 def build_run_paths(run_root: Path, plan_path: Path) -> dict[str, str]:
     return {
         "run_root": str(run_root),
@@ -429,8 +445,9 @@ def cron_prompt(*, request_id: str, request_artifact: str, run_paths: dict[str, 
         [
             f"Run Ratelette scheduler request `{request_id}` from `{request_artifact}`.",
             "Safety boundary: read-only sync checking only. Do not approve prices, do not write PriceLabs, Nowistay, Airbnb, availability, min-stay, restrictions, bookings, or guest messages.",
-            "Run the request steps in order. Use only Ratelette commands, declared OpenClaw read-only tool contracts, and helper commands embedded in the artifact.",
-            f"After `ratelette operator --check-sync`, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
+            "Run the request steps in order. Use only the embedded command arrays, declared OpenClaw read-only tool contracts, and helper commands embedded in the artifact.",
+            "Do not substitute a bare `ratelette` executable; generated Ratelette CLI commands use `env PYTHONPATH=... python3 -m ratelette.cli` so isolated cron sessions do not depend on PATH.",
+            f"After the check-sync command step, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
             "If required evidence is unavailable, report the blocker and stop; do not improvise pricing logic in the cron prompt.",
         ]
     )
@@ -600,7 +617,7 @@ def nowistay_read_only_export_contract(
         "output_schema_hint": {
             "format": "json",
             "accepted_container_keys": ["calendar", "calendar_ari", "ari", "data", "items", "days", "dates", "rates"],
-            "normalizer": "ratelette snapshot --nowistay-export",
+            "normalizer": "env PYTHONPATH=... python3 -m ratelette.cli snapshot --nowistay-export",
             "normalized_output_path": run_paths["nowistay_state"],
             "normalized_schema": "ratelette.nowistay.current_state/v1",
         },
@@ -692,15 +709,39 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                 "message": "step provider writes must be disabled",
             }
         )
-    if kind == "ratelette-command" and not step.get("command"):
-        issues.append(
-            {
-                "code": "missing-command",
-                "request_id": request_id,
-                "step": name,
-                "message": "ratelette-command step must include a command",
-            }
-        )
+    if kind == "ratelette-command":
+        command = step.get("command")
+        if command is None:
+            issues.append(
+                {
+                    "code": "missing-command",
+                    "request_id": request_id,
+                    "step": name,
+                    "message": "ratelette-command step must include a command",
+                }
+            )
+        elif (
+            not isinstance(command, list)
+            or not command
+            or any(not isinstance(part, str) or not part for part in command)
+        ):
+            issues.append(
+                {
+                    "code": "invalid-command",
+                    "request_id": request_id,
+                    "step": name,
+                    "message": "ratelette-command step command must be a non-empty list of non-empty strings",
+                }
+            )
+        elif command[0] == "ratelette":
+            issues.append(
+                {
+                    "code": "bare-ratelette-command",
+                    "request_id": request_id,
+                    "step": name,
+                    "message": "cron-safe ratelette commands must not depend on a bare ratelette executable on PATH",
+                }
+            )
     if kind == "openclaw-readonly-tool-contract":
         contract = step.get("contract")
         if not isinstance(contract, dict):
