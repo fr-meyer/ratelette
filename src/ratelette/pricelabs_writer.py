@@ -638,19 +638,16 @@ def assert_no_existing_fixed_final_for_minmax_batch(
         if date in batch_dates and has_fixed_final:
             fixed_final_dates.append(date)
 
-    missing_dates = sorted(batch_dates - rows_by_date.keys())
     duplicate_dates = sorted(date for date, date_rows in rows_by_date.items() if len(date_rows) != 1)
-    if malformed_rows or missing_dates or duplicate_dates:
+    if malformed_rows or duplicate_dates:
         details: list[str] = []
-        if missing_dates:
-            details.append("missing dates " + ", ".join(missing_dates))
         if duplicate_dates:
             details.append("duplicate dates " + ", ".join(duplicate_dates))
         if malformed_rows:
             details.append("; ".join(malformed_rows))
         raise PriceLabsWriteValidationError(
-            "min/max-only write refused: live PriceLabs override readback must contain exactly one "
-            "authoritative valid row for every batch date; " + "; ".join(details)
+            "min/max-only write refused: returned live PriceLabs override rows must be unique and valid; "
+            + "; ".join(details)
         )
     if fixed_final_dates:
         raise PriceLabsWriteValidationError(
