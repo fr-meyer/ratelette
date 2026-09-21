@@ -35,7 +35,7 @@ class FakeTransport:
         return 200, {"ok": True}
 
 
-def valid_gate():
+def valid_gate(exact_dates=None):
     return PriceLabsLiveWriteGate(
         live_write_approved=True,
         approved_by="Example Owner",
@@ -45,7 +45,7 @@ def valid_gate():
         plan_hash="abc123",
         execution_id="exec-1",
         after_snapshot_path="reports-private/apply/after-snapshot.json",
-        exact_dates=["2026-12-24"],
+        exact_dates=exact_dates or ["2026-12-24"],
     )
 
 
@@ -529,6 +529,113 @@ class PriceLabsWriterTests(unittest.TestCase):
         )
 
         self.assertEqual(len(transport.calls), 1)
+
+    def test_clear_final_price_writer_requires_one_authoritative_row_per_batch_date(self):
+        batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo-listing",
+            pms="channex",
+            overrides=[
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-24",
+                    currency="EUR",
+                    min_price="180",
+                    max_price="320",
+                    reason="no Airbnb tip; keep min/max only",
+                ),
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-25",
+                    currency="EUR",
+                    min_price="190",
+                    max_price="330",
+                    reason="no Airbnb tip; keep min/max only",
+                ),
+            ],
+        )
+        cases = (
+            ("empty", {"overrides": []}, "missing dates 2026-12-24, 2026-12-25"),
+            (
+                "missing",
+                {"overrides": [{"date": "2026-12-24", "min_price": 180, "max_price": 320}]},
+                "missing dates 2026-12-25",
+            ),
+            (
+                "duplicate",
+                {
+                    "overrides": [
+                        {"date": "2026-12-24", "min_price": 180, "max_price": 320},
+                        {"date": "2026-12-24", "min_price": 180, "max_price": 320},
+                        {"date": "2026-12-25", "min_price": 190, "max_price": 330},
+                    ]
+                },
+                "duplicate dates 2026-12-24",
+            ),
+            (
+                "unrecognized",
+                {
+                    "overrides": [
+                        {"date": "2026-12-24", "currency": "EUR"},
+                        {"date": "2026-12-25", "min_price": 190, "max_price": 330},
+                    ]
+                },
+                "has no recognized override fields",
+            ),
+            (
+                "malformed",
+                {
+                    "overrides": [
+                        {"date": "2026-12-24", "min_price": 180, "max_price": 320},
+                        {"date": "2026-12-25", "price": "not-money"},
+                    ]
+                },
+                "is malformed",
+            ),
+        )
+
+        for name, live_override_readback, expected_error in cases:
+            with self.subTest(name=name):
+                transport = FakeTransport()
+                writer = PriceLabsOverrideWriter(
+                    PriceLabsCredentials(credential="test-secret"),
+                    transport=transport,
+                    writes_enabled=True,
+                )
+                with self.assertRaisesRegex(PriceLabsWriteValidationError, expected_error):
+                    writer.clear_final_price_keep_minmax(
+                        batch,
+                        gate=valid_gate(["2026-12-24", "2026-12-25"]),
+                        live_override_readback=live_override_readback,
+                    )
+                self.assertEqual(transport.calls, [])
+
+    def test_clear_final_price_writer_blocks_price_only_fixed_final_override(self):
+        transport = FakeTransport()
+        writer = PriceLabsOverrideWriter(
+            PriceLabsCredentials(credential="test-secret"),
+            transport=transport,
+            writes_enabled=True,
+        )
+        batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo-listing",
+            pms="channex",
+            overrides=[
+                PriceLabsClearFinalPriceKeepMinMaxOverride(
+                    date="2026-12-24",
+                    currency="EUR",
+                    min_price="180",
+                    max_price="320",
+                    reason="no Airbnb tip; keep min/max only",
+                )
+            ],
+        )
+
+        with self.assertRaisesRegex(PriceLabsWriteValidationError, "existing fixed final PriceLabs override"):
+            writer.clear_final_price_keep_minmax(
+                batch,
+                gate=valid_gate(),
+                live_override_readback={"overrides": [{"date": "2026-12-24", "final_price": 280}]},
+            )
+
+        self.assertEqual(transport.calls, [])
 
     def test_minmax_readback_classifies_clean_minmax_only_state(self):
         classification = classify_minmax_only_readback(
