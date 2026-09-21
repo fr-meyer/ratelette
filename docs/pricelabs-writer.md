@@ -62,6 +62,14 @@ single echoed number:
 PriceLabs `listing_prices.user_price` is the last seen PMS price, not the
 computed/customized PriceLabs price. Do not use it as floor-clamp proof.
 
+Before this path sends any transport request, the writer must receive fresh live
+PriceLabs override readback for the exact batch scope. If that readback shows an
+existing fixed final price / final override for any batch date, the min/max-only
+write must hard-stop before transport. This is intentionally stricter than the
+post-write readback classification: min/max-only maintenance is not allowed to
+touch dates that already carry a fixed final PriceLabs override, regardless of
+whether the note looks Airbnb-tip-backed.
+
 It must not fall back to delete/recreate behavior without a separate approval.
 
 ## Future CLI Split
