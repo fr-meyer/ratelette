@@ -670,13 +670,17 @@ class PriceLabsWriterTests(unittest.TestCase):
                 self.assertEqual(transport.calls, [])
                 self.assertEqual(live_reader.calls, [{"pms": "channex", "listing_id": "demo-listing"}])
 
-    def test_clear_final_price_writer_blocks_price_only_fixed_final_override(self):
+    def test_clear_final_price_writer_blocks_final_price_with_unknown_price_type(self):
         transport = FakeTransport()
         writer = PriceLabsOverrideWriter(
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
             live_reader=FakeLiveOverrideReader(
-                {"overrides": [{"date": "2026-12-24", "final_price": 280}]}
+                {
+                    "overrides": [
+                        {"date": "2026-12-24", "final_price": 280, "price_type": "new-provider-type"}
+                    ]
+                }
             ),
             writes_enabled=True,
         )

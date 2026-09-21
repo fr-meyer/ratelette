@@ -724,10 +724,7 @@ def override_row_has_fixed_final_price(row: dict[str, Any]) -> bool:
         for key in ("price", "final_price", "listing_price")
         if has_value(row.get(key))
     ]
-    if not prices or all(price == Decimal("0") for price in prices):
-        return False
-    price_type = normalized_optional_string(row.get("price_type"))
-    return price_type in (None, "fixed")
+    return any(price != Decimal("0") for price in prices)
 
 
 def optional_money(value: Any, name: str) -> Decimal | None:
