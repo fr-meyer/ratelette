@@ -9,7 +9,13 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Protocol
 
-from ratelette.connectors.pricelabs import DEFAULT_BASE_URL, PriceLabsCredentials, PriceLabsError, quote_path_part
+from ratelette.connectors.pricelabs import (
+    DEFAULT_BASE_URL,
+    PriceLabsClient,
+    PriceLabsCredentials,
+    PriceLabsError,
+    quote_path_part,
+)
 from ratelette.ranges import parse_date, parse_datetime, parse_money
 
 
@@ -318,6 +324,11 @@ class PriceLabsTransport(Protocol):
         ...
 
 
+class PriceLabsOverrideReader(Protocol):
+    def overrides(self, *, pms: str, listing_id: str) -> Any:
+        ...
+
+
 class UrllibPriceLabsTransport:
     def __init__(self, *, base_url: str = DEFAULT_BASE_URL) -> None:
         self.base_url = base_url.rstrip("/")
@@ -357,6 +368,7 @@ class PriceLabsOverrideWriter:
         credentials: PriceLabsCredentials,
         *,
         transport: PriceLabsTransport | None = None,
+        live_reader: PriceLabsOverrideReader | None = None,
         writes_enabled: bool = False,
         timeout: float = 30.0,
     ) -> None:
@@ -364,6 +376,7 @@ class PriceLabsOverrideWriter:
             raise ValueError("PriceLabs API key is required")
         self.credentials = credentials
         self.transport = transport or UrllibPriceLabsTransport()
+        self.live_reader = live_reader or PriceLabsClient(credentials, timeout=timeout)
         self.writes_enabled = writes_enabled
         self.timeout = timeout
 
@@ -409,6 +422,11 @@ class PriceLabsOverrideWriter:
         if not self.writes_enabled:
             raise PriceLabsWriteDisabled("PriceLabs writer is disabled")
         gate.assert_allows(batch)
+        live_override_readback = self.live_reader.overrides(
+            pms=batch.pms.strip(),
+            listing_id=batch.listing_id.strip(),
+        )
+        assert_no_existing_fixed_final_for_minmax_batch(batch, live_override_readback)
         body = batch.as_body()
         path = batch.path()
         status_code, response = self.transport.request(
@@ -585,6 +603,128 @@ def classify_minmax_only_readback(
         computed_price=computed_price,
         price_type=price_type,
     )
+
+
+def assert_no_existing_fixed_final_for_minmax_batch(
+    batch: PriceLabsClearFinalPriceKeepMinMaxBatch,
+    live_override_readback: Any,
+) -> None:
+    if live_override_readback is None:
+        raise PriceLabsWriteValidationError(
+            "min/max-only writes require fresh live PriceLabs override readback before transport"
+        )
+    batch_dates = set(batch.dates())
+    rows = authoritative_live_override_rows(live_override_readback)
+    rows_by_date: dict[str, list[dict[str, Any]]] = {}
+    malformed_rows: list[str] = []
+    fixed_final_dates: list[str] = []
+    for index, row in enumerate(rows):
+        date = override_row_date(row)
+        if date is None:
+            malformed_rows.append(f"row {index + 1} has a missing or invalid date")
+            continue
+        if not has_live_override_shape(row):
+            malformed_rows.append(f"row {index + 1} for {date} has no recognized override fields")
+            continue
+        try:
+            for key in ("price", "final_price", "listing_price", "min_price", "max_price"):
+                if has_value(row.get(key)):
+                    parse_money(row[key], key)
+            has_fixed_final = override_row_has_fixed_final_price(row)
+        except ValueError as exc:
+            malformed_rows.append(f"row {index + 1} for {date} is malformed: {exc}")
+            continue
+        rows_by_date.setdefault(date, []).append(row)
+        if date in batch_dates and has_fixed_final:
+            fixed_final_dates.append(date)
+
+    duplicate_dates = sorted(date for date, date_rows in rows_by_date.items() if len(date_rows) != 1)
+    if malformed_rows or duplicate_dates:
+        details: list[str] = []
+        if duplicate_dates:
+            details.append("duplicate dates " + ", ".join(duplicate_dates))
+        if malformed_rows:
+            details.append("; ".join(malformed_rows))
+        raise PriceLabsWriteValidationError(
+            "min/max-only write refused: returned live PriceLabs override rows must be unique and valid; "
+            + "; ".join(details)
+        )
+    if fixed_final_dates:
+        raise PriceLabsWriteValidationError(
+            "min/max-only write refused: existing fixed final PriceLabs override present for dates "
+            + ", ".join(sorted(set(fixed_final_dates)))
+        )
+
+
+def authoritative_live_override_rows(payload: Any, *, path: str = "readback") -> list[dict[str, Any]]:
+    if isinstance(payload, list):
+        rows: list[dict[str, Any]] = []
+        for index, item in enumerate(payload):
+            if not isinstance(item, dict):
+                raise PriceLabsWriteValidationError(
+                    f"min/max-only write refused: {path}[{index}] is not an override row"
+                )
+            if any(key in item for key in ("date", "stay_date", "day")):
+                rows.append(item)
+            else:
+                rows.extend(authoritative_live_override_rows(item, path=f"{path}[{index}]"))
+        return rows
+    if not isinstance(payload, dict):
+        raise PriceLabsWriteValidationError(
+            f"min/max-only write refused: {path} is not a PriceLabs override payload"
+        )
+    if any(key in payload for key in ("date", "stay_date", "day")):
+        return [payload]
+
+    # Prefer the explicit override snapshot over sibling listing-price `items`.
+    # Listing-price rows describe effective prices, not stored override state.
+    for key in ("overrides", "snapshot", "data", "rows", "dates", "items"):
+        if key not in payload:
+            continue
+        value = payload[key]
+        if not isinstance(value, (dict, list)):
+            raise PriceLabsWriteValidationError(
+                f"min/max-only write refused: {path}.{key} is not an override container"
+            )
+        return authoritative_live_override_rows(value, path=f"{path}.{key}")
+    raise PriceLabsWriteValidationError(
+        f"min/max-only write refused: {path} has no recognized PriceLabs override rows"
+    )
+
+
+def override_row_date(row: dict[str, Any]) -> str | None:
+    for key in ("date", "stay_date", "day"):
+        value = row.get(key)
+        if has_value(value):
+            try:
+                return parse_date(str(value), key).isoformat()
+            except ValueError:
+                return None
+    return None
+
+
+def has_live_override_shape(row: dict[str, Any]) -> bool:
+    if override_row_date(row) is None:
+        return False
+    return any(
+        has_value(row.get(key))
+        for key in (
+            "price",
+            "final_price",
+            "listing_price",
+            "min_price",
+            "max_price",
+        )
+    )
+
+
+def override_row_has_fixed_final_price(row: dict[str, Any]) -> bool:
+    prices = [
+        parse_money(row[key], key)
+        for key in ("price", "final_price", "listing_price")
+        if has_value(row.get(key))
+    ]
+    return any(price != Decimal("0") for price in prices)
 
 
 def optional_money(value: Any, name: str) -> Decimal | None:
