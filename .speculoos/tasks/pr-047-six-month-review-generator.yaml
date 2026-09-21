@@ -29,6 +29,8 @@ acceptance:
   - newer Airbnb tip files override older tips for the same date when supplied in chronological order
   - fixed-price candidates are generated only for dates with Airbnb tips that are not already set
   - no-tip dates can produce only min/max-only candidates, never invented fixed final prices
+  - no-tip dates with an existing fixed PriceLabs final override are excluded from min/max-only approval packages and held for separate handling
+  - approval-package generation hard-blocks if any min/max-only candidate still contains an existing fixed PriceLabs final override
   - booked/closed dates are included and held
   - local output includes a machine-readable review and approval package with provider writes disabled
   - the read-only runner is suitable for a separately approved recurring OpenClaw automation and reports approval-package counts only
