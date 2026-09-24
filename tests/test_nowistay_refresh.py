@@ -52,6 +52,20 @@ class NowistayRefreshTests(unittest.TestCase):
         self.assertEqual(result.items[1].available, False)
         self.assertEqual(result.current_prices[0].price, 180)
 
+    def test_availability_zero_stays_closed_when_stop_sell_is_false(self):
+        result = normalize_nowistay_current_state(
+            {"days": [
+                {"date": "2026-12-01", "rate": 180, "availability": 0, "stop_sell": False},
+                {"date": "2026-12-02", "rate": 190, "availability": 1, "stop_sell": False},
+                {"date": "2026-12-03", "rate": 200, "availability": 1, "stop_sell": True},
+            ]},
+            listing_id="demo-listing",
+            observed_at="2026-09-21T10:00:00Z",
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual([item.available for item in result.items], [False, True, False])
+
     def test_unwraps_structured_content_mcp_result(self):
         result = normalize_nowistay_current_state(
             {"isError": False, "structuredContent": {"days": [{"date": "2026-12-01", "rate": 180}]}},

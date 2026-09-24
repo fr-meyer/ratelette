@@ -19,7 +19,8 @@ DATE_KEYS = ("stay_date", "date", "day")
 PRICE_KEYS = ("price", "rate", "amount", "nightly_rate", "current_price", "base_price")
 CURRENCY_KEYS = ("currency", "currency_code")
 MIN_STAY_KEYS = ("min_stay", "minimum_stay", "minimum_nights", "min_nights")
-AVAILABILITY_KEYS = ("available", "availability", "is_available", "open", "closed", "stop_sell", "status")
+AVAILABILITY_KEYS = ("available", "availability", "is_available", "open")
+CLOSURE_KEYS = ("closed", "stop_sell")
 ROW_CONTAINER_KEYS = ("calendar", "calendar_ari", "ari", "data", "items", "days", "dates", "rates")
 
 
@@ -306,21 +307,30 @@ def optional_int(value: Any) -> int | None:
 
 
 def availability_from_mapping(row: dict[str, Any]) -> bool | None:
-    if "closed" in row and row["closed"] not in (None, ""):
-        closed = normalize_bool(row["closed"])
-        return None if closed is None else not closed
-    if "stop_sell" in row and row["stop_sell"] not in (None, ""):
-        stopped = normalize_bool(row["stop_sell"])
-        return None if stopped is None else not stopped
+    signals: list[bool] = []
     for key in AVAILABILITY_KEYS:
-        if key in ("closed", "stop_sell"):
-            continue
         value = row.get(key)
         if value in (None, ""):
             continue
-        if key == "status":
-            return availability_from_status(str(value))
-        return normalize_bool(value)
+        parsed = normalize_bool(value)
+        if parsed is not None:
+            signals.append(parsed)
+    for key in CLOSURE_KEYS:
+        value = row.get(key)
+        if value in (None, ""):
+            continue
+        parsed = normalize_bool(value)
+        if parsed is not None:
+            signals.append(not parsed)
+    status = row.get("status")
+    if status not in (None, ""):
+        parsed = availability_from_status(str(status))
+        if parsed is not None:
+            signals.append(parsed)
+    if False in signals:
+        return False
+    if True in signals:
+        return True
     return None
 
 
