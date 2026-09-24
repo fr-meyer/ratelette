@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -81,6 +82,26 @@ def checked_summary(stdout: str, *, root: Path) -> str:
     return text
 
 
+def stop_process_group(child: subprocess.Popen[str]) -> None:
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(child.pid, sig)
+        except ProcessLookupError:
+            pass
+        try:
+            child.communicate(timeout=3)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+    for stream in (child.stdout, child.stderr):
+        if stream is not None:
+            stream.close()
+    try:
+        child.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -98,24 +119,31 @@ def main(argv: list[str] | None = None) -> int:
         print("URGENT — Ratelette read-only review failed: run root missing")
         return 1
     try:
-        completed = subprocess.run(
+        child = subprocess.Popen(
             [args.review_script],
-            check=False,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=args.timeout_seconds,
+            errors="replace",
+            start_new_session=True,
         )
-    except (OSError, UnicodeError, subprocess.TimeoutExpired):
-        print("URGENT — Ratelette read-only review failed: command unavailable or timed out")
+    except OSError:
+        print("URGENT — Ratelette read-only review failed: command unavailable")
         return 1
-    if completed.returncode != 0:
+    try:
+        stdout, _ = child.communicate(timeout=args.timeout_seconds)
+    except subprocess.TimeoutExpired:
+        stop_process_group(child)
+        print("URGENT — Ratelette read-only review failed: command timed out")
+        return 1
+    if child.returncode != 0:
         print(
             "URGENT — Ratelette read-only review failed: "
-            f"review command exited {completed.returncode}"
+            f"review command exited {child.returncode}"
         )
         return 1
     try:
-        message = checked_summary(completed.stdout, root=root)
+        message = checked_summary(stdout, root=root)
     except (OSError, UnicodeError, ValueError, RuntimeError):
         print("URGENT — Ratelette read-only review failed: safety or artifact verification")
         return 1
