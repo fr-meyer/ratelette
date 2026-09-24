@@ -95,8 +95,9 @@ if (!loaded.ok) {
   console.error(loaded.error);
   process.exit(1);
 }
-if (!loaded.mcpServers.nowistay) {
-  console.error(`No configured MCP server named "nowistay" in ${loaded.path}`);
+const serverName = process.env.RATELETTE_NOWISTAY_MCP_SERVER?.trim() || "nowistay";
+if (!loaded.mcpServers[serverName]) {
+  console.error(`No configured MCP server named "${serverName}" in ${loaded.path}`);
   process.exit(1);
 }
 
@@ -107,7 +108,7 @@ const runtime = createSessionMcpRuntime({
     ...loaded.config,
     mcp: {
       ...loaded.config.mcp,
-      servers: { nowistay: loaded.mcpServers.nowistay },
+      servers: { [serverName]: loaded.mcpServers[serverName] },
     },
   },
   manifestRegistry: { plugins: [] },
@@ -124,7 +125,7 @@ try {
       process.exit(2);
     }
     const args = process.argv[4] ? JSON.parse(process.argv[4]) : {};
-    result = await runtime.callTool("nowistay", toolName, args);
+    result = await runtime.callTool(serverName, toolName, args);
   } else {
     usage();
   }
