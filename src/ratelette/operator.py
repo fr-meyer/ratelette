@@ -104,6 +104,8 @@ class OperatorCheckSyncResult:
 class LocalFakePriceLabsTransport:
     """Deterministic local transport for apply-approved orchestration tests."""
 
+    ratelette_local_fake = True
+
     def __init__(self, *, fail_on_chunk: int | None = None) -> None:
         self.calls: list[dict[str, Any]] = []
         self.fail_on_chunk = fail_on_chunk

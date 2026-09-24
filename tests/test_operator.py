@@ -185,6 +185,7 @@ class OperatorApplyApprovedTests(unittest.TestCase):
             PriceLabsCredentials(credential="test-fake-key"),
             transport=transport,
             writes_enabled=True,
+            local_fake_mode=True,
         )
         return writer, transport
 

@@ -9,6 +9,9 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Protocol
 
+from ratelette.approval_ledger import plan_hash as hash_approved_plan
+from ratelette.provider_preflight import check_provider_preflight
+
 from ratelette.connectors.pricelabs import (
     DEFAULT_BASE_URL,
     PriceLabsClient,
@@ -40,6 +43,7 @@ MINMAX_FLOOR_CLAMP_VERIFIED = "floor-clamp-verified"
 MINMAX_READBACK_AMBIGUOUS = "minmax-readback-ambiguous"
 MINMAX_FIXED_FINAL_PRESENT = "fixed-final-present"
 MINMAX_READBACK_INSUFFICIENT = "insufficient-readback"
+MAX_LIVE_PREFLIGHT_AGE_SECONDS = 600
 
 
 class PriceLabsWriteDisabled(PriceLabsError):
@@ -329,6 +333,18 @@ class PriceLabsOverrideReader(Protocol):
         ...
 
 
+class PriceLabsLivePreflightReader(Protocol):
+    def read_current_state(
+        self,
+        *,
+        pms: str,
+        listing_id: str,
+        exact_dates: list[str],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return fresh normalized Nowistay and PriceLabs read-only snapshots."""
+        ...
+
+
 class UrllibPriceLabsTransport:
     def __init__(self, *, base_url: str = DEFAULT_BASE_URL) -> None:
         self.base_url = base_url.rstrip("/")
@@ -369,15 +385,23 @@ class PriceLabsOverrideWriter:
         *,
         transport: PriceLabsTransport | None = None,
         live_reader: PriceLabsOverrideReader | None = None,
+        preflight_reader: PriceLabsLivePreflightReader | None = None,
         writes_enabled: bool = False,
+        local_fake_mode: bool = False,
         timeout: float = 30.0,
     ) -> None:
         if not credentials.credential:
             raise ValueError("PriceLabs API key is required")
+        if local_fake_mode and (
+            transport is None or getattr(transport, "ratelette_local_fake", False) is not True
+        ):
+            raise ValueError("local_fake_mode requires an explicitly marked local fake transport")
         self.credentials = credentials
         self.transport = transport or UrllibPriceLabsTransport()
         self.live_reader = live_reader or PriceLabsClient(credentials, timeout=timeout)
+        self.preflight_reader = preflight_reader
         self.writes_enabled = writes_enabled
+        self.local_fake_mode = local_fake_mode
         self.timeout = timeout
 
     def add_or_update_overrides(
@@ -385,10 +409,13 @@ class PriceLabsOverrideWriter:
         batch: PriceLabsOverrideBatch,
         *,
         gate: PriceLabsLiveWriteGate,
+        live_gate_report: dict[str, Any] | None = None,
+        approved_plan: dict[str, Any] | None = None,
     ) -> PriceLabsWriteResult:
         if not self.writes_enabled:
             raise PriceLabsWriteDisabled("PriceLabs writer is disabled")
         gate.assert_allows(batch)
+        self._assert_live_preflight(batch, gate, live_gate_report, approved_plan)
         body = batch.as_body()
         path = batch.path()
         status_code, response = self.transport.request(
@@ -418,6 +445,8 @@ class PriceLabsOverrideWriter:
         batch: PriceLabsClearFinalPriceKeepMinMaxBatch,
         *,
         gate: PriceLabsLiveWriteGate,
+        live_gate_report: dict[str, Any] | None = None,
+        approved_plan: dict[str, Any] | None = None,
     ) -> PriceLabsWriteResult:
         if not self.writes_enabled:
             raise PriceLabsWriteDisabled("PriceLabs writer is disabled")
@@ -427,6 +456,7 @@ class PriceLabsOverrideWriter:
             listing_id=batch.listing_id.strip(),
         )
         assert_no_existing_fixed_final_for_minmax_batch(batch, live_override_readback)
+        self._assert_live_preflight(batch, gate, live_gate_report, approved_plan)
         body = batch.as_body()
         path = batch.path()
         status_code, response = self.transport.request(
@@ -450,6 +480,156 @@ class PriceLabsOverrideWriter:
             request_body=body,
             gate=gate,
         )
+
+
+    def _assert_live_preflight(
+        self,
+        batch: PriceLabsOverrideBatch | PriceLabsClearFinalPriceKeepMinMaxBatch,
+        gate: PriceLabsLiveWriteGate,
+        report: dict[str, Any] | None,
+        approved_plan: dict[str, Any] | None,
+    ) -> None:
+        if self.local_fake_mode:
+            return
+        if report is None or self.preflight_reader is None or approved_plan is None:
+            raise PriceLabsWriteDisabled(
+                "live writes require an approved plan, ready gate report, and fresh dual-provider preflight reader"
+            )
+        expected_scope = {"listing_id": batch.listing_id, "dates": batch.dates()}
+        approval = report.get("approval")
+        entry = approval.get("entry") if isinstance(approval, dict) else None
+        plan = report.get("plan")
+        preflight = report.get("provider_preflight")
+        after_snapshot = report.get("after_snapshot")
+        if not (
+            report.get("schema_version") == "ratelette.live_apply_gate/v1"
+            and report.get("mode") == "live-gate"
+            and report.get("live_apply_ready") is True
+            and report.get("writes_enabled") is False
+            and report.get("provider_writes_enabled") is False
+            and report.get("provider") == "pricelabs"
+            and report.get("pms") == batch.pms
+            and report.get("blocking_codes") == []
+            and report.get("scope") == expected_scope
+            and isinstance(plan, dict)
+            and plan.get("id") == gate.plan_id
+            and plan.get("hash") == gate.plan_hash
+            and isinstance(approval, dict)
+            and approval.get("approved") is True
+            and isinstance(entry, dict)
+            and entry.get("plan_id") == gate.plan_id
+            and entry.get("plan_hash") == gate.plan_hash
+            and entry.get("approver") == gate.approved_by
+            and entry.get("decision") == "approved"
+            and entry.get("decided_at") == gate.approved_at.isoformat()
+            and gate.approval_reference == f"approval-ledger:{gate.plan_hash}"
+            and isinstance(preflight, dict)
+            and preflight.get("ready") is True
+            and preflight.get("blocking_codes") == []
+            and preflight.get("scope") == {
+                "listing_id": batch.listing_id,
+                "pms": batch.pms,
+                "dates": batch.dates(),
+            }
+            and isinstance(after_snapshot, dict)
+            and after_snapshot.get("required") is True
+            and after_snapshot.get("path") == gate.after_snapshot_path
+        ):
+            raise PriceLabsWriteDisabled("live gate report does not match approved execution scope")
+        assert_batch_matches_approved_plan(batch, gate, approved_plan)
+        assert_recent_utc_timestamp(
+            report.get("generated_at"), now=datetime.now(timezone.utc), label="live gate report"
+        )
+        nowistay_state, pricelabs_state = self.preflight_reader.read_current_state(
+            pms=batch.pms,
+            listing_id=batch.listing_id,
+            exact_dates=batch.dates(),
+        )
+        now = datetime.now(timezone.utc)
+        assert_recent_utc_timestamp(report.get("generated_at"), now=now, label="live gate report")
+        if gate.approved_at > now:
+            raise PriceLabsWriteDisabled("approval timestamp cannot be in the future")
+        current = check_provider_preflight(
+            nowistay_state=nowistay_state,
+            pricelabs_state=pricelabs_state,
+            listing_id=batch.listing_id,
+            pms=batch.pms,
+            exact_dates=batch.dates(),
+            plan_currencies={item.date: item.currency for item in batch.overrides},
+            reference_date=now.date(),
+            max_evidence_age_days=0,
+        )
+        if not current["ready"]:
+            raise PriceLabsWriteDisabled(
+                "fresh dual-provider preflight blocked: " + ", ".join(current["blocking_codes"])
+            )
+        for state in (nowistay_state, pricelabs_state):
+            assert_recent_utc_timestamp(state.get("observed_at"), now=now, label="provider snapshot")
+            for row in state["items"]:
+                if row.get("stay_date") in batch.dates():
+                    assert_recent_utc_timestamp(row.get("observed_at"), now=now, label="provider row")
+
+
+def assert_batch_matches_approved_plan(
+    batch: PriceLabsOverrideBatch | PriceLabsClearFinalPriceKeepMinMaxBatch,
+    gate: PriceLabsLiveWriteGate,
+    approved_plan: dict[str, Any],
+) -> None:
+    if (
+        approved_plan.get("id") != gate.plan_id
+        or hash_approved_plan(approved_plan) != gate.plan_hash
+        or approved_plan.get("mode") != "review-only"
+        or approved_plan.get("writes_enabled") is not False
+        or approved_plan.get("approval_status") != "reviewable"
+        or approved_plan.get("approval_blockers")
+    ):
+        raise PriceLabsWriteDisabled("approved plan does not match the live execution gate")
+    changes = approved_plan.get("changes")
+    if not isinstance(changes, list) or len(changes) != len(batch.overrides):
+        raise PriceLabsWriteDisabled("approved plan changes do not match the write batch")
+    by_date = {}
+    for change in changes:
+        if not isinstance(change, dict) or change.get("listing_id") != batch.listing_id:
+            raise PriceLabsWriteDisabled("approved plan listing does not match the write batch")
+        stay_date = change.get("stay_date")
+        if stay_date in by_date:
+            raise PriceLabsWriteDisabled("approved plan has duplicate dates")
+        by_date[stay_date] = change
+    if set(by_date) != set(batch.dates()):
+        raise PriceLabsWriteDisabled("approved plan dates do not match the write batch")
+    for item in batch.overrides:
+        change = by_date[item.date]
+        if str(change.get("currency") or "").strip().upper() != item.currency:
+            raise PriceLabsWriteDisabled("approved plan currency does not match the write batch")
+        try:
+            expected_min = optional_money(first_present(change, ("min_price", "local_min", "local_min_eur")), "local_min")
+            expected_max = optional_money(first_present(change, ("max_price", "local_max", "local_max_eur")), "local_max")
+            if isinstance(item, PriceLabsFixedOverride):
+                if not has_fixed_final_price_evidence(change):
+                    raise PriceLabsWriteDisabled("fixed final price lacks approved evidence")
+                if parse_money(change.get("after_price"), "after_price") != item.price:
+                    raise PriceLabsWriteDisabled("approved final price does not match the write batch")
+            elif isinstance(item, PriceLabsClearFinalPriceKeepMinMaxOverride):
+                if has_fixed_final_price_evidence(change):
+                    raise PriceLabsWriteDisabled("min/max-only write conflicts with approved fixed-price evidence")
+                if expected_min is None or expected_max is None:
+                    raise PriceLabsWriteDisabled("min/max-only write requires approved local bounds")
+            else:
+                raise PriceLabsWriteDisabled("unsupported PriceLabs batch override")
+        except (TypeError, ValueError) as exc:
+            raise PriceLabsWriteDisabled("approved plan contains invalid price bounds") from exc
+        if item.min_price != expected_min or item.max_price != expected_max:
+            raise PriceLabsWriteDisabled("approved local bounds do not match the write batch")
+
+
+def assert_recent_utc_timestamp(value: Any, *, now: datetime, label: str) -> None:
+    try:
+        observed = parse_datetime(value, label)
+    except (TypeError, ValueError) as exc:
+        raise PriceLabsWriteDisabled(f"{label} has no valid timestamp") from exc
+    age = (now - observed).total_seconds()
+    if age < 0 or age > MAX_LIVE_PREFLIGHT_AGE_SECONDS:
+        raise PriceLabsWriteDisabled(f"{label} must be from the last 10 minutes")
 
 
 def batch_from_plan_changes(
