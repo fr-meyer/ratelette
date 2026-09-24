@@ -378,6 +378,43 @@ class UrllibPriceLabsTransport:
         return status_code, {"text": raw}
 
 
+class LocalFakePriceLabsTransport:
+    """Deterministic local transport for apply-approved orchestration tests."""
+
+    def __init__(self, *, fail_on_chunk: int | None = None) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.fail_on_chunk = fail_on_chunk
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> tuple[int, Any]:
+        self.calls.append(
+            {
+                "method": method,
+                "path": path,
+                "body": body,
+                "headers": {key: "[redacted]" if key.lower() == "x-api-key" else value for key, value in headers.items()},
+                "timeout": timeout,
+            }
+        )
+        chunk_number = len(self.calls)
+        if self.fail_on_chunk == chunk_number:
+            return 500, {"ok": False, "error": "fake transport failure"}
+        return 200, {
+            "ok": True,
+            "transport": "local-fake",
+            "chunk": chunk_number,
+            "dates": [item.get("date") for item in body.get("overrides", [])],
+        }
+
+
+
 class PriceLabsOverrideWriter:
     def __init__(
         self,
@@ -392,10 +429,8 @@ class PriceLabsOverrideWriter:
     ) -> None:
         if not credentials.credential:
             raise ValueError("PriceLabs API key is required")
-        if local_fake_mode and (
-            transport is None or getattr(transport, "ratelette_local_fake", False) is not True
-        ):
-            raise ValueError("local_fake_mode requires an explicitly marked local fake transport")
+        if local_fake_mode and type(transport) is not LocalFakePriceLabsTransport:
+            raise ValueError("local_fake_mode requires Ratelette's concrete local fake transport")
         self.credentials = credentials
         self.transport = transport or UrllibPriceLabsTransport()
         self.live_reader = live_reader or PriceLabsClient(credentials, timeout=timeout)

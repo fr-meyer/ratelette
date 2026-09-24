@@ -313,14 +313,19 @@ class LiveWriterPreflightTests(unittest.TestCase):
             )
         self.assertEqual(len(self.transport.calls), 1)
 
-    def test_fake_mode_rejects_unmarked_transport(self):
-        with self.assertRaisesRegex(ValueError, "marked local fake"):
-            PriceLabsOverrideWriter(
-                PriceLabsCredentials(credential="test-secret"),
-                transport=self.transport,
-                writes_enabled=True,
-                local_fake_mode=True,
-            )
+    def test_fake_mode_rejects_arbitrary_even_marked_transport(self):
+        class MarkedRecordingTransport(RecordingTransport):
+            ratelette_local_fake = True
+
+        for transport in (self.transport, MarkedRecordingTransport()):
+            with self.subTest(transport=type(transport).__name__):
+                with self.assertRaisesRegex(ValueError, "concrete local fake"):
+                    PriceLabsOverrideWriter(
+                        PriceLabsCredentials(credential="test-secret"),
+                        transport=transport,
+                        writes_enabled=True,
+                        local_fake_mode=True,
+                    )
 
 
 if __name__ == "__main__":
