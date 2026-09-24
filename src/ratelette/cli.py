@@ -1471,6 +1471,7 @@ def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> in
                 PriceLabsCredentials(credential="local-fake-transport"),
                 transport=LocalFakePriceLabsTransport(),
                 writes_enabled=True,
+            local_fake_mode=True,
             )
             result = build_operator_apply_approved_package(
                 plan_payload=plan_payload,

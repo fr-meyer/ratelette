@@ -37,6 +37,7 @@ from ratelette.plans import (
 )
 from ratelette.pricelabs_writer import (
     DEFAULT_MAX_WRITE_DATES,
+    LocalFakePriceLabsTransport,
     PriceLabsLiveWriteGate,
     PriceLabsOverrideWriter,
     batch_from_plan_changes,
@@ -99,42 +100,6 @@ class OperatorApplyApprovedResult:
 @dataclass(frozen=True)
 class OperatorCheckSyncResult:
     package: dict[str, Any]
-
-
-class LocalFakePriceLabsTransport:
-    """Deterministic local transport for apply-approved orchestration tests."""
-
-    def __init__(self, *, fail_on_chunk: int | None = None) -> None:
-        self.calls: list[dict[str, Any]] = []
-        self.fail_on_chunk = fail_on_chunk
-
-    def request(
-        self,
-        method: str,
-        path: str,
-        *,
-        body: dict[str, Any],
-        headers: dict[str, str],
-        timeout: float,
-    ) -> tuple[int, Any]:
-        self.calls.append(
-            {
-                "method": method,
-                "path": path,
-                "body": body,
-                "headers": {key: "[redacted]" if key.lower() == "x-api-key" else value for key, value in headers.items()},
-                "timeout": timeout,
-            }
-        )
-        chunk_number = len(self.calls)
-        if self.fail_on_chunk == chunk_number:
-            return 500, {"ok": False, "error": "fake transport failure"}
-        return 200, {
-            "ok": True,
-            "transport": "local-fake",
-            "chunk": chunk_number,
-            "dates": [item.get("date") for item in body.get("overrides", [])],
-        }
 
 
 def build_operator_prepare_package(
