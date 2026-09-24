@@ -8,6 +8,8 @@ from ratelette.approval_export import load_json_object, normalize_generated_at
 from ratelette.approval_ledger import ApprovalLedgerEntry, load_approval_entries, load_plan_payload, plan_hash
 from ratelette.evidence.workspace import load_local_evidence_bundle
 from ratelette.ranges import parse_date
+from ratelette.provider_preflight import check_provider_preflight
+from ratelette.pricelabs_writer import DEFAULT_MAX_WRITE_DATES
 from ratelette.trust import build_evidence_trust_report
 
 
@@ -26,6 +28,9 @@ CODE_MISSING_CURRENT_STATE = "missing-current-state-for-scope"
 CODE_UNSUPPORTED_PROVIDER = "unsupported-provider"
 CODE_MISSING_PMS = "missing-pms"
 CODE_MISSING_AFTER_SNAPSHOT = "missing-after-snapshot-path"
+CODE_SCOPE_TOO_LARGE = "scope-too-large"
+CODE_DUPLICATE_PLAN_SCOPE = "duplicate-plan-scope"
+CODE_DUPLICATE_EXACT_DATES = "duplicate-exact-dates"
 
 
 def write_live_apply_gate_report(
@@ -34,6 +39,8 @@ def write_live_apply_gate_report(
     approval_ledger_path: str | Path,
     safety_report_path: str | Path,
     evidence_manifest_path: str | Path,
+    nowistay_state_path: str | Path,
+    pricelabs_state_path: str | Path,
     output_dir: str | Path,
     provider: str,
     pms: str | None,
@@ -48,12 +55,18 @@ def write_live_apply_gate_report(
     approval_entries = load_approval_entries(approval_ledger_path)
     safety_report = load_json_object(safety_report_path, label="safety report")
     bundle = load_local_evidence_bundle(evidence_manifest_path)
+    nowistay_state = load_json_object(nowistay_state_path, label="Nowistay state")
+    pricelabs_state = load_json_object(pricelabs_state_path, label="PriceLabs state")
     report = build_live_apply_gate_report(
         plan_payload,
         approval_entries=approval_entries,
         safety_report=safety_report,
         evidence_bundle=bundle,
         evidence_manifest_path=evidence_manifest_path,
+        nowistay_state=nowistay_state,
+        pricelabs_state=pricelabs_state,
+        nowistay_state_path=nowistay_state_path,
+        pricelabs_state_path=pricelabs_state_path,
         provider=provider,
         pms=pms,
         exact_listing=exact_listing,
@@ -82,6 +95,10 @@ def build_live_apply_gate_report(
     safety_report: dict[str, Any],
     evidence_bundle: Any,
     evidence_manifest_path: str | Path,
+    nowistay_state: dict[str, Any],
+    pricelabs_state: dict[str, Any],
+    nowistay_state_path: str | Path,
+    pricelabs_state_path: str | Path,
     provider: str,
     pms: str | None,
     exact_listing: str,
@@ -160,6 +177,17 @@ def build_live_apply_gate_report(
         add_block(checks, blocking_codes, CODE_SCOPE_LISTING_MISMATCH, "evidence listing does not match exact listing")
 
     plan_scope = scope_from_changes(changes)
+    if len(changes) != len(plan_scope):
+        add_block(checks, blocking_codes, CODE_DUPLICATE_PLAN_SCOPE, "plan contains duplicate listing/date changes")
+    if len(exact_dates) != len(dates):
+        add_block(checks, blocking_codes, CODE_DUPLICATE_EXACT_DATES, "exact date allowlist contains duplicates")
+    if len(dates) > DEFAULT_MAX_WRITE_DATES:
+        add_block(
+            checks,
+            blocking_codes,
+            CODE_SCOPE_TOO_LARGE,
+            f"live gate allows at most {DEFAULT_MAX_WRITE_DATES} exact dates per run",
+        )
     if set(plan_scope) != {(listing, date) for date in dates}:
         add_block(checks, blocking_codes, CODE_SCOPE_DATE_MISMATCH, "plan changes must match exact listing/date scope")
     else:
@@ -180,6 +208,18 @@ def build_live_apply_gate_report(
     else:
         add_pass(checks, "current-state-scope", "all exact dates covered")
 
+    provider_preflight = check_provider_preflight(
+        nowistay_state=nowistay_state,
+        pricelabs_state=pricelabs_state,
+        listing_id=listing,
+        pms=pms_name,
+        exact_dates=dates,
+        plan_currencies={change["stay_date"]: str(change.get("currency") or "") for change in changes},
+        reference_date=reference_date,
+        max_evidence_age_days=max_evidence_age_days,
+    )
+    checks.extend(provider_preflight["checks"])
+    blocking_codes.extend(provider_preflight["blocking_codes"])
     unique_blockers = sorted(set(blocking_codes))
     return {
         "schema_version": LIVE_APPLY_GATE_SCHEMA,
@@ -208,6 +248,11 @@ def build_live_apply_gate_report(
             "status": safety_report.get("status"),
             "approval_blocked": bool(safety_report.get("approval_blocked")),
             "blocking_codes": safety_codes,
+        },
+        "provider_preflight": {
+            **provider_preflight,
+            "nowistay_state_path": str(Path(nowistay_state_path).expanduser()),
+            "pricelabs_state_path": str(Path(pricelabs_state_path).expanduser()),
         },
         "current_state": {
             "evidence_manifest": str(Path(evidence_manifest_path).expanduser()),
