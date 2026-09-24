@@ -5,6 +5,7 @@ from ratelette.pricelabs_writer import (
     MINMAX_FLOOR_CLAMP_VERIFIED,
     MINMAX_READBACK_AMBIGUOUS,
     MINMAX_READBACK_VERIFIED,
+    LocalFakePriceLabsTransport,
     PriceLabsClearFinalPriceKeepMinMaxBatch,
     PriceLabsClearFinalPriceKeepMinMaxOverride,
     PriceLabsFixedOverride,
@@ -18,22 +19,7 @@ from ratelette.pricelabs_writer import (
 )
 
 
-class FakeTransport:
-    def __init__(self):
-        self.calls = []
-
-    def request(self, method, path, *, body, headers, timeout):
-        self.calls.append(
-            {
-                "method": method,
-                "path": path,
-                "body": body,
-                "headers": headers,
-                "timeout": timeout,
-            }
-        )
-        return 200, {"ok": True}
-
+FakeTransport = LocalFakePriceLabsTransport
 
 class FakeLiveOverrideReader:
     def __init__(self, payload):
@@ -307,6 +293,7 @@ class PriceLabsWriterTests(unittest.TestCase):
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
             writes_enabled=True,
+            local_fake_mode=True,
         )
         batch = PriceLabsOverrideBatch(
             listing_id="demo-listing",
@@ -343,6 +330,7 @@ class PriceLabsWriterTests(unittest.TestCase):
             PriceLabsCredentials(credential="test-secret"),
             transport=transport,
             writes_enabled=True,
+            local_fake_mode=True,
             timeout=5,
         )
         batch = PriceLabsOverrideBatch(
@@ -367,7 +355,7 @@ class PriceLabsWriterTests(unittest.TestCase):
         self.assertEqual(call["method"], "POST")
         self.assertEqual(call["path"], "/listings/demo-listing/overrides")
         self.assertEqual(call["body"]["overrides"][0]["price_type"], "fixed")
-        self.assertEqual(call["headers"]["X-API-Key"], "test-secret")
+        self.assertEqual(call["headers"]["X-API-Key"], "[redacted]")
         self.assertEqual(call["timeout"], 5)
 
     def test_clear_final_price_writer_uses_live_gate_and_fake_transport(self):
@@ -387,6 +375,7 @@ class PriceLabsWriterTests(unittest.TestCase):
             transport=transport,
             live_reader=live_reader,
             writes_enabled=True,
+            local_fake_mode=True,
             timeout=5,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
@@ -433,7 +422,7 @@ class PriceLabsWriterTests(unittest.TestCase):
         )
         self.assertNotIn("price", call["body"]["overrides"][0])
         self.assertNotIn("price_type", call["body"]["overrides"][0])
-        self.assertEqual(call["headers"]["X-API-Key"], "test-secret")
+        self.assertEqual(call["headers"]["X-API-Key"], "[redacted]")
         self.assertEqual(call["timeout"], 5)
         self.assertEqual(live_reader.calls, [{"pms": "channex", "listing_id": "demo-listing"}])
 
@@ -444,6 +433,7 @@ class PriceLabsWriterTests(unittest.TestCase):
             transport=transport,
             live_reader=FakeLiveOverrideReader(None),
             writes_enabled=True,
+            local_fake_mode=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
             listing_id="demo-listing",
@@ -485,6 +475,7 @@ class PriceLabsWriterTests(unittest.TestCase):
             transport=transport,
             live_reader=live_reader,
             writes_enabled=True,
+            local_fake_mode=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
             listing_id="demo-listing",
@@ -529,6 +520,7 @@ class PriceLabsWriterTests(unittest.TestCase):
             transport=transport,
             live_reader=live_reader,
             writes_enabled=True,
+            local_fake_mode=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
             listing_id="demo-listing",
@@ -589,6 +581,7 @@ class PriceLabsWriterTests(unittest.TestCase):
                     transport=transport,
                     live_reader=live_reader,
                     writes_enabled=True,
+                    local_fake_mode=True,
                 )
                 writer.clear_final_price_keep_minmax(
                     batch,
@@ -661,6 +654,7 @@ class PriceLabsWriterTests(unittest.TestCase):
                     transport=transport,
                     live_reader=live_reader,
                     writes_enabled=True,
+                    local_fake_mode=True,
                 )
                 with self.assertRaisesRegex(PriceLabsWriteValidationError, expected_error):
                     writer.clear_final_price_keep_minmax(
@@ -683,6 +677,7 @@ class PriceLabsWriterTests(unittest.TestCase):
                 }
             ),
             writes_enabled=True,
+            local_fake_mode=True,
         )
         batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
             listing_id="demo-listing",

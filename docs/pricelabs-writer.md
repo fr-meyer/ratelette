@@ -103,3 +103,9 @@ writes:
 Unit tests use an injected fake transport. They do not call PriceLabs, require no live credentials, and do not store secret values.
 
 This adapter is machinery only. A real production write still requires a later run approval and a production pilot approval.
+
+## Live transport preflight
+
+The production writer now requires a ready `ratelette.live_apply_gate/v1` report whose approved plan hash, approver, listing, PMS, exact dates, and after-snapshot path match the execution gate. The writer also recomputes the supplied plan hash and compares every approved date, currency, final price or min/max bound to the outgoing batch. The report must be less than ten minutes old. Immediately before each PriceLabs transport call, an injected read-only reader must return fresh normalized Nowistay and PriceLabs state for those exact dates. Both provider snapshots and their date rows must be no more than ten minutes old; any closed Nowistay date, missing row, read error, currency mismatch, or scope mismatch blocks transport.
+
+The writer is still disabled by default. No production preflight reader is wired by this change, so enabling writes alone cannot send a PriceLabs request. The operator's existing apply-approved package continues to use an Ratelette's concrete local fake transport and reports no provider write. A later live orchestration change must supply the reader, persist after-snapshot evidence, and prove immediate and downstream readback before any pilot.
