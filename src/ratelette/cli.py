@@ -707,6 +707,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Private evidence workspace manifest required by --live-gate.",
     )
     apply_parser.add_argument(
+        "--nowistay-state",
+        help="Private normalized read-only Nowistay state required by --live-gate.",
+    )
+    apply_parser.add_argument(
+        "--pricelabs-state",
+        help="Private normalized read-only PriceLabs state required by --live-gate.",
+    )
+    apply_parser.add_argument(
         "--exact-listing",
         help="Exact listing ID allowed by --live-gate.",
     )
@@ -1607,6 +1615,8 @@ def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
             ("approval_ledger", "--approval-ledger"),
             ("safety_report", "--safety-report"),
             ("evidence_manifest", "--evidence-manifest"),
+            ("nowistay_state", "--nowistay-state"),
+            ("pricelabs_state", "--pricelabs-state"),
             ("output_dir", "--output-dir"),
             ("exact_listing", "--exact-listing"),
             ("after_snapshot_path", "--after-snapshot-path"),
@@ -1629,6 +1639,8 @@ def run_apply(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
                 approval_ledger_path=args.approval_ledger,
                 safety_report_path=args.safety_report,
                 evidence_manifest_path=args.evidence_manifest,
+                nowistay_state_path=args.nowistay_state,
+                pricelabs_state_path=args.pricelabs_state,
                 output_dir=args.output_dir,
                 provider=args.provider,
                 pms=args.pms,

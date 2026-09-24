@@ -102,12 +102,64 @@ class LiveApplyGateTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        return plan_path, ledger_path, safety_path, manifest_path
+        nowistay_path = root / "nowistay-state.json"
+        nowistay_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "ratelette.nowistay.current_state/v1",
+                    "listing_id": "demo-listing",
+                    "source": "nowistay-readonly",
+                    "observed_at": "2026-06-22T10:00:00Z",
+                    "errors": [],
+                    "items": [
+                        {
+                            "listing_id": "demo-listing",
+                            "stay_date": "2026-12-24",
+                            "source": "nowistay-readonly",
+                            "observed_at": "2026-06-22T10:00:00Z",
+                            "currency": "EUR",
+                            "price": "250",
+                            "available": True,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        pricelabs_path = root / "pricelabs-state.json"
+        pricelabs_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "ratelette.pricelabs.current_state/v1",
+                    "listing_id": "demo-listing",
+                    "pms": "channex",
+                    "source": "pricelabs-readonly",
+                    "mode": "read-only",
+                    "writes_enabled": False,
+                    "provider_contract": {"writes_enabled": False},
+                    "observed_at": "2026-06-22T10:00:00Z",
+                    "errors": [],
+                    "items": [
+                        {
+                            "listing_id": "demo-listing",
+                            "stay_date": "2026-12-24",
+                            "pms": "channex",
+                            "source": "pricelabs-readonly",
+                            "observed_at": "2026-06-22T10:00:00Z",
+                            "currency": "EUR",
+                            "price": "250",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path
 
     def test_live_gate_report_ready_without_provider_write(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            plan_path, ledger_path, safety_path, manifest_path = self.write_gate_files(root)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root)
             output_dir = root / "reports-private" / "live-gate"
 
             report = write_live_apply_gate_report(
@@ -115,6 +167,8 @@ class LiveApplyGateTests(unittest.TestCase):
                 approval_ledger_path=ledger_path,
                 safety_report_path=safety_path,
                 evidence_manifest_path=manifest_path,
+                nowistay_state_path=nowistay_path,
+                pricelabs_state_path=pricelabs_path,
                 output_dir=output_dir,
                 provider="pricelabs",
                 pms="channex",
@@ -138,13 +192,15 @@ class LiveApplyGateTests(unittest.TestCase):
     def test_live_gate_blocks_without_matching_approval(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            plan_path, ledger_path, safety_path, manifest_path = self.write_gate_files(root, approved=False)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root, approved=False)
 
             report = write_live_apply_gate_report(
                 plan_path=plan_path,
                 approval_ledger_path=ledger_path,
                 safety_report_path=safety_path,
                 evidence_manifest_path=manifest_path,
+                nowistay_state_path=nowistay_path,
+                pricelabs_state_path=pricelabs_path,
                 output_dir=root / "gate",
                 provider="pricelabs",
                 pms="channex",
@@ -158,10 +214,122 @@ class LiveApplyGateTests(unittest.TestCase):
             self.assertFalse(report["live_apply_ready"])
             self.assertIn(CODE_MISSING_APPROVAL, report["blocking_codes"])
 
+    def test_live_gate_blocks_closed_nowistay_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root)
+            state = json.loads(nowistay_path.read_text(encoding="utf-8"))
+            state["items"][0]["available"] = False
+            nowistay_path.write_text(json.dumps(state), encoding="utf-8")
+
+            report = write_live_apply_gate_report(
+                plan_path=plan_path,
+                approval_ledger_path=ledger_path,
+                safety_report_path=safety_path,
+                evidence_manifest_path=manifest_path,
+                nowistay_state_path=nowistay_path,
+                pricelabs_state_path=pricelabs_path,
+                output_dir=root / "gate",
+                provider="pricelabs",
+                pms="channex",
+                exact_listing="demo-listing",
+                exact_dates=["2026-12-24"],
+                after_snapshot_path="reports-private/apply/after-snapshot.json",
+                reference_date="2026-06-23",
+                max_evidence_age_days=5,
+            )
+
+            self.assertFalse(report["live_apply_ready"])
+            self.assertIn("nowistay-available-2026-12-24", report["blocking_codes"])
+
+    def test_live_gate_blocks_stale_pricelabs_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root)
+            state = json.loads(pricelabs_path.read_text(encoding="utf-8"))
+            state["items"][0]["observed_at"] = "2026-06-01T10:00:00Z"
+            pricelabs_path.write_text(json.dumps(state), encoding="utf-8")
+
+            report = write_live_apply_gate_report(
+                plan_path=plan_path,
+                approval_ledger_path=ledger_path,
+                safety_report_path=safety_path,
+                evidence_manifest_path=manifest_path,
+                nowistay_state_path=nowistay_path,
+                pricelabs_state_path=pricelabs_path,
+                output_dir=root / "gate",
+                provider="pricelabs",
+                pms="channex",
+                exact_listing="demo-listing",
+                exact_dates=["2026-12-24"],
+                after_snapshot_path="reports-private/apply/after-snapshot.json",
+                reference_date="2026-06-23",
+                max_evidence_age_days=5,
+            )
+
+            self.assertFalse(report["live_apply_ready"])
+            self.assertIn("pricelabs-row-freshness-2026-12-24", report["blocking_codes"])
+
+    def test_live_gate_blocks_write_capable_pricelabs_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root)
+            state = json.loads(pricelabs_path.read_text(encoding="utf-8"))
+            state["writes_enabled"] = True
+            pricelabs_path.write_text(json.dumps(state), encoding="utf-8")
+
+            report = write_live_apply_gate_report(
+                plan_path=plan_path,
+                approval_ledger_path=ledger_path,
+                safety_report_path=safety_path,
+                evidence_manifest_path=manifest_path,
+                nowistay_state_path=nowistay_path,
+                pricelabs_state_path=pricelabs_path,
+                output_dir=root / "gate",
+                provider="pricelabs",
+                pms="channex",
+                exact_listing="demo-listing",
+                exact_dates=["2026-12-24"],
+                after_snapshot_path="reports-private/apply/after-snapshot.json",
+                reference_date="2026-06-23",
+                max_evidence_age_days=5,
+            )
+
+            self.assertFalse(report["live_apply_ready"])
+            self.assertIn("pricelabs-read-only", report["blocking_codes"])
+
+    def test_live_gate_blocks_duplicate_or_oversized_allowlist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root)
+            common = dict(
+                plan_path=plan_path,
+                approval_ledger_path=ledger_path,
+                safety_report_path=safety_path,
+                evidence_manifest_path=manifest_path,
+                nowistay_state_path=nowistay_path,
+                pricelabs_state_path=pricelabs_path,
+                output_dir=root / "gate",
+                provider="pricelabs",
+                pms="channex",
+                exact_listing="demo-listing",
+                after_snapshot_path="reports-private/apply/after-snapshot.json",
+                reference_date="2026-06-23",
+                max_evidence_age_days=5,
+            )
+            duplicate = write_live_apply_gate_report(
+                exact_dates=["2026-12-24", "2026-12-24"], **common
+            )
+            self.assertIn("duplicate-exact-dates", duplicate["blocking_codes"])
+            oversized = write_live_apply_gate_report(
+                exact_dates=[f"2026-12-{day:02d}" for day in range(17, 25)], **common
+            )
+            self.assertIn("scope-too-large", oversized["blocking_codes"])
+
     def test_apply_live_gate_cli_writes_local_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            plan_path, ledger_path, safety_path, manifest_path = self.write_gate_files(root)
+            plan_path, ledger_path, safety_path, manifest_path, nowistay_path, pricelabs_path = self.write_gate_files(root)
             output_dir = root / "reports-private" / "live-gate"
             stdout = io.StringIO()
             stderr = io.StringIO()
@@ -179,6 +347,10 @@ class LiveApplyGateTests(unittest.TestCase):
                         str(safety_path),
                         "--evidence-manifest",
                         str(manifest_path),
+                        "--nowistay-state",
+                        str(nowistay_path),
+                        "--pricelabs-state",
+                        str(pricelabs_path),
                         "--output-dir",
                         str(output_dir),
                         "--provider",
