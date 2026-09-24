@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -74,13 +75,19 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         summary.update(changes)
         self.summary_file.write_text(json.dumps(summary), encoding="utf-8")
 
-    def run_wrapper(self):
+    def run_wrapper(self, *, timeout_seconds=840):
         return subprocess.run(
-            [sys.executable, str(WRAPPER), "--review-script", str(self.fake)],
+            [
+                str(WRAPPER),
+                "--review-script",
+                str(self.fake),
+                "--timeout-seconds",
+                str(timeout_seconds),
+            ],
             env={**os.environ, "RATELETTE_RUN_ROOT": str(self.root)},
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=15,
         )
 
     def test_success_emits_only_checked_whatsapp_summary(self):
@@ -104,6 +111,25 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("exited 7", result.stdout)
         self.assertNotIn("private", result.stdout + result.stderr)
+
+    def test_timeout_terminates_spawned_descendant(self):
+        sentinel = self.root / "descendant-survived"
+        descendant = (
+            "import time; from pathlib import Path; "
+            f"time.sleep(2); Path({str(sentinel)!r}).write_text('survived')"
+        )
+        self.fake.write_text(
+            f"#!{sys.executable}\n"
+            "import subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-c', {descendant!r}])\n"
+            "time.sleep(30)\n",
+            encoding="utf-8",
+        )
+        result = self.run_wrapper(timeout_seconds=1)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("timed out", result.stdout)
+        time.sleep(2.2)
+        self.assertFalse(sentinel.exists())
 
     def test_missing_artifact_is_nonzero(self):
         self.whatsapp.unlink()
