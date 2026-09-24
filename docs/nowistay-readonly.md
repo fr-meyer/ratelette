@@ -47,3 +47,7 @@ Forbidden remains unchanged:
 - Nowistay calendar/rate/channel/reservation writes;
 - guest-message operations;
 - committing real Nowistay payloads.
+
+## OpenClaw read-only bridge
+
+`scripts/openclaw-nowistay-readonly-call.mjs` accepts only its listed read tools. Set `RATELETTE_NOWISTAY_MCP_SERVER` to choose a configured MCP server; it defaults to `nowistay` for existing callers. For the GCP daily Ratelette review, select the separate `ratelette-nowistay-readonly` server, whose OAuth scope is `properties.read calendar.read` and whose tool filter exposes only `get_calendar_ari`. The server must be authorized before a live review can run; missing authorization fails the review before a provider read. Neither the server configuration nor this bridge enables provider writes.
