@@ -230,10 +230,16 @@ class PilotEvidenceArchive:
                     _, prior = self._read_record(root_fd, name)
                     if prior.execution_id == handle.execution_id or prior.plan_hash == handle.plan_hash:
                         raise PilotArchiveError("archive-already-consumed")
-                # Ensure the immutable journal evidence did not change during comparison.
-                if self._journal(journal, handle) != saved:
-                    raise PilotArchiveError("journal-binding-mismatch")
-                self._storage._write_new(root_fd, "archive_" + handle.execution_id + ".json", envelope)
+                # Keep the final comparison and durable archive commit in one
+                # journal transaction. Lock order is archive then journal;
+                # nonblocking locks fail closed instead of waiting/retrying.
+                with journal._locked() as journal_fd:
+                    current = journal._records(journal_fd, handle)
+                    expected = (saved["intent"], saved["dispatch"], saved["receipt"])
+                    if current != expected:
+                        raise PilotArchiveError("journal-binding-mismatch")
+                    self._storage._write_new(
+                        root_fd, "archive_" + handle.execution_id + ".json", envelope)
         except PilotJournalError as exc:
             raise PilotArchiveError(exc.code) from None
         return evidence_handle

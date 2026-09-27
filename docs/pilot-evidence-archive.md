@@ -44,6 +44,13 @@ under the lock before another write; duplicate IDs/plans, malformed partial
 records and tampered records fail closed. A failed write or fsync leaves its
 file reserved. There is no cleanup, overwrite, retry or automatic retention API.
 
+The final journal comparison and archive write/fsync share a journal lock inside
+the archive lock. A changed journal is rejected before a filename is created;
+cooperating journal operations cannot change it during the durable commit.
+Both locks are nonblocking, so contention produces a safe busy category without
+automatic retry. This protects participants using the storage locks, not
+same-user/root interference that bypasses them.
+
 Each canonical envelope is limited to 1 MiB; input JSON is bounded and rejects
 nonfinite values, non-string mapping keys, excessive nesting and recognized
 credential-bearing keys. Supply provider response bodies, never authorization
