@@ -59,7 +59,11 @@ A candidate is produced only for the verifier's final
 both providers' exact scope, timestamps, common nightly price basis, open
 before date, unchanged availability/minimum stay, applied PriceLabs min/max
 bounds, price evidence and collection ordering. Every other failure returns
-no candidate. This is a conservative first recovery component, not a general
+no candidate. The after-override and listing-price rows must satisfy the
+readback verifier's explicit field allowlists. Extra restrictions, child-update
+flags or unknown controls require investigation and cannot yield a recovery
+candidate, even if an extra field is false/null or nightly prices match.
+This is a conservative first recovery component, not a general
 reconciler for changed controls, wrong bounds or uncertain sends.
 
 The candidate includes the original bounds, exact identity/date/currency,

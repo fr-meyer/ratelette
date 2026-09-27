@@ -81,6 +81,11 @@ evidence:
   truthful PR120 closeout metadata; ProjectV2 status remains unverified
 - 356 GCP tests available after integration; validation and fresh hosted review required on the resulting exact
   head
+- Fresh complete 14-file review on integrated dev found after-override controls could pass; explicit override and
+  listing-price row allowlists now reject unknown/restriction/write fields even when false/null
+- Reproduced the defect with 20 failing subcases before the fix; six regression tests cover verification, recovery
+  and supported financial evidence, with 51 focused tests passing
+- 362 GCP tests, compilation, diff, documentation and private-data validation passed after the override-control fix
 post_merge_expected:
   pull_request: 122
   base_branch: dev
