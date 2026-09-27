@@ -4,7 +4,7 @@ status: planned
 current_task:
   id: pr-pilot-evidence-collection
   status: review
-  pull_request: null
+  pull_request: 124
   branch: speculoos/pr-ratelette-pilot-collector-20260928
 notes:
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
