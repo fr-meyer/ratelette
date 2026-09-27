@@ -30,3 +30,52 @@ export function pilotReadEnvelope(provenance, response, startedAt, completedAt) 
   return { schema_version: "ratelette.nowistay.pilot_read/v1",
     provenance: { ...provenance, started_at: startedAt, completed_at: completedAt }, response };
 }
+
+// Wrap the returned body before SDK JSON/SSE consumers can materialize it.
+export function boundedMcpFetch(fetchFn, limit = 1048576) {
+  if (typeof fetchFn !== "function" || !Number.isSafeInteger(limit) || limit < 1 || limit > 1048576)
+    throw new Error("pilot-transport-boundary-unavailable");
+  return async (...args) => {
+    const response = await fetchFn(...args);
+    const declared = response.headers?.get("content-length");
+    if (declared && /^\d+$/.test(declared) && Number(declared) > limit) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error("pilot-read-response-too-large");
+    }
+    if (!response.body) return response;
+    const reader = response.body.getReader();
+    let consumed = 0;
+    const stream = new ReadableStream({
+      async pull(controller) {
+        try {
+          const next = await reader.read();
+          if (next.done) { controller.close(); return; }
+          consumed += next.value.byteLength;
+          if (consumed > limit) {
+            controller.error(new Error("pilot-read-response-too-large"));
+            await reader.cancel().catch(() => undefined);
+            return;
+          }
+          controller.enqueue(next.value);
+        } catch {
+          controller.error(new Error("pilot-read-transport-failed"));
+          await reader.cancel().catch(() => undefined);
+        }
+      },
+      async cancel(reason) { await reader.cancel(reason).catch(() => undefined); }
+    }, { highWaterMark: 0 });
+    return new Response(stream, { status: response.status, statusText: response.statusText,
+                                  headers: response.headers });
+  };
+}
+
+export function capPilotTransport(transport) {
+  // The installed OpenClaw streamable transport inherits this SDK fetch slot.
+  // Missing/changed runtime hooks fail closed, never fall back to an uncapped RPC.
+  if (!transport || typeof transport._fetch !== "function")
+    throw new Error("pilot-transport-boundary-unavailable");
+  const capped = boundedMcpFetch(transport._fetch.bind(transport));
+  transport._fetch = capped;
+  if (transport._fetch !== capped) throw new Error("pilot-transport-boundary-unavailable");
+  return transport;
+}
