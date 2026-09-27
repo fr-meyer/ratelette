@@ -42,3 +42,10 @@ evidence:
 - Private repository fr-meyer/ratelette; execution and evidence stay on GCP
 - Existing REST credential authenticates but lacks calendar.read; no replacement credential
   or production credential change performed
+- 282 GCP unit tests passed with all four Speculoos validation commands and private-data
+  scan
+- Live GCP checked wrapper exited0, passed exact-date provider canary, and validated
+  182-date report; both write flags false and zero approval candidates
+- Validation generated private artifacts only; no new WhatsApp report delivered
+- Actual-expiry renewal proof is running in GCP container process 172446 against expiresAt
+  1790501380335; result pending

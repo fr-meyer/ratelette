@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,17 +18,35 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.review = self.root / "review.json"
-        self.approval = self.root / "approval.json"
-        self.markdown = self.root / "review.md"
-        self.whatsapp = self.root / "review-whatsapp.txt"
-        self.summary_file = self.root / "summary.json"
+        self.run_dir = self.root / "run"
+        self.review_dir = self.run_dir / "review"
+        self.review_dir.mkdir(parents=True)
+        self.canary = self.run_dir / "provider-canary.json"
+        self.review = self.review_dir / "review.json"
+        self.approval = self.review_dir / "approval.json"
+        self.markdown = self.review_dir / "review.md"
+        self.whatsapp = self.review_dir / "review-whatsapp.txt"
+        self.summary_file = self.run_dir / "summary.json"
+        self.window = {"start": "2026-10-10", "end": "2027-04-10"}
+        self.generated = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+        observed = datetime.now(timezone.utc).isoformat()
+        self.canary.write_text(json.dumps({
+            "schema_version": "ratelette.provider_access_canary/v1",
+            "status": "passed", "mode": "read-only",
+            "writes_enabled": False, "provider_writes_enabled": False,
+            "listing_id": "demo", "property_id": "2776", "pms": "channex",
+            "exact_dates": [self.window["start"]], "observed_at": observed,
+            "providers": {name: {"items": 1, "observed_at": observed}
+                          for name in ("nowistay", "pricelabs")},
+        }))
         self.review_summary = {"total_dates": 182, "approval_candidate_dates": 0}
         self.approval_summary = {"total_candidates": 0}
         self.review.write_text(
             json.dumps(
                 {
                     "schema_version": "ratelette.six_month_review/v1",
+                    "listing_id": "demo", "property_id": "2776",
+                    "window": self.window, "generated_at": self.generated,
                     "mode": "read-only",
                     "writes_enabled": False,
                     "provider_writes_enabled": False,
@@ -40,6 +59,8 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
             json.dumps(
                 {
                     "schema_version": "ratelette.six_month_review_approval_package/v1",
+                    "listing_id": "demo", "property_id": "2776",
+                    "window": self.window, "generated_at": self.generated,
                     "mode": "review-only",
                     "writes_enabled": False,
                     "provider_writes_enabled": False,
@@ -65,6 +86,8 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
             "mode": "read-only",
             "writes_enabled": False,
             "provider_writes_enabled": False,
+            "provider_canary_path": str(self.canary),
+            "window": self.window,
             "review_path": str(self.review),
             "approval_package_path": str(self.approval),
             "markdown_path": str(self.markdown),
@@ -130,6 +153,46 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         self.assertIn("timed out", result.stdout)
         time.sleep(2.2)
         self.assertFalse(sentinel.exists())
+
+    def test_canary_failure_has_distinct_safe_scheduler_error(self):
+        self.fake.write_text(
+            f"#!{sys.executable}\nimport sys\n"
+            "print('private access token')\nsys.exit(78)\n",
+            encoding="utf-8",
+        )
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("provider access check failed", result.stdout)
+        self.assertNotIn("private", result.stdout + result.stderr)
+
+    def test_missing_or_stale_canary_cannot_certify_report(self):
+        baseline = self.canary.read_bytes()
+        self.canary.unlink()
+        self.assertEqual(self.run_wrapper().returncode, 1)
+        self.canary.write_bytes(baseline)
+        value = json.loads(baseline)
+        value["observed_at"] = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        self.canary.write_text(json.dumps(value))
+        self.assertEqual(self.run_wrapper().returncode, 1)
+
+    def test_wrong_canary_scope_date_or_controls_cannot_certify_report(self):
+        original = json.loads(self.canary.read_text())
+        for change in (
+            {"listing_id": "other"}, {"property_id": "other"},
+            {"exact_dates": ["2026-10-11"]}, {"provider_writes_enabled": True},
+            {"providers": {"nowistay": {"items": 1}}},
+        ):
+            with self.subTest(change=change):
+                self.canary.write_text(json.dumps({**original, **change}))
+                self.assertEqual(self.run_wrapper().returncode, 1)
+
+    def test_proof_from_another_run_is_rejected(self):
+        other = self.root / "other"
+        other.mkdir()
+        proof = other / "provider-canary.json"
+        proof.write_bytes(self.canary.read_bytes())
+        self.write_summary(provider_canary_path=str(proof))
+        self.assertEqual(self.run_wrapper().returncode, 1)
 
     def test_missing_artifact_is_nonzero(self):
         self.whatsapp.unlink()
