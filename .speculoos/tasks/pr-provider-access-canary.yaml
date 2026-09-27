@@ -55,3 +55,10 @@ evidence:
 - Owner approved relevant GCP source excerpts and sanitized diagnostics after the automatic approval rejection
 - Complete hosted review identified one missing PMS certification binding; report, approval, summary and canary now require the same PMS
 - PMS fix passed 283 GCP tests and a fresh live 182-date read-only report; all four report artifacts carried matching PMS, zero candidates, no delivery or writes
+post_merge_expected:
+  pull_request: 120
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-provider-canary-20260927
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
