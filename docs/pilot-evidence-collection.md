@@ -18,6 +18,18 @@ routes, request bodies, redirects, partial/non-200 responses, non-JSON data,
 duplicate JSON keys and responses over 1 MiB are refused. HTTP error bodies are
 closed without reading or exposing them.
 
+Before normalization or retention, every raw PriceLabs container is checked.
+Listing details accept one listing (the observed listings wrapper or a direct
+record) with matching ID/PMS; price groups accept exactly one matching group
+under the observed top-level list or data wrapper, with exactly one data/prices
+calendar. Stored overrides accept only the overrides container and optional
+matching scope metadata. Every optional listing/property/PMS identifier in
+every row must match, including rows on dates other than the requested date.
+Extra sibling containers, foreign records, nested values and unsupported fields
+fail closed. Listing metadata and calendar/control fields follow the observed
+read API schemas; schema extensions need explicit review. Accepted controls
+are preserved verbatim, never removed to manufacture verification success.
+
 Nowistay uses the existing GCP helper in its new optional pilot-evidence mode.
 This mode accepts only ratelette-nowistay-readonly, the exact configured
 https://api.nowistay.com/mcp endpoint, streamable-http, an explicit read-only
@@ -68,7 +80,8 @@ strictly one property/date under the accepted ARI schema; unsupported provider
 schema extensions fail closed instead of being silently dropped.
 
 The derived override envelope preserves every returned control on the selected
-override and listing-price rows, including unknown fields. It never filters
+override and listing-price rows, within the accepted complete raw schema. Unsupported fields reject the whole
+collection. It never filters
 away controls to manufacture min/max-only certification. Unsupported shape,
 missing or duplicate requested rows fail closed. Existing verification/recovery
 gates remain responsible for rejecting extra controls or uncertain prices.
@@ -98,7 +111,7 @@ Price, availability, minimum stay and reopening a closed stay remain separately 
 
 Synthetic GCP tests cover the pinned provider policy, request scope, timestamps,
 safe failures, file bounds/permissions/link defenses, wrong/missing/duplicate
-rows, credential variants, redirects, HTTP errors, frozen evidence and concurrent
+rows, complete listing-detail/price-group/override scope, credential variants, redirects, HTTP errors, frozen evidence and concurrent
 collection. Regression tests also combine otherwise valid ARI with private
 sibling fields and use synthetic chunked/declared-oversized JSON/SSE responses to
 verify cancellation before a parser can consume the full body. No provider

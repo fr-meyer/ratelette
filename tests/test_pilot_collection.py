@@ -114,7 +114,7 @@ class Opener:
     def __init__(self):
         self.calls=[]
         self.responses = {
-            "/listings/demo": {"id":"demo","currency":"EUR"},
+            "/listings/demo": {"id":"demo","pms":"channex","currency":"EUR"},
             "/listing_prices": {"data":[{"id":"demo","pms":"channex","prices":[
                 {"date":DAY,"price":"190","currency":"EUR"},
                 {"date":"2026-11-22","price":"200","currency":"EUR"}]}]},
@@ -300,7 +300,72 @@ class PilotCollectionTests(unittest.TestCase):
 
     def test_pricelabs_cross_listing_payload_is_rejected(self):
         self.opener.responses["/listing_prices"]["data"][0]["id"]="other"
-        with self.assertRaisesRegex(PilotCollectionError,"^pricelabs-evidence-invalid$"):self.collect()
+        with self.assertRaisesRegex(PilotCollectionError,"^pricelabs-raw-scope-invalid$"):self.collect()
+
+    def test_listing_detail_foreign_ids_siblings_and_unsupported_data_are_refused(self):
+        valid=copy.deepcopy(self.opener.responses["/listings/demo"])
+        variants=[
+            {**valid,"id":"other"}, {**valid,"pms":"other"}, {**valid,"listing_id":"other"},
+            {**valid,"property_id":42}, {"listings":[valid,{**valid,"id":"other"}]},
+            {"listings":[valid],"bookings":[{"guest":"PRIVATE_PROVIDER_DETAIL"}]},
+            {**valid,"properties":[{"id":"other"}]}, {**valid,"notes":{"listing_id":"other"}},
+        ]
+        for payload in variants:
+            self.opener.responses["/listings/demo"]=payload
+            with self.subTest(keys=list(payload)),self.assertRaisesRegex(PilotCollectionError,"^pricelabs-raw-scope-invalid$"):
+                self.collect()
+
+    def test_overrides_foreign_markers_and_ignored_sibling_rows_are_refused(self):
+        valid=copy.deepcopy(self.opener.responses["/listings/demo/overrides"])
+        variants=[
+            {**valid,"id":"other"}, {**valid,"listing_id":"other"}, {**valid,"pms":"other"},
+            {**valid,"property_id":42}, {**valid,"data":[{"id":"other"}]},
+            {**valid,"bookings":[{"guest":"PRIVATE_PROVIDER_DETAIL"}]},
+        ]
+        for field,value in (("listing_id","other"),("listingId","other"),("id","other"),("pms","other"),("property_id",42)):
+            other={**valid["overrides"][0],"date":"2026-11-22",field:value}
+            variants.append({"overrides":valid["overrides"]+[other]})
+        for payload in variants:
+            self.opener.responses["/listings/demo/overrides"]=payload
+            with self.subTest(keys=list(payload)),self.assertRaisesRegex(PilotCollectionError,"^pricelabs-raw-scope-invalid$"):
+                self.collect()
+
+    def test_price_groups_or_unknown_controls_are_refused_without_filtering(self):
+        valid=copy.deepcopy(self.opener.responses)
+        variants=[
+            ("listing_prices",{**valid["/listing_prices"],"bookings":[]}),
+            ("listing_prices",{"data":[{**valid["/listing_prices"]["data"][0],"data":[]}]}),
+        ]
+        for field,value in (("listing_id","other"),("pms","other"),("property_id",42),("unreviewed_control",True)):
+            payload=copy.deepcopy(valid["/listing_prices"])
+            payload["data"][0]["prices"][1][field]=value
+            variants.append(("listing_prices",payload))
+        payload=copy.deepcopy(valid["/listings/demo/overrides"])
+        payload["overrides"][0]["unreviewed_control"]=True
+        variants.append(("listings/demo/overrides",payload))
+        for route,payload in variants:
+            self.opener.responses=copy.deepcopy(valid)
+            self.opener.responses["/"+route]=payload
+            with self.subTest(route=route),self.assertRaisesRegex(PilotCollectionError,"^pricelabs-raw-scope-invalid$"):
+                self.collect()
+
+    def test_observed_pricelabs_container_shapes_are_scoped_and_preserved(self):
+        detail=self.opener.responses["/listings/demo"]
+        detail.update(name="Synthetic property",tags=["synthetic"],notes=None,base=180)
+        self.opener.responses["/listings/demo"]={"listings":[detail]}
+        group=self.opener.responses["/listing_prices"]["data"][0]
+        group["data"]=group.pop("prices");group["currency"]="EUR"
+        group["group"]="Synthetic group";group["last_refreshed_at"]="2026-09-27T00:00:00Z"
+        self.opener.responses["/listing_prices"]=[group]
+        self.opener.responses["/listings/demo/overrides"]["listing_id"]="demo"
+        self.opener.responses["/listings/demo/overrides"]["pms"]="channex"
+        packet=self.collect().as_dict()
+        raw=packet["source_snapshots"]["pricelabs"]
+        self.assertEqual(raw["listing_detail"],self.opener.responses["/listings/demo"])
+        self.assertEqual(raw["listing_prices"],[group])
+        self.assertEqual(len(raw["listing_prices"][0]["data"]),2)
+        self.assertEqual(packet["override_state"]["overrides"],raw["overrides"]["overrides"])
+        self.assertFalse(packet["live_pilot_complete"])
 
     def test_pricelabs_missing_or_duplicate_dates_and_overrides_are_rejected(self):
         for kind in ("missing-price","duplicate-price","missing-override","duplicate-override"):
