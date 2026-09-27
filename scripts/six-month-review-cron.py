@@ -9,6 +9,7 @@ import os
 import signal
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,60 @@ def read_json(path: Path, *, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"{label} JSON must be an object")
     return value
+
+
+def checked_canary(
+    summary: dict[str, Any], review: dict[str, Any], approval: dict[str, Any],
+    *, root: Path, review_path: Path,
+) -> None:
+    path = checked_file(summary.get("provider_canary_path"), root=root, label="provider canary")
+    if path.parent != review_path.parent.parent or path.name != "provider-canary.json":
+        raise ValueError("provider canary comes from a different run")
+    canary = read_json(path, label="provider canary")
+    if (
+        canary.get("schema_version") != "ratelette.provider_access_canary/v1"
+        or canary.get("status") != "passed"
+        or canary.get("mode") != "read-only"
+        or canary.get("writes_enabled") is not False
+        or canary.get("provider_writes_enabled") is not False
+    ):
+        raise ValueError("provider canary safety controls failed")
+    window = review.get("window")
+    if not isinstance(window, dict) or not isinstance(window.get("start"), str):
+        raise ValueError("review window is missing")
+    if summary.get("window") != window or approval.get("window") != window:
+        raise ValueError("review windows differ")
+    if canary.get("exact_dates") != [window["start"]]:
+        raise ValueError("provider canary date differs from review")
+    for key in ("listing_id", "property_id", "pms"):
+        if (
+            not isinstance(review.get(key), str) or not review[key].strip()
+            or canary.get(key) != review[key] or approval.get(key) != review[key]
+            or (key == "pms" and summary.get(key) != review[key])
+        ):
+            raise ValueError("provider canary scope differs from review")
+    try:
+        observed = datetime.fromisoformat(canary.get("observed_at"))
+        generated = datetime.fromisoformat(review.get("generated_at"))
+        now = datetime.now(timezone.utc)
+        if observed.tzinfo is None or generated.tzinfo is None or not (
+            generated <= observed <= now + timedelta(seconds=30)
+            and now - observed <= timedelta(minutes=15)
+        ):
+            raise ValueError("provider canary is not from the current run")
+        providers = canary.get("providers")
+        if not isinstance(providers, dict) or set(providers) != {"nowistay", "pricelabs"}:
+            raise ValueError("provider canary coverage failed")
+        for provider in providers.values():
+            if not isinstance(provider, dict) or provider.get("items") != 1:
+                raise ValueError("provider canary coverage failed")
+            timestamp = datetime.fromisoformat(provider.get("observed_at"))
+            if timestamp.tzinfo is None or not (
+                observed - timedelta(minutes=5) <= timestamp <= observed + timedelta(seconds=30)
+            ):
+                raise ValueError("provider canary observation is not fresh")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("provider canary time or coverage verification failed") from exc
 
 
 def checked_summary(stdout: str, *, root: Path) -> str:
@@ -72,6 +127,7 @@ def checked_summary(stdout: str, *, root: Path) -> str:
             or artifact.get("provider_writes_enabled") is not False
         ):
             raise ValueError(f"{label} write controls failed")
+    checked_canary(summary, review, approval, root=root, review_path=review_path)
     if review.get("summary") != summary.get("review_summary"):
         raise ValueError("review summary does not match review artifact")
     if approval.get("summary") != summary.get("approval_summary"):
@@ -135,6 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     except subprocess.TimeoutExpired:
         stop_process_group(child)
         print("URGENT — Ratelette read-only review failed: command timed out")
+        return 1
+    if child.returncode == 78:
+        print("URGENT — Ratelette provider access check failed: review generation stopped")
         return 1
     if child.returncode != 0:
         print(
