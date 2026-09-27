@@ -12,7 +12,7 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: implementation
+  phase: review
   pret_a_coder: ready
   blocker_summary: []
 publication_policy:
@@ -82,7 +82,8 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: preparing
+    status: open
+    pull_request: 120
     base_branch: dev
     default_branch_when_published: main
     head_branch: speculoos/pr-ratelette-provider-canary-20260927
@@ -112,3 +113,10 @@ gates:
     - storage-model-accepted
     - no-real-production-data-in-repo
 current_task: pr-provider-access-canary
+
+review_policy:
+  mergeguez_review:
+    policy: primary
+  required_pr_review:
+    primary:
+      - mergeguez_review
