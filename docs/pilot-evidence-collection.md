@@ -41,9 +41,10 @@ flag is present, it must be exactly boolean false before normalization.
 
 Pilot mode constructs the native OpenClaw streamable HTTP transport, preserving
 its existing OAuth, TLS and destination policy. It wraps the installed MCP SDK
-native wrapper's cleanupFetch hook before connection or tool calls; the inner
-SDK runtime fetch delegates through this hook. Direct SDK transports use their
-_fetch slot instead. Both known interfaces are guarded before use: declared oversized bodies
+native wrapper's cleanupFetch hook and the inner SDK-facing _fetch hook before
+connection or tool calls. Both paths are capped independently; safety does not
+depend on the wrapper continuing to delegate through cleanupFetch. Direct SDK
+transports use their _fetch slot. All known slots are guarded before use: declared oversized bodies
 are canceled immediately, and chunked JSON or SSE bodies are capped at 1 MiB
 before the SDK parser can materialize them. Missing or changed transport hooks
 fail closed; there is no uncapped fallback. This is deliberately tied to the
@@ -121,5 +122,6 @@ safe failures, file bounds/permissions/link defenses, wrong/missing/duplicate
 rows, complete listing-detail/price-group/override scope, credential variants, redirects, HTTP errors, frozen evidence and concurrent
 collection. Regression tests also combine otherwise valid ARI with private
 sibling fields and use synthetic chunked/declared-oversized JSON/SSE responses to
-verify cancellation before a parser can consume the full body. No provider
+verify cancellation before a parser can consume the full body, including a
+compatible-looking wrapper whose SDK fetch deliberately bypasses cleanupFetch. No provider
 request is part of source validation.

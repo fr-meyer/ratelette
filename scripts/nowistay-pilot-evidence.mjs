@@ -57,8 +57,10 @@ export function boundedMcpFetch(fetchFn, limit = 1048576) {
             return;
           }
           controller.enqueue(next.value);
-        } catch {
-          controller.error(new Error("pilot-read-transport-failed"));
+        } catch (error) {
+          const code = error?.message === "pilot-read-response-too-large" ?
+            "pilot-read-response-too-large" : "pilot-read-transport-failed";
+          controller.error(new Error(code));
           await reader.cancel().catch(() => undefined);
         }
       },
@@ -70,20 +72,21 @@ export function boundedMcpFetch(fetchFn, limit = 1048576) {
 }
 
 export function capPilotTransport(transport) {
-  // OpenClaw wraps SDK 1.30: runtimeFetch calls the wrapper's cleanupFetch.
-  // Capping that native slot preserves OAuth/lifecycle and also covers cleanup.
-  // Direct SDK transports use _fetch. Missing/changed hooks fail closed.
-  let slot;
+  // Cover native OAuth/cleanup and the actual SDK parser boundary independently.
+  // Never rely on a compatible-looking wrapper's delegation remaining unchanged.
+  let slots;
   if (transport && typeof transport.cleanupFetch === "function" &&
       transport.transport && typeof transport.transport._fetch === "function") {
-    slot = "cleanupFetch";
+    slots = [[transport, "cleanupFetch"], [transport.transport, "_fetch"]];
   } else if (transport && typeof transport._fetch === "function") {
-    slot = "_fetch";
+    slots = [[transport, "_fetch"]];
   } else {
     throw new Error("pilot-transport-boundary-unavailable");
   }
-  const capped = boundedMcpFetch(transport[slot].bind(transport));
-  transport[slot] = capped;
-  if (transport[slot] !== capped) throw new Error("pilot-transport-boundary-unavailable");
+  for (const [owner, slot] of slots) {
+    const capped = boundedMcpFetch(owner[slot].bind(owner));
+    owner[slot] = capped;
+    if (owner[slot] !== capped) throw new Error("pilot-transport-boundary-unavailable");
+  }
   return transport;
 }
