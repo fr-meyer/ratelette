@@ -160,6 +160,30 @@ class PilotArchiveTests(unittest.TestCase):
                 self.save(inputs)
             self.assertFalse(self.packet_path().exists())
 
+    def test_common_and_prefixed_credentials_are_refused_but_counts_remain_metadata(self):
+        keys = ("token", "secret", "access_key", "session_token", "id_token",
+                "X-Auth-Token", "BearerToken", "aws_secret_access_key",
+                "Database-Password", "Signing_Private_Key", "WebhookSecret",
+                "SecretKey", "AccessKeyId", "Api-Key-ID", "SessionKey",
+                "Proxy-Authorization", "Authorization-Header", "Authentication",
+                "Bearer", "JWT", "JWT-Key", "Cookie-Header", "session_cookie",
+                "passwd", "pwd", "PasswordHash")
+        for key in keys:
+            inputs = self.inputs()
+            inputs["source_snapshots"]["pricelabs-after"]["response"]["details"] = [
+                {key: "PRIVATE_PROVIDER_CREDENTIAL_DETAIL"}]
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(PilotArchiveError, "^invalid-evidence$"):
+                    self.save(inputs)
+                self.assertFalse(self.packet_path().exists())
+        inputs = self.inputs()
+        inputs["source_snapshots"]["pricelabs-after"]["response"].update(
+            token_count=2, secret_version=3, property_key="synthetic-property")
+        packet = self.inspect(self.save(inputs))
+        response = packet["source_snapshots"]["pricelabs-after"]["response"]
+        self.assertEqual(response["token_count"], 2)
+        self.assertEqual(response["secret_version"], 3)
+
     def test_non_string_json_keys_and_overdeep_input_are_refused(self):
         for value in ({1: "first", "1": "other"},):
             inputs = self.inputs();inputs["source_snapshots"]["pricelabs-after"] = value
