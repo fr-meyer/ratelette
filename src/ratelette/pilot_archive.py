@@ -214,8 +214,11 @@ class PilotEvidenceArchive:
             raise PilotArchiveError("invalid-evidence")
         try:
             with self._storage._locked() as root_fd:
-                names = [name for name in os.listdir(root_fd)
-                         if name.startswith("archive_") and name.endswith(".json")]
+                try:
+                    names = [name for name in os.listdir(root_fd)
+                             if name.startswith("archive_") and name.endswith(".json")]
+                except OSError:
+                    raise PilotArchiveError("storage-error") from None
                 if len(names) >= MAX_ARCHIVE_RECORDS:
                     raise PilotArchiveError("archive-capacity-reached")
                 for name in names:

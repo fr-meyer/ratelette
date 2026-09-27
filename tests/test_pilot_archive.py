@@ -85,6 +85,15 @@ class PilotArchiveTests(unittest.TestCase):
         before["normalized_snapshots"]["nowistay_after"]["items"][0]["price"] = "1"
         self.assertNotEqual(self.inspect(handle), before)
 
+    def test_directory_enumeration_failure_has_only_safe_error_category(self):
+        with patch("ratelette.pilot_archive.os.listdir",
+                   side_effect=OSError("PRIVATE_PROVIDER_FILESYSTEM_DETAIL")):
+            with self.assertRaisesRegex(PilotArchiveError, "^storage-error$") as error:
+                self.save()
+        self.assertEqual(error.exception.code, "storage-error")
+        self.assertNotIn("PRIVATE_PROVIDER", str(error.exception))
+        self.assertFalse(self.packet_path().exists())
+
     def test_full_approved_plan_mismatch_creates_no_archive_record(self):
         inputs = self.inputs()
         inputs["approved_plan"] = copy.deepcopy(inputs["approved_plan"])
