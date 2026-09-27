@@ -345,6 +345,8 @@ class CliTests(unittest.TestCase):
                 "--six-month-review",
                 "--listing",
                 "demo-listing",
+                "--pms",
+                "channex",
                 "--property-id",
                 "demo-property",
                 "--pricelabs-state",
@@ -375,6 +377,9 @@ class CliTests(unittest.TestCase):
             self.assertFalse(approval["writes_enabled"])
             self.assertEqual(approval["summary"]["fixed_tip_candidates"], 1)
             self.assertEqual(approval["summary"]["minmax_only_candidates"], 1)
+            self.assertEqual(approval["pms"], "channex")
+            review = json.loads((output_dir / "six-month-review.json").read_text(encoding="utf-8"))
+            self.assertEqual(review["pms"], "channex")
 
     def test_snapshot_pricelabs_live_resolves_openclaw_auth_profile_when_env_is_absent(self):
         captured = {}

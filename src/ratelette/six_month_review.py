@@ -173,6 +173,7 @@ class SixMonthReview:
     start_date: date
     end_date: date
     items: list[SixMonthReviewItem]
+    pms: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         counts: dict[str, int] = {}
@@ -186,6 +187,7 @@ class SixMonthReview:
             "approval_required_for_writes": True,
             "listing_id": self.listing_id,
             "property_id": self.property_id,
+            "pms": self.pms,
             "generated_at": self.generated_at.isoformat(),
             "window": {
                 "start": self.start_date.isoformat(),
@@ -217,6 +219,7 @@ class SixMonthReview:
             "approval_required": True,
             "listing_id": self.listing_id,
             "property_id": self.property_id,
+            "pms": self.pms,
             "generated_at": self.generated_at.isoformat(),
             "window": {
                 "start": self.start_date.isoformat(),
@@ -259,6 +262,7 @@ def build_six_month_review(
     local_ranges: Iterable[LocalRangeState],
     airbnb_tips: Iterable[AirbnbTipState] = (),
     property_id: str | None = None,
+    pms: str | None = None,
     start_date: date | str | None = None,
     end_date: date | str | None = None,
     months: int = 6,
@@ -290,6 +294,7 @@ def build_six_month_review(
     return SixMonthReview(
         listing_id=listing,
         property_id=property_id,
+        pms=require_text(pms, "pms") if pms is not None else None,
         generated_at=generated,
         start_date=start,
         end_date=end,

@@ -609,7 +609,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     operator_parser.add_argument(
         "--pms",
-        help="Provider PMS identifier required by PriceLabs apply-approved.",
+        help="PriceLabs PMS identifier for six-month review and apply-approved.",
     )
     operator_parser.add_argument(
         "--exact-listing",
@@ -1424,6 +1424,7 @@ def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> in
             review = build_six_month_review(
                 listing_id=args.listing,
                 property_id=args.property_id,
+                pms=args.pms,
                 pricelabs_state=pricelabs_state,
                 nowistay_state=nowistay_state,
                 local_ranges=local_ranges,

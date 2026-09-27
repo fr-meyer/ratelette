@@ -1,0 +1,82 @@
+id: pr-provider-access-canary
+title: GCP read-only provider canary before daily review
+status: merged
+branch: speculoos/pr-ratelette-provider-canary-20260927
+summary: Fail closed before review generation when either provider cannot supply a fresh exact-date read; bind sanitized
+  access proof to the current report.
+scope:
+- Read-only one-date Nowistay and PriceLabs access check before the six-month report
+- Scheduler-visible failure without review generation or checkpoint advancement
+- Document scoped OAuth renewal and least-privilege machine-credential recovery
+out_of_scope:
+- Provider writes and live pricing pilot
+- Availability opening, minimum-stay changes, guest messages
+- Credential/config mutation and production rollout before reviewed merge
+acceptance:
+- Both fresh provider observations are scoped to the exact listing, PMS, property and date
+- Failed or stale canary produces nonzero exit before review generation
+- Report wrapper verifies current-run canary proof without disclosing provider errors or secrets
+write_paths:
+- src/ratelette/provider_canary.py
+- src/ratelette/six_month_review.py
+- src/ratelette/cli.py
+- tests/test_six_month_review.py
+- tests/test_cli.py
+- scripts/le-reubell-six-month-review-readonly.sh
+- scripts/le-reubell-six-month-review-cron.py
+- tests/test_provider_canary.py
+- tests/test_readonly_cron_wrapper.py
+- docs/provider-access-canary.md
+- .speculoos/manifest.yaml
+- .speculoos/tasks/pr-provider-access-canary.yaml
+- .speculoos/tasks/pr-119-live-preflight-reader.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- bash -n scripts/le-reubell-six-month-review-readonly.sh
+- git diff --check origin/dev...HEAD
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 120
+  issue: null
+  project_item: null
+  pull_request_project_item: null
+  project_status: unavailable-not-verified
+  merge_commit: d5f7cd565381e0028b2ff02a708640cde6fef282
+evidence:
+- Franck approved proceeding with remaining Ratelette work in Codex on 2026-09-27
+- Private repository fr-meyer/ratelette; execution and evidence stay on GCP
+- Existing REST credential authenticates but lacks calendar.read; no replacement credential or production credential
+  change performed
+- 282 GCP unit tests passed with all four Speculoos validation commands and private-data scan
+- Live GCP checked wrapper exited0, passed exact-date provider canary, and validated 182-date report; both write
+  flags false and zero approval candidates
+- Validation generated private artifacts only; no new WhatsApp report delivered
+- 'Actual-expiry read passed without browser sign-in: stored expiry advanced from1790501380335 to1790505004260;
+  native status authorized after helper exit, and both provider reads passed'
+- Inherited PR119 closeout YAML trailing whitespace corrected after the broker's branch-wide diff gate rejected
+  it
+- PR120 created through approved broker; local metadata now explicitly declares the existing hosted Mergeguez primary-review
+  policy required by the current Speculoos CLI
+- Owner approved relevant GCP source excerpts and sanitized diagnostics after the automatic approval rejection
+- Complete hosted review identified one missing PMS certification binding; report, approval, summary and canary
+  now require the same PMS
+- PMS fix passed 283 GCP tests and a fresh live 182-date read-only report; all four report artifacts carried matching
+  PMS, zero candidates, no delivery or writes
+- Final review found missing/null PriceLabs currency could pass; the currency is now required, 286 tests passed,
+  and a fresh one-date dual-provider read passed with no writes or delivery
+- 'PR #120 merged with merge commit d5f7cd565381e0028b2ff02a708640cde6fef282'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
+- No ProjectV2 item/status readback is claimed; installed surface-sync requires a Done sentinel for explicit no-Project-item
+  closeout, and that generated status was corrected before publication
+post_merge_expected:
+  pull_request: 120
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-provider-canary-20260927
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false

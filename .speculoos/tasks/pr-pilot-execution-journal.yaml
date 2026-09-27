@@ -12,6 +12,7 @@ scope:
   price and unchanged availability/minimum stay
 - Pure recovery assessment bound to approved original override evidence; prepare at most a non-executable min/max-only
   review candidate
+- Reconcile canonical PR122 metadata with verified PR120 merge closeout when integrating dev
 out_of_scope:
 - Provider transport and live pilot execution
 - Availability/minimum-stay changes and December opening
@@ -43,6 +44,7 @@ write_paths:
 - src/ratelette/pilot_recovery.py
 - tests/test_pilot_recovery.py
 - docs/pilot-recovery-assessment.md
+- .speculoos/tasks/pr-provider-access-canary.yaml
 validation:
 - PYTHONPATH=src python3 -m unittest discover -s tests
 - python3 -m compileall -q src tests
@@ -73,6 +75,12 @@ evidence:
   replacement, with eight regression cases and 25 focused journal tests passing
 - 341 GCP tests, compilation, diff, documentation and private-data validation passed after the journal storage-boundary
   fix
+- PR120 merged into dev at d5f7cd565381e0028b2ff02a708640cde6fef282 under exact user_api approval; reviewed read-only
+  GCP runtime activated and privately validated, scheduled acceptance pending
+- Integrated verified dev without rewriting published journal history; retained PR122 canonical task and carried
+  truthful PR120 closeout metadata; ProjectV2 status remains unverified
+- 356 GCP tests available after integration; validation and fresh hosted review required on the resulting exact
+  head
 post_merge_expected:
   pull_request: 122
   base_branch: dev
