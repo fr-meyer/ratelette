@@ -1,0 +1,40 @@
+id: pr-119-live-preflight-reader
+title: GCP read-only live preflight reader
+status: merged
+branch: speculoos/pr-ratelette-live-preflight-reader-20260925
+github:
+  pull_request: 119
+  issue:
+  project_item:
+  pull_request_project_item:
+  project_status: Done
+  merge_commit: c20c3c826f4e9e3a6b49c9bb5c1d37a6ca304ba3
+  project_status_basis: Local no-Project-item closeout only; live ProjectV2
+    token returned HTTP 401
+  project_live_status_verified: false
+scope:
+- Read one to seven exact dates from scoped Nowistay and read-only PriceLabs on
+  GCP
+- Normalize fresh provider state for the existing writer preflight interface
+out_of_scope:
+- Live provider writes, production pilot, availability opening, guest messages
+acceptance:
+- Read-only scope and fail-closed normalization
+- Bounded temporary responses and child-process cleanup
+- Exact-date live read succeeds from both providers on GCP
+delivery_policy:
+  mode: inherit_branch_policy
+evidence:
+- 271 GCP unit tests passed before publication
+- Hosted Mergeguez review approved exact head
+  01190cd3286f3ff0c6e02d930aadccd949e1a0d3 with complete coverage and zero
+  findings
+- 2026-09-27 GCP one-date canary passed for 2026-10-10 with one normalized row
+  from each provider and zero provider writes
+- Exact actor user_api merge approval selected by Franck in Codex; broker
+  post-merge readback verified merged by fr-meyer
+- GitHub ProjectV2 status lookup failed HTTP 401 with the existing project
+  token; no Project mutation or Done-state verification claimed
+- 'PR #119 merged with merge commit c20c3c826f4e9e3a6b49c9bb5c1d37a6ca304ba3'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata

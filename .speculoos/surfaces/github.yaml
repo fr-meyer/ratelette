@@ -14,7 +14,11 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task: null
+current_task:
+  id: pr-provider-access-canary
+  status: review
+  pull_request: 120
+  branch: speculoos/pr-ratelette-provider-canary-20260927
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
