@@ -237,5 +237,25 @@ class PilotRecoveryTests(unittest.TestCase):
         self.assertEqual(report["review_candidate"]["before_override_hash"], old_hash)
 
 
+    def test_unapproved_after_state_controls_never_match_or_produce_recovery(self):
+        original = copy.deepcopy(self.inputs["override_after"])
+        for section in ("overrides", "listing_price_row"):
+            for key, value in (("min_stay", 3), ("available", False), ("update_children", False),
+                               ("unknown_control", None)):
+                for price in ("190", "191"):
+                    with self.subTest(section=section, key=key, downstream=price):
+                        self.inputs["override_after"] = copy.deepcopy(original)
+                        row = self.inputs["override_after"][section]
+                        if section == "overrides": row = row[0]
+                        row[key] = value
+                        self.inputs["nowistay_after"]["items"][0]["price"] = price
+                        self.assert_investigate("pricelabs-overrides-invalid")
+
+    def test_original_listing_price_row_cannot_hide_additional_controls(self):
+        self.inputs["override_before"]["listing_price_row"]["update_children"] = False
+        self.bind_before(); self.reserve()
+        self.assert_investigate("before-overrides-invalid")
+
+
 if __name__ == "__main__":
     unittest.main()

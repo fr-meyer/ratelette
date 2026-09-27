@@ -56,8 +56,20 @@ The future trusted collector must create an exact-date envelope:
   represented by the normalized PriceLabs after row; retain trustworthy final
   and computed-price evidence if required for a floor clamp
 
-The collector must first validate/filter the authoritative provider response;
-never select one row silently from duplicate or conflicting target-date data.
+Override rows require exactly the documented date and fixed min/max fields.
+Optional fields are currency, observed_at, price_type, and recognized financial
+evidence: price, final_price, listing_price, final, listing_override,
+computed_price, customized_price, recommended_price, unclamped_price,
+price_before_minmax and price_before_min_max. The existing fixed-price and
+financial-consistency checks still apply to every supplied alias.
+Listing-price rows require date, currency and price; only observed_at and
+the same financial evidence aliases may be added. Unknown keys or additional
+restriction/write controls in either row invalidate verification, even when
+their values are false/null and both providers show matching prices.
+
+The collector must first validate the authoritative provider response;
+reject additional controls rather than silently removing them to satisfy this
+schema. Never select one row silently from duplicate or conflicting target-date data.
 The envelope and source markers are assertions by that collector, not
 cryptographic proof of live provider authentication. Hashes bind observations;
 they do not authenticate their origin. Preserve trusted collection provenance

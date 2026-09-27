@@ -117,6 +117,19 @@ def _override(bundle, *, scope, currency, minimum, maximum, pricelabs_row, recei
             raise ValueError()
         row = rows[0]
         listing = bundle.get("listing_price_row")
+        required = {"date", "min_price", "min_price_type", "max_price", "max_price_type"}
+        money_fields = {"price", "final_price", "listing_price", "final", "listing_override",
+                        "computed_price", "customized_price", "recommended_price", "unclamped_price",
+                        "price_before_minmax", "price_before_min_max"}
+        allowed = required | {"currency", "observed_at", "price_type"} | money_fields
+        listing_required = {"date", "currency", "price"}
+        listing_allowed = listing_required | {"observed_at"} | money_fields
+        # Additional controls invalidate this min/max-only certification even
+        # when false/null or when both providers happen to show matching prices.
+        if (not required <= set(row) or not set(row) <= allowed
+            or not isinstance(listing, dict) or not listing_required <= set(listing)
+            or not set(listing) <= listing_allowed):
+            raise ValueError()
         if (row.get("date") != scope["stay_date"] or row.get("min_price_type") != "fixed"
             or row.get("max_price_type") != "fixed" or row.get("price_type") not in (None, "")
             or _money(row.get("min_price")) != minimum or _money(row.get("max_price")) != maximum

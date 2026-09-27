@@ -279,3 +279,40 @@ class PilotVerificationTests(unittest.TestCase):
                 if section == "overrides":row = row[0]
                 row["observed_at"] = stamp
                 self.assert_blocked(inputs, "pricelabs-overrides-invalid")
+
+
+    def test_after_override_rejects_restriction_fields_even_when_prices_match(self):
+        for key, value in (("min_stay", 3), ("minimum_stay", 3), ("available", False),
+                           ("availability", "closed")):
+            with self.subTest(key=key):
+                inputs = copy.deepcopy(self.inputs);inputs["journal"] = self.journal
+                inputs["override_after"]["overrides"][0][key] = value
+                self.assert_blocked(inputs, "pricelabs-overrides-invalid")
+
+    def test_after_override_rejects_write_and_unknown_fields_even_if_false_or_null(self):
+        for key, value in (("update_children", True), ("update_children", False),
+                           ("provider_writes_enabled", False), ("unknown_control", None),
+                           ("nested_controls", {"min_stay": 3})):
+            with self.subTest(key=key, value=value):
+                inputs = copy.deepcopy(self.inputs);inputs["journal"] = self.journal
+                inputs["override_after"]["overrides"][0][key] = value
+                self.assert_blocked(inputs, "pricelabs-overrides-invalid")
+
+    def test_listing_price_row_rejects_additional_controls(self):
+        for key, value in (("min_stay", 3), ("available", False), ("update_children", False),
+                           ("unknown_control", None)):
+            with self.subTest(key=key):
+                inputs = copy.deepcopy(self.inputs);inputs["journal"] = self.journal
+                inputs["override_after"]["listing_price_row"][key] = value
+                self.assert_blocked(inputs, "pricelabs-overrides-invalid")
+
+    def test_supported_override_and_listing_financial_fields_remain_usable(self):
+        row = self.inputs["override_after"]["overrides"][0]
+        row.update(currency="EUR", observed_at="2026-09-27T10:00:25Z", price=0, price_type="")
+        computed = ("computed_price", "customized_price", "recommended_price", "unclamped_price",
+                    "price_before_minmax", "price_before_min_max")
+        row.update({key: "190" for key in computed})
+        listing = self.inputs["override_after"]["listing_price_row"]
+        listing.update(observed_at="2026-09-27T10:00:25Z")
+        listing.update({key: "190" for key in (*computed, "final_price", "final", "listing_override", "listing_price")})
+        self.assertEqual(self.report()["status"], "after-state-matched")
