@@ -12,6 +12,7 @@ import test_pilot_recovery as support
 from test_pilot_journal import package
 from test_pilot_verification import NOW
 from ratelette.pilot_archive import PilotArchiveError, PilotEvidenceArchive, PilotEvidenceHandle
+from ratelette.pilot_journal import PilotJournalError
 
 
 def contender(root, inputs, event, queue):
@@ -24,6 +25,24 @@ def contender(root, inputs, event, queue):
         queue.put("stored")
     except PilotArchiveError as exc:
         queue.put(exc.code)
+
+
+def journal_mutation_contender(journal, handle, queue):
+    # Fault injection respects the storage lock but simulates a future mutation
+    # of sealed evidence. This is not an exposed journal mutation API.
+    try:
+        with journal._locked() as root_fd:
+            _, _, receipt = journal._records(root_fd, handle)
+            receipt.update(outcome="unknown", http_status=None)
+            name = "receipt_" + handle.execution_id + ".json"
+            fd = os.open(name, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW, dir_fd=root_fd)
+            with os.fdopen(fd, "w") as stream:
+                json.dump(receipt, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+        queue.put("mutated")
+    except PilotJournalError as error:
+        queue.put(error.code)
 
 
 class PilotArchiveTests(unittest.TestCase):
@@ -268,6 +287,53 @@ class PilotArchiveTests(unittest.TestCase):
         self.assertIn(next(value for value in results if value != "stored"),
                       ("journal-busy", "archive-already-consumed"))
         self.assertEqual(len(list(self.root.glob("archive_*.json"))), 1)
+
+    def test_journal_changed_before_final_transaction_creates_no_packet(self):
+        context = multiprocessing.get_context("fork")
+        queue = context.Queue()
+        self.addCleanup(queue.close)
+        original_listdir = os.listdir
+
+        def mutate_before_transaction(root_fd):
+            names = original_listdir(root_fd)
+            journal_mutation_contender(self.fixture.inputs["journal"],
+                                       self.fixture.inputs["handle"], queue)
+            self.assertEqual(queue.get(timeout=5), "mutated")
+            return names
+
+        with patch("ratelette.pilot_archive.os.listdir", side_effect=mutate_before_transaction):
+            with self.assertRaisesRegex(PilotArchiveError, "^journal-binding-mismatch$"):
+                self.save()
+        self.assertFalse(self.packet_path().exists())
+
+    def test_concurrent_journal_mutation_cannot_run_during_archive_commit(self):
+        context = multiprocessing.get_context("fork")
+        queue = context.Queue()
+        self.addCleanup(queue.close)
+        observed = []
+        original_write = self.archive._storage._write_new
+
+        def contested_write(root_fd, name, envelope):
+            process = context.Process(target=journal_mutation_contender, args=(
+                self.fixture.inputs["journal"], self.fixture.inputs["handle"], queue))
+            process.start()
+            try:
+                observed.append(queue.get(timeout=10))
+                process.join(10)
+                self.assertEqual(process.exitcode, 0)
+            finally:
+                if process.is_alive():
+                    process.terminate()
+                    process.join(10)
+            original_write(root_fd, name, envelope)
+
+        with patch.object(self.archive._storage, "_write_new", side_effect=contested_write):
+            handle = self.save()
+        self.assertEqual(observed, ["journal-busy"])
+        packet = self.inspect(handle)
+        self.assertEqual(packet["journal_records"]["phase"], "accepted-unverified")
+        self.assertEqual(packet["journal_records"],
+                         self.fixture.inputs["journal"].inspect(self.fixture.inputs["handle"]))
 
     def test_archive_capacity_requires_a_separate_reviewed_retention_decision(self):
         self.save()

@@ -49,8 +49,8 @@ evidence:
   source preserved
 - Workboard card 485cdb17-6249-404a-b817-2d034ad861f9 claimed before implementation; depends on the completed journal
   card
-- 25 focused synthetic archive tests passed on GCP; no provider calls, runtime change or delivery
-- 387 GCP tests and 25 focused archive tests passed; corrupt/deep JSON returns safe categories and record schema/authority
+- 27 focused synthetic archive tests passed on GCP; no provider calls, runtime change or delivery
+- 389 GCP tests and 27 focused archive tests passed; corrupt/deep JSON returns safe categories and record schema/authority
   checks are explicit
 - PR123 created through the approved user-authored broker lane; canonical metadata now binds the actual PR before
   final exact-head review
@@ -60,6 +60,8 @@ evidence:
   explicit local handling now preserves that safe archive contract independently, with no record created
 - Recognized credential policy now rejects conventional generic and provider-prefixed token/secret/access/session/key/header variants;
   nested regression proves rejection before file creation and preserves benign counts/version metadata
+- Deterministic concurrent journal fault injection reproduced the stale-commit gap before the fix;
+  final comparison and durable archive write now share the journal lock, with pre-commit drift and in-commit contention regressions
 post_merge_expected:
   pull_request: 123
   base_branch: dev
