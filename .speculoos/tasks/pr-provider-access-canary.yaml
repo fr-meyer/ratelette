@@ -1,0 +1,44 @@
+id: pr-provider-access-canary
+title: GCP read-only provider canary before daily review
+status: ready
+branch: speculoos/pr-ratelette-provider-canary-20260927
+summary: Fail closed before review generation when either provider cannot supply a
+  fresh exact-date read; bind sanitized access proof to the current report.
+scope:
+- Read-only one-date Nowistay and PriceLabs access check before the six-month report
+- Scheduler-visible failure without review generation or checkpoint advancement
+- Document scoped OAuth renewal and least-privilege machine-credential recovery
+out_of_scope:
+- Provider writes and live pricing pilot
+- Availability opening, minimum-stay changes, guest messages
+- Credential/config mutation and production rollout before reviewed merge
+acceptance:
+- Both fresh provider observations are scoped to the exact listing, property and date
+- Failed or stale canary produces nonzero exit before review generation
+- Report wrapper verifies current-run canary proof without disclosing provider errors
+  or secrets
+write_paths:
+- src/ratelette/provider_canary.py
+- scripts/le-reubell-six-month-review-readonly.sh
+- scripts/le-reubell-six-month-review-cron.py
+- tests/test_provider_canary.py
+- tests/test_readonly_cron_wrapper.py
+- docs/provider-access-canary.md
+- .speculoos/manifest.yaml
+- .speculoos/tasks/pr-provider-access-canary.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- bash -n scripts/le-reubell-six-month-review-readonly.sh
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- Franck approved proceeding with remaining Ratelette work in Codex on 2026-09-27
+- Private repository fr-meyer/ratelette; execution and evidence stay on GCP
+- Existing REST credential authenticates but lacks calendar.read; no replacement credential
+  or production credential change performed
