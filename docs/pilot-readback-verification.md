@@ -96,3 +96,10 @@ Immediate and downstream collection, archive persistence, rollback assessment,
 monitoring, runtime integration and exact owner execution approval remain
 required. Failed/missing observations and uncertain sends require investigation;
 this comparison never authorizes retry, rollback or another provider request.
+
+## Recovery comparison component
+
+The separate [pilot recovery assessment](pilot-recovery-assessment.md) binds the
+original override envelope into the approved plan and recomputes readback checks
+before producing at most a min/max-only review candidate. It does not collect
+evidence, execute rollback or grant retry/write authority.
