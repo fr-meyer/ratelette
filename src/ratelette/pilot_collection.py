@@ -165,6 +165,100 @@ def _assert_nowistay_raw_scope(raw, *, property_id, stay_date):
         raise PilotCollectionError("nowistay-raw-scope-invalid") from None
 
 
+
+def _assert_pricelabs_raw_scope(snapshot, *, listing_id, pms, property_id):
+    """Validate complete accepted provider containers before normalization/retention."""
+    try:
+        identities = {"id", "listing_id", "listingId", "property_id", "propertyId", "pms"}
+        def row_scope(row):
+            for key in identities & set(row):
+                wanted = pms if key == "pms" else property_id if key in ("property_id", "propertyId") else listing_id
+                if type(row[key]) not in (str, int) or str(row[key]) != str(wanted):
+                    raise ValueError()
+        def scalars(row, allowed, *, tags=False):
+            if not isinstance(row, dict) or not set(row) <= allowed:
+                raise ValueError()
+            row_scope(row)
+            for key, value in row.items():
+                if tags and key == "tags" and isinstance(value, list):
+                    if len(value) > 100 or any(not isinstance(item, str) for item in value):
+                        raise ValueError()
+                elif value is not None and type(value) not in (str, int, float, bool):
+                    raise ValueError()
+        if (not isinstance(snapshot, dict)
+            or set(snapshot) != {"schema_version", "source", "listing", "listing_detail", "listing_prices", "overrides"}
+            or snapshot["schema_version"] != "ratelette.pricelabs.snapshot/v1"
+            or snapshot["source"] != "pricelabs"
+            or snapshot["listing"] != {"id": listing_id, "pms": pms}):
+            raise ValueError()
+        detail = snapshot["listing_detail"]
+        if isinstance(detail, dict) and "listings" in detail:
+            if set(detail) != {"listings"} or not isinstance(detail["listings"], list) or len(detail["listings"]) != 1:
+                raise ValueError()
+            detail = detail["listings"][0]
+        detail_fields = identities | {
+            "base", "city_name", "country", "currency", "group", "group_id", "isHidden",
+            "last_date_pushed", "last_refreshed_at", "latitude", "longitude",
+            "market_occupancy_next_15", "market_occupancy_next_30", "market_occupancy_next_60",
+            "max", "min", "mpi_next_15", "mpi_next_30", "mpi_next_60", "name", "no_of_bedrooms",
+            "notes", "occupancy_next_15", "occupancy_next_30", "occupancy_next_60",
+            "push_enabled", "recommended_base_price", "state", "subgroup", "subgroup_id", "tags"
+        }
+        scalars(detail, detail_fields, tags=True)
+        if not {"id", "pms"} <= set(detail):
+            raise ValueError()
+        price_payload = snapshot["listing_prices"]
+        if isinstance(price_payload, dict):
+            if set(price_payload) != {"data"}:
+                raise ValueError()
+            groups = price_payload["data"]
+        else:
+            groups = price_payload
+        if not isinstance(groups, list) or len(groups) != 1 or not isinstance(groups[0], dict):
+            raise ValueError()
+        group = groups[0]
+        containers = {"data", "prices"} & set(group)
+        if len(containers) != 1:
+            raise ValueError()
+        container = containers.pop()
+        metadata = {key: value for key, value in group.items() if key != container}
+        scalars(metadata, identities | {"currency", "group", "last_refreshed_at"})
+        if not {"id", "pms"} <= set(metadata):
+            raise ValueError()
+        controls = {"min_stay", "max_stay", "closed_to_arrival", "closed_to_departure",
+                    "stop_sell", "availability", "available", "update_children", "unbookable"}
+        price_fields = identities | controls | {
+            "date", "price", "currency", "ADR", "ADR_STLY", "booked_date", "booked_date_STLY",
+            "booking_status", "booking_status_STLY", "demand_color", "demand_desc",
+            "extra_person_fee", "extra_person_fee_trigger", "occupancy", "uncustomized_price",
+            "user_price", "reason", "min_price", "max_price", "min_price_type", "max_price_type", "price_type"
+        }
+        override_fields = identities | controls | {
+            "date", "price", "currency", "created_at", "updated_at", "min_price", "max_price",
+            "min_price_type", "max_price_type", "price_type", "reason"
+        }
+        def calendar(rows, fields):
+            if not isinstance(rows, list):
+                raise ValueError()
+            dates = set()
+            for row in rows:
+                scalars(row, fields)
+                day = row.get("date")
+                if not isinstance(day, str) or parse_date(day, "raw date").isoformat() != day or day in dates:
+                    raise ValueError()
+                dates.add(day)
+        calendar(group[container], price_fields)
+        overrides = snapshot["overrides"]
+        if not isinstance(overrides, dict) or "overrides" not in overrides:
+            raise ValueError()
+        scalars({key: value for key, value in overrides.items() if key != "overrides"},
+                identities | {"currency"})
+        calendar(overrides["overrides"], override_fields)
+        return groups
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        raise PilotCollectionError("pricelabs-raw-scope-invalid") from None
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -380,12 +474,9 @@ class GcpPilotEvidenceCollector:
                                        pms=self.pms, timeout=min(self.timeout, 30))
         snapshot = client.snapshot(pms=self.pms, listing_id=self.listing_id)
         try:
+            _assert_pricelabs_raw_scope(snapshot, listing_id=self.listing_id,
+                                        pms=self.pms, property_id=self.property_id)
             price_payload = snapshot["listing_prices"]
-            groups = price_payload["data"]
-            if (not isinstance(groups, list) or len(groups) != 1 or not isinstance(groups[0], dict)
-                or str(groups[0].get("id")) != self.listing_id
-                or groups[0].get("pms", self.pms) != self.pms):
-                raise ValueError()
             pl_stamp = client.receipts[1]["completed_at"]
             pricelabs = normalize_pricelabs_snapshot(
                 snapshot, pms=self.pms, listing_id=self.listing_id, property_id=self.property_id,
