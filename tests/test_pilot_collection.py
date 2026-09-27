@@ -485,6 +485,18 @@ capPilotTransport(wrapper);
 const sdkResponse=await wrapper.transport._fetch("https://test.invalid/mcp");
 await assert.rejects(()=>sdkResponse.json(),/pilot-read-response-too-large/);
 assert.equal(wrappedCancelled,true);assert.equal(wrappedReads,17);
+let independentReads=0,independentCancelled=false;
+const changedWrapper={cleanupFetch:async()=>new Response("{}"),transport:{
+  // Compatible properties, but deliberately no delegation to cleanupFetch.
+  _fetch:async()=>new Response(new ReadableStream({
+    pull(c){independentReads++;c.enqueue(new Uint8Array(65536));},
+    cancel(){independentCancelled=true;}
+  },{highWaterMark:0}))
+}};
+capPilotTransport(changedWrapper);
+const independent=await changedWrapper.transport._fetch("https://test.invalid/mcp");
+await assert.rejects(()=>independent.json(),/pilot-read-response-too-large/);
+assert.equal(independentCancelled,true);assert.equal(independentReads,17);
 for(const broken of [{cleanupFetch:async()=>{}},{cleanupFetch:async()=>{},transport:{}}])
   assert.throws(()=>capPilotTransport(broken),/pilot-transport-boundary-unavailable/);
 """)

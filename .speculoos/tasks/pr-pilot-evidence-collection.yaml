@@ -63,6 +63,8 @@ evidence:
 - Nonblocking review suggested installed dependency coverage; isolated deployed-image check found native composition hook mismatch
 - Corrected native cleanupFetch boundary; extracted production runtime factory passed actual SDK initialization, small tool result and pre-parser oversized cancellation with network none and no credential mounts
 - Native factory/lifecycle module hashes match read-only Gateway source hashes; main Gateway was never used for dependency tests
+- Complete follow-up review required independent SDK parser coverage; cap both native cleanupFetch and inner SDK _fetch, preserving safe size errors through layered streams
+- Nondelegating compatible-wrapper regression and fresh isolated actual native SDK test passed, plus all 393 full GCP tests
 post_merge_expected:
   pull_request: 124
   base_branch: dev
