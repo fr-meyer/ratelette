@@ -55,6 +55,7 @@ evidence:
 - Owner approved relevant GCP source excerpts and sanitized diagnostics after the automatic approval rejection
 - Complete hosted review identified one missing PMS certification binding; report, approval, summary and canary now require the same PMS
 - PMS fix passed 283 GCP tests and a fresh live 182-date read-only report; all four report artifacts carried matching PMS, zero candidates, no delivery or writes
+- Final review found missing/null PriceLabs currency could pass; the currency is now required, 286 tests passed, and a fresh one-date dual-provider read passed with no writes or delivery
 post_merge_expected:
   pull_request: 120
   base_branch: dev

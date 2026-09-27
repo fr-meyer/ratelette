@@ -58,6 +58,37 @@ class ProviderCanaryTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         build_provider_canary(reader, **self.args)
 
+    def test_pricelabs_missing_or_null_currency_creates_no_proof(self):
+        import io
+        for missing in (True, False):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
+                reader = Reader()
+                item = reader.states[1]["items"][0]
+                if missing:
+                    del item["currency"]
+                else:
+                    item["currency"] = None
+                with self.assertRaises(ValueError):
+                    build_provider_canary(reader, **self.args)
+                output = Path(directory) / "proof.json"
+                stderr = io.StringIO()
+                with patch("ratelette.provider_canary.resolve_pricelabs_snapshot_credential", return_value="fake"), \
+                     patch("ratelette.provider_canary.GcpLivePreflightReader", return_value=reader), \
+                     patch("sys.stderr", stderr):
+                    self.assertEqual(main(self.cli_args(output)), 78)
+                self.assertFalse(output.exists())
+                self.assertIn("review generation stopped", stderr.getvalue())
+
+    def test_availability_only_nowistay_row_may_omit_currency(self):
+        self.reader.states[0]["items"][0] = {"stay_date": DAY, "available": True}
+        self.assertEqual(build_provider_canary(self.reader, **self.args)["status"], "passed")
+
+    def test_invalid_configured_currency_cannot_bypass_price_currency_check(self):
+        for currency in (None, "", "eur", "EU", " EUR", "ΣΣΣ"):
+            with self.subTest(currency=currency), self.assertRaises(ValueError):
+                build_provider_canary(self.reader, **self.args, currency=currency)
+        self.assertEqual(self.reader.calls, [])
+
     def test_stale_or_future_provider_observation_is_rejected(self):
         for offset in (-360, 60):
             reader = Reader()
