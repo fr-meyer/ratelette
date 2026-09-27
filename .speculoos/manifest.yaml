@@ -1,18 +1,18 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-107-ratelette-whatsapp-readability
+canonical_task: null
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-107-ratelette-whatsapp-readability
+  working_branch: null
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: validated
+  phase: idle
   pret_a_coder: idle
   blocker_summary: []
 publication_policy:
@@ -111,3 +111,4 @@ gates:
     - safety-model-accepted
     - storage-model-accepted
     - no-real-production-data-in-repo
+current_task: null
