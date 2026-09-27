@@ -64,7 +64,8 @@ PY
 
 RUN_DIR="$RUN_ROOT/six-month-review-$RUN_SLUG"
 REVIEW_DIR="$RUN_DIR/review"
-mkdir -p "$RUN_DIR" "$REVIEW_DIR"
+umask 077
+mkdir -p "$RUN_DIR"
 
 python_json() {
   PYTHONPATH=src python3 -m ratelette.cli "$@" --format json
@@ -74,6 +75,22 @@ pricelabs_key_file_args=()
 if [[ -s "$PRICELABS_API_KEY_FILE" ]]; then
   pricelabs_key_file_args+=(--pricelabs-api-key-file "$PRICELABS_API_KEY_FILE")
 fi
+
+PYTHONPATH=src python3 -m ratelette.provider_canary \
+  --listing "$LISTING_ID" \
+  --property-id "$PROPERTY_ID" \
+  --pms "$PMS" \
+  --stay-date "$START_DATE" \
+  --currency "$CURRENCY" \
+  --repo-root "$REPO_ROOT" \
+  --pricelabs-api-key-env "$PRICELABS_API_KEY_ENV" \
+  ${pricelabs_key_file_args[@]+"${pricelabs_key_file_args[@]}"} \
+  --pricelabs-auth-profile "$PRICELABS_AUTH_PROFILE" \
+  --pricelabs-auth-profiles-path "$PRICELABS_AUTH_PROFILES_PATH" \
+  --openclaw-config-path "$OPENCLAW_CONFIG_PATH" \
+  --output "$RUN_DIR/provider-canary.json"
+
+mkdir -p "$REVIEW_DIR"
 
 python_json snapshot \
   --pricelabs-live \
@@ -90,7 +107,7 @@ python_json snapshot \
   --output-state "$RUN_DIR/pricelabs-state.json" \
   > "$RUN_DIR/pricelabs-snapshot-result.json"
 
-node scripts/openclaw-nowistay-readonly-call.mjs \
+RATELETTE_NOWISTAY_MCP_SERVER="ratelette-nowistay-readonly" node scripts/openclaw-nowistay-readonly-call.mjs \
   tool \
   get_calendar_ari \
   "{\"property_id\":$PROPERTY_ID,\"start_date\":\"$START_DATE\",\"end_date\":\"$END_DATE\"}" \
@@ -128,7 +145,7 @@ python_json operator \
   --generated-at "$GENERATED_AT" \
   > "$RUN_DIR/six-month-review-result.json"
 
-python3 - "$REVIEW_DIR/six-month-review.json" "$REVIEW_DIR/approval-package.json" "$RUN_DIR/summary.json" <<'PY'
+python3 - "$REVIEW_DIR/six-month-review.json" "$REVIEW_DIR/approval-package.json" "$RUN_DIR/provider-canary.json" "$RUN_DIR/summary.json" <<'PY'
 from __future__ import annotations
 
 import json
@@ -137,7 +154,8 @@ from pathlib import Path
 
 review_path = Path(sys.argv[1])
 approval_path = Path(sys.argv[2])
-summary_path = Path(sys.argv[3])
+canary_path = Path(sys.argv[3])
+summary_path = Path(sys.argv[4])
 review = json.loads(review_path.read_text(encoding="utf-8"))
 approval = json.loads(approval_path.read_text(encoding="utf-8"))
 summary = {
@@ -147,6 +165,7 @@ summary = {
     "window": review["window"],
     "review_summary": review["summary"],
     "approval_summary": approval["summary"],
+    "provider_canary_path": str(canary_path),
     "review_path": str(review_path),
     "approval_package_path": str(approval_path),
     "markdown_path": str(review_path.with_suffix(".md")),
