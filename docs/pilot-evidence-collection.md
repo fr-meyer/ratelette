@@ -24,7 +24,18 @@ https://api.nowistay.com/mcp endpoint, streamable-http, an explicit read-only
 property/calendar tool filter, and get_calendar_ari for one positive property ID
 and one valid canonical date. Extra arguments and other tools are refused
 before the tool call. Existing catalog/tool modes retain their interface.
-Calendar years must be positive; Gregorian year zero is refused. If the MCP error flag is present, it must be exactly boolean false before its response can be normalized.
+Calendar years must be positive; Gregorian year zero is refused. If the MCP error
+flag is present, it must be exactly boolean false before normalization.
+
+Pilot mode constructs the native OpenClaw streamable HTTP transport, preserving
+its existing OAuth, TLS and destination policy. It wraps the installed MCP SDK
+transport fetch hook before connection or tool calls: declared oversized bodies
+are canceled immediately, and chunked JSON or SSE bodies are capped at 1 MiB
+before the SDK parser can materialize them. Missing or changed transport hooks
+fail closed; there is no uncapped fallback. This is deliberately tied to the
+reviewed installed SDK transport interface and must be rechecked on upgrades.
+The post-serialization envelope limit remains an additional check. The output
+file is created exclusively with owner-only permissions, refusing overwrite.
 The helper emits a bounded envelope with pinned configuration, exact request
 parameters and actual local request start/completion clocks. Credentials and
 authorization headers are excluded from the envelope.
@@ -33,7 +44,15 @@ The collector forces the dedicated alias in the child environment, bounds
 helper time, privately reads its temporary owner-only regular single-link file
 without following symlinks, and removes that temporary directory after the read.
 It checks provenance scope, chronological/aware timestamps within this collection,
-normalization, one returned date and currency before contacting PriceLabs.
+the complete raw ARI schema, one property/date and currency before contacting
+PriceLabs. The raw body must contain only property_id, start_date, end_date and
+one days row. MCP wrappers permit only content, structuredContent and isError;
+any text content must be one JSON block matching structuredContent when both
+are present. Calendar row fields are allowlisted and typed; numeric fields,
+boolean controls, currency and bounded restriction/status enums cannot carry
+arbitrary free text. Extra properties, dates, bookings, messages, unknown row
+fields, annotations, nested values or mismatched representations are refused
+rather than retained alongside a valid normalized row.
 Concurrent calls on the same collector return a busy category without another
 provider cycle. Failures expose only safe categories and never retry themselves.
 
@@ -43,9 +62,10 @@ The returned CollectedPilotEvidence holds frozen canonical JSON bytes. as_dict
 returns a fresh copy; record_hash and per-source/normalized hashes bind those
 captured values. Source PriceLabs responses can contain other dates for the
 same listing because the existing read API returns a listing calendar. Only the
-requested date appears in normalized state. Full source responses are retained
-in memory, bounded by the record limit, rather than presented as date-scoped raw
-provider output. They contain no bookings or guest messages.
+requested date appears in normalized state. PriceLabs source responses are retained in memory, bounded by the record limit,
+rather than presented as date-scoped raw output. Nowistay raw evidence is
+strictly one property/date under the accepted ARI schema; unsupported provider
+schema extensions fail closed instead of being silently dropped.
 
 The derived override envelope preserves every returned control on the selected
 override and listing-price rows, including unknown fields. It never filters
@@ -61,7 +81,7 @@ source responses are suitable for private evidence storage.
 
 The Nowistay receipt proves which local configuration/tool/request this trusted
 helper used; it is not a provider-signed receipt or independent TLS peer audit.
-The configured MCP runtime, helper source, GCP clock and process are trusted.
+The native MCP transport factory, SDK, helper source, GCP clock and process are trusted.
 The phase is a caller-supplied label, not proof of dispatch order or causality.
 source_authentication_proven stays false pending reviewed end-to-end runner
 binding. All write, retry, rollback, pilot-completion and automation authority
@@ -79,4 +99,7 @@ Price, availability, minimum stay and reopening a closed stay remain separately 
 Synthetic GCP tests cover the pinned provider policy, request scope, timestamps,
 safe failures, file bounds/permissions/link defenses, wrong/missing/duplicate
 rows, credential variants, redirects, HTTP errors, frozen evidence and concurrent
-collection. No provider request is part of source validation.
+collection. Regression tests also combine otherwise valid ARI with private
+sibling fields and use synthetic chunked/declared-oversized JSON/SSE responses to
+verify cancellation before a parser can consume the full body. No provider
+request is part of source validation.

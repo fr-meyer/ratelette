@@ -96,6 +96,75 @@ def _freeze(value):
         raise PilotCollectionError("invalid-evidence") from None
 
 
+def _assert_nowistay_raw_scope(raw, *, property_id, stay_date):
+    """Accept the observed ARI shape only, never ignored sibling private data."""
+    try:
+        bodies = []
+        if "days" in raw:
+            bodies.append(raw)
+        else:
+            if not set(raw) <= {"content", "structuredContent", "isError"}:
+                raise ValueError()
+            if "structuredContent" in raw:
+                bodies.append(raw["structuredContent"])
+            if "content" in raw:
+                content = raw["content"]
+                if (not isinstance(content, list) or len(content) != 1
+                    or not isinstance(content[0], dict) or set(content[0]) != {"type", "text"}
+                    or content[0]["type"] != "text" or not isinstance(content[0]["text"], str)):
+                    raise ValueError()
+                bodies.append(_loads(content[0]["text"]))
+        if not bodies or any(body != bodies[0] for body in bodies[1:]):
+            raise ValueError()
+        allowed = {"date", "property_id", "price", "rate", "currency", "min_stay", "max_stay",
+                   "available", "availability", "total_inventory", "stop_sell",
+                   "closed_to_arrival", "closed_to_departure", "is_restricted",
+                   "restriction_reasons", "status"}
+        reasons = {"min_stay", "max_stay", "closed_to_arrival", "closed_to_departure",
+                   "stop_sell", "unavailable", "no_inventory", "sold_out", "rate_missing",
+                   "closed", "booked"}
+        for body in bodies:
+            if (not isinstance(body, dict)
+                or set(body) != {"property_id", "start_date", "end_date", "days"}
+                or type(body["property_id"]) is not int or body["property_id"] != int(property_id)
+                or body["start_date"] != stay_date or body["end_date"] != stay_date
+                or not isinstance(body["days"], list) or len(body["days"]) != 1):
+                raise ValueError()
+            row = body["days"][0]
+            if (not isinstance(row, dict) or not set(row) <= allowed
+                or row.get("date") != stay_date):
+                raise ValueError()
+            if "property_id" in row and (type(row["property_id"]) is not int
+                                        or row["property_id"] != int(property_id)):
+                raise ValueError()
+            for key in ("price", "rate"):
+                if key in row and row[key] is not None:
+                    value = row[key]
+                    if (type(value) not in (int, float, str)
+                        or isinstance(value, str) and not re.fullmatch(r"[0-9]{1,12}(?:[.][0-9]{1,6})?", value)
+                        or not math.isfinite(float(value)) or float(value) < 0):
+                        raise ValueError()
+            for key in ("min_stay", "max_stay", "availability", "total_inventory"):
+                if key in row and row[key] is not None:
+                    if type(row[key]) is not int or not 0 <= row[key] <= 1_000_000:
+                        raise ValueError()
+            for key in ("available", "stop_sell", "closed_to_arrival", "closed_to_departure", "is_restricted"):
+                if key in row and type(row[key]) is not bool:
+                    raise ValueError()
+            if "currency" in row and (not isinstance(row["currency"], str)
+                                       or not re.fullmatch(r"[A-Z]{3}", row["currency"])):
+                raise ValueError()
+            if "restriction_reasons" in row:
+                values = row["restriction_reasons"]
+                if (not isinstance(values, list) or len(values) > len(reasons)
+                    or any(not isinstance(value, str) or value not in reasons for value in values)):
+                    raise ValueError()
+            if "status" in row and row["status"] not in ("open", "available", "closed", "blocked", "unavailable"):
+                raise ValueError()
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        raise PilotCollectionError("nowistay-raw-scope-invalid") from None
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -294,6 +363,7 @@ class GcpPilotEvidenceCollector:
                 or not isinstance(ns_raw, dict)
                 or ("isError" in ns_raw and ns_raw["isError"] is not False)):
                 raise ValueError()
+            _assert_nowistay_raw_scope(ns_raw, property_id=self.property_id, stay_date=stay_date)
             nowistay = normalize_nowistay_current_state(
                 ns_raw, listing_id=self.listing_id, property_id=self.property_id,
                 observed_at=ns_receipt["completed_at"], default_currency=self.currency,

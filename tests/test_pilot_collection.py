@@ -38,7 +38,8 @@ receipt = {"provider":"nowistay","endpoint":"https://api.nowistay.com/mcp",
     "server":"ratelette-nowistay-readonly","tool":"get_calendar_ari","params":args,
     "mode":"read-only","writes_enabled":False,"origin_policy":"pinned-mcp-configuration",
     "started_at":stamp,"completed_at":stamp}
-response = {"days":[{"date":args["start_date"],"price":"180","currency":"EUR",
+response = {"property_id":args["property_id"],"start_date":args["start_date"],
+    "end_date":args["end_date"],"days":[{"date":args["start_date"],"price":"180","currency":"EUR",
     "available":True,"min_stay":2}]}
 if mode == "wrong-origin": receipt["endpoint"] = "https://untrusted.example/mcp"
 if mode == "wrong-scope": receipt["params"] = {**args,"property_id":42}
@@ -55,6 +56,36 @@ if mode == "invalid-error-flag": response["isError"] = 1
 if mode == "tool-error": response = {"isError":True,"content":[{"text":"PRIVATE_PROVIDER_DETAIL"}]}
 if mode == "secret": response["days"][0]["session_token"] = "PRIVATE_PROVIDER_DETAIL"
 if mode == "secret-text": response = {"content":[{"type":"text","text":json.dumps({"access_key":"PRIVATE_PROVIDER_DETAIL"})}]}
+if mode == "root-bookings": response["bookings"] = [{"guest":"PRIVATE_PROVIDER_DETAIL"}]
+if mode == "root-messages": response["messages"] = [{"text":"PRIVATE_PROVIDER_DETAIL"}]
+if mode == "root-properties": response["properties"] = [{"property_id":42}]
+if mode == "body-property": response["property_id"] = 42
+if mode == "body-date": response["end_date"] = "2026-11-22"
+if mode == "row-property": response["days"][0]["property_id"] = 42
+if mode == "row-guest": response["days"][0]["guest_name"] = "PRIVATE_PROVIDER_DETAIL"
+if mode == "row-nested": response["days"][0]["max_stay"] = {"guest":"PRIVATE_PROVIDER_DETAIL"}
+if mode == "row-private-scalar": response["days"][0]["is_restricted"] = "PRIVATE_PROVIDER_DETAIL"
+if mode == "row-private-reason": response["days"][0]["restriction_reasons"] = ["PRIVATE_PROVIDER_DETAIL"]
+if mode == "row-private-status": response["days"][0]["status"] = "PRIVATE_PROVIDER_DETAIL"
+if mode == "mcp-root-extra":
+    response = {"structuredContent":response,"messages":["PRIVATE_PROVIDER_DETAIL"]}
+if mode == "mcp-body-extra":
+    response["bookings"] = [{"guest":"PRIVATE_PROVIDER_DETAIL"}]
+    response = {"structuredContent":response}
+if mode == "mcp-disagrees":
+    other=json.loads(json.dumps(response));other["days"][0]["price"]="190"
+    response={"structuredContent":response,"content":[{"type":"text","text":json.dumps(other)}]}
+if mode == "mcp-extra-block":
+    response={"structuredContent":response,"content":[{"type":"text","text":json.dumps(response)},
+        {"type":"text","text":"PRIVATE_PROVIDER_DETAIL"}]}
+if mode == "mcp-annotation":
+    response={"structuredContent":response,"content":[{"type":"text","text":json.dumps(response),
+        "annotations":{"guest":"PRIVATE_PROVIDER_DETAIL"}}]}
+if mode == "mcp-ari":
+    response["days"][0]={"date":args["start_date"],"availability":1,"total_inventory":1,
+        "rate":180,"min_stay":2,"max_stay":0,"stop_sell":False,"closed_to_arrival":False,
+        "closed_to_departure":False,"is_restricted":False,"restriction_reasons":[]}
+    response={"structuredContent":response,"content":[{"type":"text","text":json.dumps(response)}],"isError":False}
 packet = {"schema_version":"ratelette.nowistay.pilot_read/v1","provenance":receipt,"response":response}
 if mode == "extra": packet["untrusted"] = True
 raw = json.dumps(packet)
@@ -191,6 +222,33 @@ class PilotCollectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(PilotCollectionError,"^invalid-evidence$"):self.collect()
         self.assertEqual(self.opener.calls,[])
 
+    def test_valid_row_plus_private_or_out_of_scope_raw_data_is_rejected(self):
+        for mode in ("root-bookings","root-messages","root-properties","body-property",
+                     "body-date","row-property","row-guest","row-nested",
+                     "row-private-scalar","row-private-reason","row-private-status"):
+            with self.subTest(mode=mode),patch.dict(os.environ,{"COLLECTION_TEST_MODE":mode}):
+                with self.assertRaisesRegex(PilotCollectionError,"^nowistay-raw-scope-invalid$"):
+                    self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_mcp_ignored_siblings_mismatched_bodies_and_extra_blocks_are_rejected(self):
+        for mode in ("mcp-root-extra","mcp-body-extra","mcp-disagrees","mcp-extra-block","mcp-annotation"):
+            with self.subTest(mode=mode),patch.dict(os.environ,{"COLLECTION_TEST_MODE":mode}):
+                with self.assertRaisesRegex(PilotCollectionError,"^nowistay-raw-scope-invalid$"):
+                    self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_observed_mcp_ari_shape_preserves_matching_raw_representations(self):
+        with patch.dict(os.environ,{"COLLECTION_TEST_MODE":"mcp-ari"}):
+            packet=self.collect().as_dict()
+        raw=packet["source_snapshots"]["nowistay"]
+        self.assertEqual(json.loads(raw["content"][0]["text"]),raw["structuredContent"])
+        self.assertEqual(raw["structuredContent"]["property_id"],987654)
+        self.assertEqual(len(raw["structuredContent"]["days"]),1)
+        self.assertIs(raw["structuredContent"]["days"][0]["closed_to_arrival"],False)
+        self.assertFalse(packet["source_authentication_proven"])
+        self.assertEqual(len(self.opener.calls),3)
+
     def test_helper_timeout_is_bounded_and_redacted(self):
         self.collector=GcpPilotEvidenceCollector(**{**self.options,"timeout_seconds":0.05})
         with patch.dict(os.environ,{"COLLECTION_TEST_MODE":"sleep"}):
@@ -291,6 +349,69 @@ class PilotCollectionTests(unittest.TestCase):
 
 
 class NowistayPilotPolicyTests(unittest.TestCase):
+    def run_node(self, code):
+        root=Path(__file__).resolve().parents[1]
+        result=subprocess.run(["/usr/local/bin/node","--input-type=module","-e",code,
+                               (root/"scripts/nowistay-pilot-evidence.mjs").as_uri()],
+                              capture_output=True,text=True,timeout=10)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_runtime_response_is_capped_before_json_or_sse_consumption(self):
+        self.run_node("""
+import assert from "node:assert/strict";
+const {boundedMcpFetch}=await import(process.argv[1]);
+let produced=0,cancelled=false;
+const body=new ReadableStream({
+  pull(c){produced++;c.enqueue(new Uint8Array(65536));},
+  cancel(){cancelled=true;}
+},{highWaterMark:0});
+const fetch=boundedMcpFetch(async()=>new Response(body));
+const response=await fetch("https://test.invalid/mcp");
+assert.equal(produced,0);
+await assert.rejects(()=>response.json(),/pilot-read-response-too-large/);
+assert.equal(cancelled,true);
+assert.equal(produced,17);
+let declaredReads=0,declaredCancelled=false;
+const declared=new ReadableStream({
+  pull(c){declaredReads++;c.enqueue(new Uint8Array(1));},
+  cancel(){declaredCancelled=true;}
+},{highWaterMark:0});
+await assert.rejects(()=>boundedMcpFetch(async()=>new Response(declared,
+  {headers:{"content-length":"1048577"}}))(),/pilot-read-response-too-large/);
+assert.equal(declaredReads,0);assert.equal(declaredCancelled,true);
+const small=await boundedMcpFetch(async()=>new Response('{"ok":true}'))();
+assert.deepEqual(await small.json(),{ok:true});
+let sseCancelled=false;
+const sse=new ReadableStream({
+  pull(c){c.enqueue(new TextEncoder().encode("data: "+ "x".repeat(64)+"\\n\\n"));},
+  cancel(){sseCancelled=true;}
+},{highWaterMark:0});
+const sseResponse=await boundedMcpFetch(async()=>new Response(sse,
+  {headers:{"content-type":"text/event-stream"}}),128)();
+await assert.rejects(()=>sseResponse.text(),/pilot-read-response-too-large/);
+assert.equal(sseCancelled,true);
+""")
+
+    def test_transport_hook_caps_sdk_parser_and_fails_closed_when_unavailable(self):
+        self.run_node("""
+import assert from "node:assert/strict";
+const {capPilotTransport}=await import(process.argv[1]);
+for(const transport of [null,{}, {_fetch:"unavailable"}])
+  assert.throws(()=>capPilotTransport(transport),/pilot-transport-boundary-unavailable/);
+let cancelled=false,reads=0;
+const transport={_fetch:async()=>new Response(new ReadableStream({
+  pull(c){reads++;c.enqueue(new Uint8Array(65536));},
+  cancel(){cancelled=true;}
+},{highWaterMark:0}))};
+capPilotTransport(transport);
+// Model the SDK's materializing parser through the actual capped transport slot.
+const client={callTool:async()=>{const r=await transport._fetch("https://test.invalid/mcp");return r.json();}};
+await assert.rejects(()=>client.callTool(),/pilot-read-response-too-large/);
+assert.equal(cancelled,true);assert.equal(reads,17);
+const frozen=Object.freeze({_fetch:async()=>new Response("{}")});
+assert.throws(()=>capPilotTransport(frozen));
+""")
+
     def test_pure_node_policy_accepts_only_pinned_one_date_read_configuration(self):
         root=Path(__file__).resolve().parents[1]
         config={"url":NS_ENDPOINT,"transport":"streamable-http",
