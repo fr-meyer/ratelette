@@ -87,3 +87,5 @@ reports, input freezing, plan mismatch, replay across execution IDs, uncertain
 receipts, missing receipts, credential/JSON bounds, source completeness, unsafe
 paths/files, tampering, interrupted fsync, partial records, concurrent writers
 and capacity. No real provider request is part of this validation.
+
+Directory enumeration failures return only the `storage-error` category and create no evidence packet. The archive explicitly enforces this boundary in addition to the underlying private storage lock.
