@@ -60,6 +60,9 @@ evidence:
 - PR124 complete hosted review found two raw-scope/parser-bound issues; both fixed with five additional regression tests
 - Native transport factory preserves existing OAuth/destination policy; no provider or Gateway dependency execution in validation
 - Fresh complete review found incomplete PriceLabs raw scope; fixed with four additional regressions and observed API shape support
+- Nonblocking review suggested installed dependency coverage; isolated deployed-image check found native composition hook mismatch
+- Corrected native cleanupFetch boundary; extracted production runtime factory passed actual SDK initialization, small tool result and pre-parser oversized cancellation with network none and no credential mounts
+- Native factory/lifecycle module hashes match read-only Gateway source hashes; main Gateway was never used for dependency tests
 post_merge_expected:
   pull_request: 124
   base_branch: dev
