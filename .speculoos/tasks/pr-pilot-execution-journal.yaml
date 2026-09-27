@@ -1,5 +1,5 @@
 id: pr-pilot-execution-journal
-title: Private one-date pilot execution journal and replay protection
+title: Private one-date pilot execution evidence and readback checks
 status: review
 branch: speculoos/pr-ratelette-pilot-journal-20260927
 summary: Record exact approved min/max-only intent, durable dispatch marker and bounded immutable receipt; prevent replay across processes or interrupted storage. No provider transport or runtime integration.
@@ -7,17 +7,19 @@ scope:
 - Private GCP execution evidence for one exact-date PriceLabs min/max-only batch
 - Bind immutable approval, exact wire request, PMS and after-snapshot destination
 - Fail closed on replay, concurrent attempts, partial storage and uncertain dispatch
+- Pure comparison of journal-bound before/after provider evidence, min/max override readback, downstream nightly price and unchanged availability/minimum stay
 out_of_scope:
 - Provider transport and live pilot execution
-- Fresh readback, downstream verification and rollback automation
 - Availability/minimum-stay changes and December opening
 - Production rollout
+- Provider evidence collection, live runner and rollback automation
 acceptance:
 - A plan hash and execution ID are each single use across processes and restarts
 - Exact approved request and ledger identity mismatches fail before reservation
 - Intent and dispatch marker fsync before success; storage failure preserves reservations
 - Receipt cannot overwrite prior evidence or imply propagation verification
 - No live provider request or execution path is added
+- After-state report rejects wrong scope, stale/pre-dispatch observations, ambiguous fixed-price readback, downstream mismatch and changed restrictions; unchanged-price rehearsal does not claim changed-price propagation
 write_paths:
 - src/ratelette/pilot_journal.py
 - tests/test_pilot_journal.py
@@ -26,6 +28,9 @@ write_paths:
 - .speculoos/manifest.yaml
 - .speculoos/surfaces/github.yaml
 - .speculoos/surfaces/vibe-kanban.yaml
+- src/ratelette/pilot_verification.py
+- tests/test_pilot_verification.py
+- docs/pilot-readback-verification.md
 validation:
 - PYTHONPATH=src python3 -m unittest discover -s tests
 - python3 -m compileall -q src tests
@@ -43,6 +48,9 @@ evidence:
 - The blocked automation card is not claimed or marked complete; live pilot and December remain gated
 - 288 GCP tests, compilation, diff checks and Speculoos validation passed
 - PR121 closed because reviewer and author matched; replacement PR122 created through user-authored broker lane
+- Owner approved proceeding on 2026-09-27; expanded existing PR122 with pure readback comparison rather than creating another PR
+- 314 GCP tests, compilation, diff, documentation and private-data validation passed
+- The readback builder performs no provider calls, writes, rollback or live runtime integration; observation matching does not complete the pilot or prove causality
 post_merge_expected:
   pull_request: 122
   base_branch: dev

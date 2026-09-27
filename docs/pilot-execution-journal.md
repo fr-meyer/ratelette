@@ -86,3 +86,11 @@ Tests exercise competing processes, shared-lock transitions, restart after an
 interrupted send, partial storage/fsync failures, duplicate IDs/plans, changed
 intent, payload/approval scope mismatches, unsafe paths and receipt semantics.
 All examples use synthetic data, with no provider network requests.
+
+## Readback comparison component
+
+The separate [pilot readback verifier](pilot-readback-verification.md) can compare
+already collected evidence against this sealed journal and the full approved
+plan. It adds no provider transport or live runner. Existing plan approval is
+insufficient unless it included the verifier property/basis scope before hashing.
+Observation matching does not finish the live pilot or authorize another write.
