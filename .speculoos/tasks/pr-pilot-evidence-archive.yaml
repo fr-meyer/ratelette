@@ -54,6 +54,8 @@ evidence:
   checks are explicit
 - PR123 created through the approved user-authored broker lane; canonical metadata now binds the actual PR before
   final exact-head review
+- Complete 8-file review found historical Vibe notes truncated by YAML conversion of unquoted hash-prefixed numbers;
+  original base note block restored byte-for-byte while only active-task fields change
 post_merge_expected:
   pull_request: 123
   base_branch: dev
