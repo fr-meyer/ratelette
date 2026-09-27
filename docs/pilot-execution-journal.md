@@ -94,3 +94,10 @@ already collected evidence against this sealed journal and the full approved
 plan. It adds no provider transport or live runner. Existing plan approval is
 insufficient unless it included the verifier property/basis scope before hashing.
 Observation matching does not finish the live pilot or authorize another write.
+
+## Recovery comparison component
+
+The separate [pilot recovery assessment](pilot-recovery-assessment.md) binds the
+original override envelope into the approved plan and recomputes readback checks
+before producing at most a min/max-only review candidate. It does not collect
+evidence, execute rollback or grant retry/write authority.
