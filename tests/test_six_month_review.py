@@ -1,3 +1,4 @@
+import json
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -266,6 +267,7 @@ class SixMonthReviewTests(unittest.TestCase):
             review = build_six_month_review(
                 listing_id=LISTING_ID,
                 property_id="987654",
+                pms="channex",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -276,6 +278,8 @@ class SixMonthReviewTests(unittest.TestCase):
             )
             output_dir = tmp / "review"
             result = write_six_month_review_package(output_dir, review)
+            for name in ("six-month-review.json", "approval-package.json"):
+                self.assertEqual(json.loads((output_dir / name).read_text())["pms"], "channex")
 
             whatsapp_path = output_dir / "six-month-review-whatsapp.txt"
             self.assertEqual(result["outputs"]["whatsapp_summary"], str(whatsapp_path.resolve()))
