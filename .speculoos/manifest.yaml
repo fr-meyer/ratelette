@@ -1,19 +1,19 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-107-ratelette-whatsapp-readability
+canonical_task: pr-pilot-execution-journal
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-107-ratelette-whatsapp-readability
+  working_branch: speculoos/pr-ratelette-pilot-journal-20260927
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: validated
-  pret_a_coder: idle
+  phase: review
+  pret_a_coder: ready
   blocker_summary: []
 publication_policy:
   repository_visibility: private
@@ -36,26 +36,16 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: speculoos validate --repo . --task
-      pr-107-ratelette-whatsapp-readability --validation 'PYTHONPATH=src
-      python3 -m unittest discover -s tests' --validation 'python3 -m
-      compileall src tests' --validation 'git diff --check' --validation
-      'bash -n scripts/le-reubell-six-month-review-readonly.sh' --json
-    result: passed with no blockers; 232 tests and all custom validation commands passed
+    command: speculoos validate --repo . --task pr-pilot-execution-journal
+    result: 288 GCP tests and compilation passed; final task validation required
   preflight:
     status: pending-refresh
-    command: scripts/speculoos-loop preflight --repo
-      /home/node/.openclaw/repos/ratelette --task
-      pr-001-project-charter-and-safety-spec
+    command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
     result: ready for the next approved Speculoos task
   no_write_code:
     status: passed
-    command: manual inspection of changed files and custom grep
-    result: WhatsApp-friendly artifact generation only; rendering fails closed
-      unless both write flags are false, and no delivery automation is
-      installed, enabled, updated, or run; no PriceLabs writer/apply,
-      Nowistay write, Airbnb write, availability, min-stay, restriction,
-      booking, or guest-message mutation performed
+    command: bounded source inspection
+    result: Evidence-only library; no provider transport, CLI execution or runtime change
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -82,10 +72,10 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: none-active
+    status: prepared
     base_branch: dev
     default_branch_when_published: main
-    head_branch: null
+    head_branch: speculoos/pr-ratelette-pilot-journal-20260927
   vibe_kanban:
     enabled: planned
     status: not-created
@@ -111,3 +101,10 @@ gates:
     - safety-model-accepted
     - storage-model-accepted
     - no-real-production-data-in-repo
+current_task: pr-pilot-execution-journal
+review_policy:
+  mergeguez_review:
+    policy: primary
+  required_pr_review:
+    primary:
+    - mergeguez_review

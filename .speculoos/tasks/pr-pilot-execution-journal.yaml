@@ -1,0 +1,43 @@
+id: pr-pilot-execution-journal
+title: Private one-date pilot execution journal and replay protection
+status: review
+branch: speculoos/pr-ratelette-pilot-journal-20260927
+summary: Record exact approved min/max-only intent, durable dispatch marker and bounded immutable receipt; prevent replay across processes or interrupted storage. No provider transport or runtime integration.
+scope:
+- Private GCP execution evidence for one exact-date PriceLabs min/max-only batch
+- Bind immutable approval, exact wire request, PMS and after-snapshot destination
+- Fail closed on replay, concurrent attempts, partial storage and uncertain dispatch
+out_of_scope:
+- Provider transport and live pilot execution
+- Fresh readback, downstream verification and rollback automation
+- Availability/minimum-stay changes and December opening
+- Production rollout
+acceptance:
+- A plan hash and execution ID are each single use across processes and restarts
+- Exact approved request and ledger identity mismatches fail before reservation
+- Intent and dispatch marker fsync before success; storage failure preserves reservations
+- Receipt cannot overwrite prior evidence or imply propagation verification
+- No live provider request or execution path is added
+write_paths:
+- src/ratelette/pilot_journal.py
+- tests/test_pilot_journal.py
+- docs/pilot-execution-journal.md
+- .speculoos/tasks/pr-pilot-execution-journal.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- Franck repeatedly approved remaining Ratelette work; preparation remains on GCP
+- Independent source preparation while PR120 exact merge approval remains pending
+- Workboard card aff6f451-9d58-4765-b0a0-eaafd281f41b claimed before implementation
+- The blocked automation card is not claimed or marked complete; live pilot and December remain gated
