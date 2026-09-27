@@ -33,7 +33,7 @@ validation:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 122
   issue: null
   project_item: null
 evidence:
@@ -41,3 +41,12 @@ evidence:
 - Independent source preparation while PR120 exact merge approval remains pending
 - Workboard card aff6f451-9d58-4765-b0a0-eaafd281f41b claimed before implementation
 - The blocked automation card is not claimed or marked complete; live pilot and December remain gated
+- 288 GCP tests, compilation, diff checks and Speculoos validation passed
+- PR121 closed because reviewer and author matched; replacement PR122 created through user-authored broker lane
+post_merge_expected:
+  pull_request: 122
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-journal-20260927
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
