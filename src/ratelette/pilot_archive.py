@@ -23,9 +23,14 @@ MAX_ARCHIVE_RECORDS = 256
 _SOURCE_NAMES = {"pricelabs-before", "nowistay-before", "pricelabs-after", "nowistay-after"}
 _SEALED_PHASES = {"accepted-unverified", "rejected", "unknown", "not-sent"}
 _HASH = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
-_SECRET_KEYS = {"authorization", "xapikey", "apikey", "credential", "credentials",
-                "accesstoken", "refreshtoken", "clientsecret", "password",
-                "cookie", "cookies", "setcookie", "privatekey"}
+_SECRET_KEYS = {"auth", "authentication", "bearer", "jwt", "pwd"}
+# Conventional credential names, including provider/header prefixes. Match
+# suffixes rather than substrings so token_count/secret_version stay metadata.
+_SECRET_SUFFIXES = ("authorization", "authorizationheader", "credential", "credentials",
+                    "token", "secret", "password", "passwd", "passwordhash",
+                    "privatekey", "apikey", "accesskey", "apikeyid", "accesskeyid",
+                    "sessionkey", "secretkey", "signingkey", "jwtkey",
+                    "cookie", "cookies", "setcookie", "cookieheader")
 _AUTHORITY = ("writes_enabled", "provider_writes_enabled", "rollback_authorized",
               "automatic_rollback_allowed", "automatic_retry_allowed",
               "live_pilot_complete", "automation_ready", "source_authentication_proven")
@@ -61,7 +66,7 @@ def _freeze(value: Any) -> Any:
                 if not isinstance(key, str):
                     raise ValueError()
                 folded = "".join(char for char in key.casefold() if char.isalnum())
-                if folded in _SECRET_KEYS:
+                if folded in _SECRET_KEYS or folded.endswith(_SECRET_SUFFIXES):
                     raise ValueError()
                 check(child, depth + 1)
         elif isinstance(item, (list, tuple)):

@@ -49,6 +49,13 @@ nonfinite values, non-string mapping keys, excessive nesting and recognized
 credential-bearing keys. Supply provider response bodies, never authorization
 headers, cookies, credentials or access/refresh tokens. This key check is an
 additional guard, not a general detector of secrets hidden in arbitrary values.
+The recognized policy folds key case and punctuation, then rejects conventional
+credential suffixes (token, secret, password, credential, private/API/access/session/
+signing key, cookie and authorization variants) and exact auth/bearer/JWT aliases.
+It covers provider/header prefixes such as X-Auth-Token and aws_secret_access_key.
+Noncredential metadata such as token_count, secret_version and property_key is
+retained. Trusted collection must still exclude secrets carried in arbitrary
+values or unconventional fields before calling this library.
 
 The root allows at most 256 packets. Reaching that limit requires a separate
 reviewed retention/storage decision; this component never deletes evidence.
