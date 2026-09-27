@@ -1,0 +1,59 @@
+id: pr-pilot-evidence-collection
+title: Read-only pilot evidence collector
+status: review
+branch: speculoos/pr-ratelette-pilot-collector-20260928
+summary: Capture bounded single-date provider evidence with pinned read routes, request clocks, hashes and untouched
+  controls; no live writer/runtime integration.
+scope:
+- Pinned PriceLabs HTTPS read routes and dedicated Nowistay evidence helper mode
+- One configured listing/PMS/property/currency/date observation per before/after label
+- Freeze source/normalized evidence, hashes, request receipts and original controls
+- Carry verified PR122 local metadata closeout without rewriting historical surface notes
+out_of_scope:
+- Live apply/runner/journal/archive integration and execution authority
+- Provider writes, credentials/runtime/cron/delivery changes, pilot/recovery execution
+- Availability/minimum-stay changes and December opening
+- Independent provider-signed authentication or completion/causality certification
+acceptance:
+- Reject cross-property/routes/origins and unsafe partial/oversized/non-JSON responses
+- Retain credential-free bounded original source bodies and true separate request clocks
+- Reject unsafe temporary files, stale/wrong-scope helper receipts and incomplete normalized rows
+- Preserve every original override/price control and expose no execution/completion/authenticity authority
+- Errors are safe categories; concurrency is nonblocking and no automatic retry occurs
+write_paths:
+- src/ratelette/pilot_collection.py
+- scripts/nowistay-pilot-evidence.mjs
+- scripts/openclaw-nowistay-readonly-call.mjs
+- tests/test_pilot_collection.py
+- docs/pilot-evidence-collection.md
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+- .speculoos/tasks/pr-pilot-evidence-collection.yaml
+- .speculoos/tasks/pr-pilot-execution-journal.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- Owner approved all remaining Ratelette source preparation on GCP; PR123 remains at its separate exact merge gate
+- Workboard card 67602407-3c45-4236-9a36-8345b81ac6a8 claimed before implementation
+- Reused clean merged PR116 GCP checkout, preserved its approved branch and primary dirty/diverged dev
+- 22 focused synthetic collector tests passed on GCP; no real provider call or runtime change
+- 384 full GCP tests, compilation, both Node syntax checks, diff/documentation/private-data checks passed; the scanner
+  hit was only the synthetic fixture constant name, clarified without changing the scanner
+post_merge_expected:
+  pull_request: null
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-collector-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false

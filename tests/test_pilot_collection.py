@@ -1,0 +1,326 @@
+import copy
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from ratelette.connectors.pricelabs import PriceLabsCredentials
+from ratelette.pilot_collection import (
+    GcpPilotEvidenceCollector, PilotCollectionError, _NoRedirect, _PinnedPriceLabsClient,
+    MAX_BYTES, PL_ORIGIN, NS_ENDPOINT, _digest,
+)
+
+DAY = "2026-11-21"
+TEST_CREDENTIAL = "PRIVATE_TEST_CREDENTIAL"
+
+HELPER = """
+import json, os, pathlib, sys, time
+from datetime import datetime, timezone
+assert sys.argv[1:3] == ["pilot-evidence", "get_calendar_ari"]
+assert os.environ["RATELETTE_NOWISTAY_MCP_SERVER"] == "ratelette-nowistay-readonly"
+args = json.loads(sys.argv[3]);output = pathlib.Path(sys.argv[4])
+with (pathlib.Path.cwd() / "calls.jsonl").open("a") as log:
+    log.write(json.dumps(args) + "\\n")
+mode = os.environ.get("COLLECTION_TEST_MODE", "")
+if mode == "sleep": time.sleep(3)
+if mode == "fail":
+    print("PRIVATE_PROVIDER_DETAIL", file=sys.stderr)
+    sys.exit(1)
+stamp = datetime.now(timezone.utc).isoformat()
+receipt = {"provider":"nowistay","endpoint":"https://api.nowistay.com/mcp",
+    "server":"ratelette-nowistay-readonly","tool":"get_calendar_ari","params":args,
+    "mode":"read-only","writes_enabled":False,"origin_policy":"pinned-mcp-configuration",
+    "started_at":stamp,"completed_at":stamp}
+response = {"days":[{"date":args["start_date"],"price":"180","currency":"EUR",
+    "available":True,"min_stay":2}]}
+if mode == "wrong-origin": receipt["endpoint"] = "https://untrusted.example/mcp"
+if mode == "wrong-scope": receipt["params"] = {**args,"property_id":42}
+if mode == "wrong-tool": receipt["tool"] = "list_bookings"
+if mode == "wrong-server": receipt["server"] = "nowistay"
+if mode == "write-flag": receipt["writes_enabled"] = True
+if mode == "future": receipt["completed_at"] = "2099-01-01T00:00:00+00:00"
+if mode == "old": receipt["started_at"] = "2001-01-01T00:00:00+00:00"
+if mode == "naive": receipt["completed_at"] = stamp.split("+")[0]
+if mode == "wrong-date": response["days"][0]["date"] = "2026-11-22"
+if mode == "duplicate-date": response["days"] *= 2
+if mode == "wrong-currency": response["days"][0]["currency"] = "USD"
+if mode == "invalid-error-flag": response["isError"] = 1
+if mode == "tool-error": response = {"isError":True,"content":[{"text":"PRIVATE_PROVIDER_DETAIL"}]}
+if mode == "secret": response["days"][0]["session_token"] = "PRIVATE_PROVIDER_DETAIL"
+if mode == "secret-text": response = {"content":[{"type":"text","text":json.dumps({"access_key":"PRIVATE_PROVIDER_DETAIL"})}]}
+packet = {"schema_version":"ratelette.nowistay.pilot_read/v1","provenance":receipt,"response":response}
+if mode == "extra": packet["untrusted"] = True
+raw = json.dumps(packet)
+if mode == "malformed": raw = "{"
+if mode == "duplicate-key": raw = '{"response":{},"response":{}}'
+if mode == "oversize": raw = "x" * 2000000
+if mode in ("symlink","hardlink"):
+    other=output.parent/"other.json";other.write_text(raw);other.chmod(0o600)
+    if mode == "symlink": output.symlink_to(other)
+    else: os.link(other,output)
+else:
+    output.write_text(raw);output.chmod(0o644 if mode == "shared" else 0o600)
+"""
+
+
+class Response(io.BytesIO):
+    def __init__(self, data, url, *, status=200, content_type="application/json"):
+        super().__init__(data)
+        self.url, self.status = url, status
+        self.headers = {"Content-Type":content_type}
+    def geturl(self):
+        return self.url
+
+
+class Opener:
+    def __init__(self):
+        self.calls=[]
+        self.responses = {
+            "/listings/demo": {"id":"demo","currency":"EUR"},
+            "/listing_prices": {"data":[{"id":"demo","pms":"channex","prices":[
+                {"date":DAY,"price":"190","currency":"EUR"},
+                {"date":"2026-11-22","price":"200","currency":"EUR"}]}]},
+            "/listings/demo/overrides": {"overrides":[{"date":DAY,"min_price":130,
+                "min_price_type":"fixed","max_price":305,"max_price_type":"fixed"}]},
+        }
+        self.status=200;self.content_type="application/json";self.foreign_url=False
+        self.raw=None;self.error=None;self.before_open=None
+    def open(self, request, timeout):
+        from urllib.parse import urlparse
+        self.calls.append({"url":request.full_url,"method":request.method,
+            "body":None if request.data is None else json.loads(request.data),"timeout":timeout})
+        if self.before_open: self.before_open()
+        if self.error: raise self.error
+        payload=self.responses[urlparse(request.full_url).path.removeprefix("/v1")]
+        raw=self.raw if self.raw is not None else json.dumps(payload).encode()
+        url="https://untrusted.example/" if self.foreign_url else request.full_url
+        return Response(raw,url,status=self.status,content_type=self.content_type)
+
+
+class PilotCollectionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name);(self.root/"scripts").mkdir()
+        (self.root/"scripts/openclaw-nowistay-readonly-call.mjs").write_text(HELPER)
+        self.options=dict(credentials=PriceLabsCredentials(TEST_CREDENTIAL),listing_id="demo",pms="channex",
+            property_id="2776",repo_root=self.root,currency="EUR",node_binary=sys.executable)
+        self.collector=GcpPilotEvidenceCollector(**self.options)
+        self.opener=Opener()
+        self.patcher=patch("ratelette.pilot_collection.urllib.request.build_opener",return_value=self.opener)
+        self.patcher.start();self.addCleanup(self.patcher.stop)
+
+    def collect(self, phase="before"):
+        return self.collector.collect(stay_date=DAY,phase=phase)
+
+    def test_exact_read_routes_and_scopes_produce_frozen_evidence(self):
+        result=self.collect();packet=result.as_dict()
+        self.assertEqual([call["method"] for call in self.opener.calls],["GET","POST","GET"])
+        self.assertEqual(self.opener.calls[1]["body"],{"listings":[{"pms":"channex","id":"demo"}]})
+        self.assertEqual(self.opener.calls[2]["url"],PL_ORIGIN+"/listings/demo/overrides?pms=channex")
+        self.assertEqual(packet["scope"]["stay_date"],DAY)
+        self.assertEqual(packet["pricelabs_state"]["summary"]["items"],1)
+        self.assertEqual(len(packet["pricelabs_state"]["items"]),1)
+        self.assertEqual(len(packet["source_snapshots"]["pricelabs"]["listing_prices"]["data"][0]["prices"]),2)
+        for provider in ("pricelabs","nowistay"):
+            self.assertEqual(packet["snapshot_hashes"][provider],_digest(packet["source_snapshots"][provider]))
+        self.assertEqual(packet["override_state"]["observed_at"],packet["provenance"]["pricelabs"][-1]["completed_at"])
+        self.assertGreaterEqual(packet["override_state"]["observed_at"],packet["pricelabs_state"]["observed_at"])
+        self.assertNotIn(TEST_CREDENTIAL,json.dumps(packet))
+        packet["source_snapshots"]["nowistay"]["days"][0]["price"]="999"
+        self.assertEqual(result.as_dict()["source_snapshots"]["nowistay"]["days"][0]["price"],"180")
+        self.assertEqual(len(result.record_hash),64)
+        for key in ("writes_enabled","provider_writes_enabled","source_authentication_proven",
+                    "live_pilot_complete","automatic_retry_allowed","rollback_authorized","automation_ready"):
+            self.assertIs(result.as_dict()[key],False)
+
+    def test_extra_override_and_price_controls_are_preserved_without_certification(self):
+        self.opener.responses["/listings/demo/overrides"]["overrides"][0]["min_stay"]=4
+        self.opener.responses["/listing_prices"]["data"][0]["prices"][0]["update_children"]=False
+        packet=self.collect("after").as_dict()
+        self.assertEqual(packet["override_state"]["overrides"][0]["min_stay"],4)
+        self.assertIs(packet["override_state"]["listing_price_row"]["update_children"],False)
+        self.assertFalse(packet["live_pilot_complete"])
+
+    def test_bad_date_or_phase_cannot_invoke_a_provider(self):
+        for day,phase in (("2026-02-30","before"),("2026-11-21T00:00Z","before"),
+                          (DAY,"execute"),(None,"after"),(DAY,None)):
+            with self.subTest(day=day,phase=phase),self.assertRaises(PilotCollectionError):
+                self.collector.collect(stay_date=day,phase=phase)
+        self.assertFalse((self.root/"calls.jsonl").exists())
+        self.assertEqual(self.opener.calls,[])
+
+    def test_invalid_configuration_is_redacted(self):
+        for changes in ({"timeout_seconds":float("nan")},{"timeout_seconds":True},
+                        {"timeout_seconds":0},{"timeout_seconds":121},{"currency":"eur"},
+                        {"property_id":"02776"},{"property_id":"0"},{"listing_id":"x\n"},
+                        {"credentials":PriceLabsCredentials("PRIVATE\nDETAIL")}):
+            with self.subTest(changes=list(changes)),self.assertRaisesRegex(PilotCollectionError,"^invalid-configuration$"):
+                GcpPilotEvidenceCollector(**{**self.options,**changes})
+
+    def test_nowistay_provenance_scope_and_clocks_are_checked_before_pricelabs_reads(self):
+        for mode in ("wrong-origin","wrong-scope","wrong-tool","wrong-server","write-flag",
+                     "future","old","naive","extra"):
+            with self.subTest(mode=mode),patch.dict(os.environ,{"COLLECTION_TEST_MODE":mode}):
+                with self.assertRaises(PilotCollectionError):self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_nowistay_bad_rows_or_tool_errors_block_collection_without_private_details(self):
+        for mode in ("wrong-date","duplicate-date","wrong-currency","tool-error","invalid-error-flag","fail"):
+            with self.subTest(mode=mode),patch.dict(os.environ,{"COLLECTION_TEST_MODE":mode}):
+                with self.assertRaises(PilotCollectionError) as error:self.collect()
+                self.assertNotIn("PRIVATE_PROVIDER",str(error.exception))
+        self.assertEqual(self.opener.calls,[])
+
+    def test_nowistay_malformed_oversized_or_shared_files_are_refused(self):
+        for mode in ("malformed","duplicate-key","oversize","shared","symlink","hardlink"):
+            with self.subTest(mode=mode),patch.dict(os.environ,{"COLLECTION_TEST_MODE":mode}):
+                with self.assertRaises(PilotCollectionError):self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_nowistay_nested_credentials_and_json_text_credentials_are_refused(self):
+        for mode in ("secret","secret-text"):
+            with self.subTest(mode=mode),patch.dict(os.environ,{"COLLECTION_TEST_MODE":mode}):
+                with self.assertRaisesRegex(PilotCollectionError,"^invalid-evidence$"):self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_helper_timeout_is_bounded_and_redacted(self):
+        self.collector=GcpPilotEvidenceCollector(**{**self.options,"timeout_seconds":0.05})
+        with patch.dict(os.environ,{"COLLECTION_TEST_MODE":"sleep"}):
+            with self.assertRaises(PilotCollectionError):self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_missing_helper_blocks_collection(self):
+        (self.root/"scripts/openclaw-nowistay-readonly-call.mjs").unlink()
+        with self.assertRaisesRegex(PilotCollectionError,"^nowistay-helper-unavailable$"):self.collect()
+        self.assertEqual(self.opener.calls,[])
+
+    def test_forced_readonly_server_overrides_ambient_alias(self):
+        with patch.dict(os.environ,{"RATELETTE_NOWISTAY_MCP_SERVER":"untrusted"}):
+            self.collect()
+        self.assertEqual(len(self.opener.calls),3)
+
+    def test_pricelabs_foreign_response_origin_is_refused(self):
+        self.opener.foreign_url=True
+        with self.assertRaisesRegex(PilotCollectionError,"^provider-response-invalid$"):self.collect()
+        self.assertEqual(len(self.opener.calls),1)
+
+    def test_pricelabs_partial_status_or_non_json_response_is_refused(self):
+        for status,content in ((206,"application/json"),(202,"application/json"),(200,"text/html")):
+            self.opener.status,self.opener.content_type=status,content
+            with self.subTest(status=status,content=content),self.assertRaises(PilotCollectionError):self.collect()
+
+    def test_pricelabs_response_size_duplicate_keys_and_nonfinite_values_are_refused(self):
+        for raw in (b"x"*(MAX_BYTES+1),b'{"id":1,"id":2}',b'{"price":NaN}',b"invalid"):
+            self.opener.raw=raw
+            with self.subTest(size=len(raw)),self.assertRaises(PilotCollectionError):self.collect()
+
+    def test_pricelabs_credentials_in_response_are_refused(self):
+        for key in ("token","X-Auth-Token","aws_secret_access_key","PasswordHash"):
+            self.opener.responses["/listings/demo"]["details"]=[{key:"PRIVATE_PROVIDER_DETAIL"}]
+            with self.subTest(key=key),self.assertRaisesRegex(PilotCollectionError,"^invalid-evidence$"):self.collect()
+
+    def test_pricelabs_http_or_configuration_failure_never_exposes_body_or_paths(self):
+        self.opener.error=OSError("PRIVATE_PROVIDER_DETAIL")
+        with self.assertRaisesRegex(PilotCollectionError,"^provider-read-unavailable$"):self.collect()
+        from urllib.error import HTTPError
+        private_body=io.BytesIO(b"PRIVATE_PROVIDER_DETAIL")
+        self.opener.error=HTTPError(PL_ORIGIN,403,"PRIVATE_PROVIDER_DETAIL",{},private_body)
+        with self.assertRaisesRegex(PilotCollectionError,"^provider-read-unavailable$"):self.collect()
+        self.assertTrue(private_body.closed)
+        self.opener.error=None
+        with patch("ratelette.pilot_collection.ssl.create_default_context",
+                   side_effect=OSError("PRIVATE_CERTIFICATE_PATH")):
+            with self.assertRaisesRegex(PilotCollectionError,"^collection-unavailable$"):self.collect()
+
+    def test_pricelabs_cross_listing_payload_is_rejected(self):
+        self.opener.responses["/listing_prices"]["data"][0]["id"]="other"
+        with self.assertRaisesRegex(PilotCollectionError,"^pricelabs-evidence-invalid$"):self.collect()
+
+    def test_pricelabs_missing_or_duplicate_dates_and_overrides_are_rejected(self):
+        for kind in ("missing-price","duplicate-price","missing-override","duplicate-override"):
+            original=copy.deepcopy(self.opener.responses)
+            if kind=="missing-price":self.opener.responses["/listing_prices"]["data"][0]["prices"]=original["/listing_prices"]["data"][0]["prices"][1:]
+            if kind=="duplicate-price":self.opener.responses["/listing_prices"]["data"][0]["prices"]*=2
+            if kind=="missing-override":self.opener.responses["/listings/demo/overrides"]["overrides"]=[]
+            if kind=="duplicate-override":self.opener.responses["/listings/demo/overrides"]["overrides"]*=2
+            with self.subTest(kind=kind),self.assertRaises(PilotCollectionError):self.collect()
+            self.opener.responses=original
+
+    def test_concurrent_collection_is_busy_without_second_provider_cycle(self):
+        started,release=threading.Event(),threading.Event()
+        self.opener.before_open=lambda:(started.set(),release.wait(5))
+        result=[]
+        def first():
+            try:result.append(self.collect())
+            except Exception as error:result.append(error)
+        thread=threading.Thread(target=first);thread.start()
+        try:
+            self.assertTrue(started.wait(5))
+            with self.assertRaisesRegex(PilotCollectionError,"^collection-busy$"):self.collect()
+        finally:
+            release.set();thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(result),1)
+        self.assertFalse(isinstance(result[0],Exception))
+        self.assertEqual(len(self.opener.calls),3)
+        self.assertEqual(len((self.root/"calls.jsonl").read_text().splitlines()),1)
+
+    def test_redirect_policy_refuses_even_same_origin_redirects(self):
+        for endpoint in (PL_ORIGIN+"/other","https://untrusted.example"):
+            with self.subTest(endpoint=endpoint),self.assertRaisesRegex(PilotCollectionError,"^provider-redirect-refused$"):
+                _NoRedirect().redirect_request(None,None,302,"redirect",{},endpoint)
+
+    def test_scope_bound_price_client_refuses_writes_and_other_properties_before_network(self):
+        client=_PinnedPriceLabsClient(PriceLabsCredentials(TEST_CREDENTIAL),listing_id="demo",pms="channex",timeout=10)
+        for method,path,query,body in (
+            ("GET","/listings/other",None,None),
+            ("POST","/listings/demo/overrides",None,{"overrides":[]}),
+            ("GET","/listings/demo/overrides",{"pms":"other"},None),
+            ("POST","/listing_prices",None,{"listings":[{"pms":"channex","id":"other"}]})):
+            with self.subTest(method=method,path=path),self.assertRaisesRegex(PilotCollectionError,"^provider-scope-mismatch$"):
+                client.request(method,path,query=query,body=body)
+        self.assertEqual(self.opener.calls,[])
+
+
+class NowistayPilotPolicyTests(unittest.TestCase):
+    def test_pure_node_policy_accepts_only_pinned_one_date_read_configuration(self):
+        root=Path(__file__).resolve().parents[1]
+        config={"url":NS_ENDPOINT,"transport":"streamable-http",
+                "toolFilter":{"include":["list_properties","get_property","get_calendar_ari"]}}
+        args={"property_id":2776,"start_date":DAY,"end_date":DAY}
+        valid={"server":"ratelette-nowistay-readonly","config":config,"tool":"get_calendar_ari","args":args}
+        cases=[valid]
+        for changed in (
+            {"server":"nowistay"},{"config":{**config,"url":"https://untrusted.example/mcp"}},
+            {"config":{**config,"url":NS_ENDPOINT+"?x=1"}},
+            {"config":{**config,"transport":"stdio"}},
+            {"config":{**config,"toolFilter":{"include":["get_calendar_ari","send_message"]}}},
+            {"config":{**config,"toolFilter":{"include":["get_property"]}}},
+            {"tool":"list_bookings"},{"tool":"update_calendar"},
+            {"args":{**args,"property_id":"2776"}},{"args":{**args,"property_id":0}},
+            {"args":{**args,"property_id":1000000001}},
+            {"args":{**args,"end_date":"2026-11-22"}},
+            {"args":{**args,"start_date":"2026-02-30","end_date":"2026-02-30"}},
+            {"args":{**args,"start_date":"0000-01-01","end_date":"0000-01-01"}},
+            {"args":{**args,"extra":True}}):
+            cases.append({**valid,**changed})
+        code="""const mod = await import(process.argv[2]); const cases=JSON.parse(process.argv[1]);
+const results=cases.map(c=>{try{mod.validatePilotRead(c.server,c.config,c.tool,c.args);return true;}catch{return false;}});
+process.stdout.write(JSON.stringify(results));"""
+        p=subprocess.run(["/usr/local/bin/node","--input-type=module","-e",code,json.dumps(cases),
+                          (root/"scripts/nowistay-pilot-evidence.mjs").as_uri()],
+                         capture_output=True,text=True,timeout=10)
+        self.assertEqual(p.returncode,0,p.stderr)
+        self.assertEqual(json.loads(p.stdout),[True]+[False]*(len(cases)-1))
+
+
+if __name__=="__main__":
+    unittest.main()
