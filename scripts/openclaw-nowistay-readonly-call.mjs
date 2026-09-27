@@ -3,6 +3,7 @@
 import { readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { validatePilotRead, pilotReadEnvelope } from "./nowistay-pilot-evidence.mjs";
 
 const READ_TOOLS = new Set([
   "list_properties",
@@ -20,7 +21,7 @@ const READ_TOOLS = new Set([
 ]);
 
 function usage() {
-  console.error("Usage: node scripts/openclaw-nowistay-readonly-call.mjs <catalog|tool> [toolName] [jsonArgs] [outputPath]");
+  console.error("Usage: node scripts/openclaw-nowistay-readonly-call.mjs <catalog|tool|pilot-evidence> [toolName] [jsonArgs] [outputPath]");
   process.exit(2);
 }
 
@@ -101,6 +102,18 @@ if (!loaded.mcpServers[serverName]) {
   process.exit(1);
 }
 
+const pilotMode = mode === "pilot-evidence";
+let pilotProvenance;
+if (pilotMode) {
+  try {
+    pilotProvenance = validatePilotRead(serverName, loaded.mcpServers[serverName],
+      process.argv[3], JSON.parse(process.argv[4] || "{}"));
+  } catch {
+    console.error("pilot-read-scope-invalid");
+    process.exit(2);
+  }
+}
+
 const runtime = createSessionMcpRuntime({
   sessionId: `ratelette-nowistay-readonly-${Date.now()}`,
   workspaceDir: process.cwd(),
@@ -118,19 +131,27 @@ try {
   let result;
   if (mode === "catalog") {
     result = await runtime.getCatalog();
-  } else if (mode === "tool") {
+  } else if (mode === "tool" || pilotMode) {
     const toolName = process.argv[3];
     if (!READ_TOOLS.has(toolName)) {
       console.error(`Refusing non-read or unknown tool: ${toolName}`);
       process.exit(2);
     }
     const args = process.argv[4] ? JSON.parse(process.argv[4]) : {};
+    const startedAt = new Date().toISOString();
     result = await runtime.callTool(serverName, toolName, args);
+    if (pilotMode) {
+      result = pilotReadEnvelope(pilotProvenance, result, startedAt, new Date().toISOString());
+    }
   } else {
     usage();
   }
 
   const serialized = `${JSON.stringify(result, null, 2)}\n`;
+  if (pilotMode && Buffer.byteLength(serialized, "utf8") > 1048576) {
+    console.error("pilot-read-response-too-large");
+    process.exit(1);
+  }
   const outputPath = mode === "catalog" ? process.argv[3] : process.argv[5];
   if (outputPath) {
     await writeFile(outputPath, serialized, { mode: 0o600 });
