@@ -475,6 +475,18 @@ await assert.rejects(()=>client.callTool(),/pilot-read-response-too-large/);
 assert.equal(cancelled,true);assert.equal(reads,17);
 const frozen=Object.freeze({_fetch:async()=>new Response("{}")});
 assert.throws(()=>capPilotTransport(frozen));
+let wrappedCancelled=false,wrappedReads=0;
+const wrapper={cleanupFetch:async()=>new Response(new ReadableStream({
+  pull(c){wrappedReads++;c.enqueue(new Uint8Array(65536));},
+  cancel(){wrappedCancelled=true;}
+},{highWaterMark:0}))};
+wrapper.transport={_fetch:(...args)=>wrapper.cleanupFetch(...args)};
+capPilotTransport(wrapper);
+const sdkResponse=await wrapper.transport._fetch("https://test.invalid/mcp");
+await assert.rejects(()=>sdkResponse.json(),/pilot-read-response-too-large/);
+assert.equal(wrappedCancelled,true);assert.equal(wrappedReads,17);
+for(const broken of [{cleanupFetch:async()=>{}},{cleanupFetch:async()=>{},transport:{}}])
+  assert.throws(()=>capPilotTransport(broken),/pilot-transport-boundary-unavailable/);
 """)
 
     def test_pure_node_policy_accepts_only_pinned_one_date_read_configuration(self):

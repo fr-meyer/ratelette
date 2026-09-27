@@ -70,12 +70,20 @@ export function boundedMcpFetch(fetchFn, limit = 1048576) {
 }
 
 export function capPilotTransport(transport) {
-  // The installed OpenClaw streamable transport inherits this SDK fetch slot.
-  // Missing/changed runtime hooks fail closed, never fall back to an uncapped RPC.
-  if (!transport || typeof transport._fetch !== "function")
+  // OpenClaw wraps SDK 1.30: runtimeFetch calls the wrapper's cleanupFetch.
+  // Capping that native slot preserves OAuth/lifecycle and also covers cleanup.
+  // Direct SDK transports use _fetch. Missing/changed hooks fail closed.
+  let slot;
+  if (transport && typeof transport.cleanupFetch === "function" &&
+      transport.transport && typeof transport.transport._fetch === "function") {
+    slot = "cleanupFetch";
+  } else if (transport && typeof transport._fetch === "function") {
+    slot = "_fetch";
+  } else {
     throw new Error("pilot-transport-boundary-unavailable");
-  const capped = boundedMcpFetch(transport._fetch.bind(transport));
-  transport._fetch = capped;
-  if (transport._fetch !== capped) throw new Error("pilot-transport-boundary-unavailable");
+  }
+  const capped = boundedMcpFetch(transport[slot].bind(transport));
+  transport[slot] = capped;
+  if (transport[slot] !== capped) throw new Error("pilot-transport-boundary-unavailable");
   return transport;
 }

@@ -41,11 +41,18 @@ flag is present, it must be exactly boolean false before normalization.
 
 Pilot mode constructs the native OpenClaw streamable HTTP transport, preserving
 its existing OAuth, TLS and destination policy. It wraps the installed MCP SDK
-transport fetch hook before connection or tool calls: declared oversized bodies
+native wrapper's cleanupFetch hook before connection or tool calls; the inner
+SDK runtime fetch delegates through this hook. Direct SDK transports use their
+_fetch slot instead. Both known interfaces are guarded before use: declared oversized bodies
 are canceled immediately, and chunked JSON or SSE bodies are capped at 1 MiB
 before the SDK parser can materialize them. Missing or changed transport hooks
 fail closed; there is no uncapped fallback. This is deliberately tied to the
 reviewed installed SDK transport interface and must be rechecked on upgrades.
+The installed OpenClaw lifecycle wrapper is composition rather than SDK
+inheritance. An isolated dependency check exercises the extracted production
+runtime factory against the deployed image, using synthetic initialization/tool
+responses and oversized streams with all external network disabled. No gateway
+process or credential store is mounted into that test.
 The post-serialization envelope limit remains an additional check. The output
 file is created exclusively with owner-only permissions, refusing overwrite.
 The helper emits a bounded envelope with pinned configuration, exact request
