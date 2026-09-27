@@ -244,3 +244,89 @@ class PilotJournalTests(unittest.TestCase):
                 with self.assertRaisesRegex(PilotJournalError, "journal-busy"):
                     operation()
         self.assertEqual(self.journal.inspect(handle)["phase"], "reserved")
+
+    def test_writable_parent_is_rejected_before_creating_journal(self):
+        parent = Path(self.tmp.name) / "shared-parent"
+        parent.mkdir(mode=0o700)
+        for mode in (0o770, 0o777):
+            os.chmod(parent, mode)
+            with self.subTest(mode=mode), self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+                PilotExecutionJournal(parent / "new-journal")
+            self.assertFalse((parent / "new-journal").exists())
+        os.chmod(parent, 0o700)
+
+    def test_writable_intermediate_ancestor_is_rejected(self):
+        ancestor = Path(self.tmp.name) / "shared-ancestor"
+        parent = ancestor / "private-parent"
+        ancestor.mkdir(mode=0o700); parent.mkdir(mode=0o700)
+        os.chmod(ancestor, 0o777)
+        with self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+            PilotExecutionJournal(parent / "new-journal")
+        self.assertFalse((parent / "new-journal").exists())
+        os.chmod(ancestor, 0o700)
+
+    def test_intermediate_symlink_is_rejected_without_creating_in_target(self):
+        real = Path(self.tmp.name) / "real"
+        real.mkdir(mode=0o700); (real / "private").mkdir(mode=0o700)
+        link = Path(self.tmp.name) / "intermediate-link"
+        link.symlink_to(real, target_is_directory=True)
+        with self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+            PilotExecutionJournal(link / "private" / "new-journal")
+        self.assertFalse((real / "private" / "new-journal").exists())
+
+    def test_live_root_replacement_does_not_free_existing_reservations(self):
+        handle = self.reserve()
+        preserved = self.root.with_name("preserved-journal")
+        self.root.rename(preserved); self.root.mkdir(mode=0o700)
+        for operation in (self.reserve, lambda: self.journal.start_dispatch(handle),
+                          lambda: self.journal.inspect(handle)):
+            with self.assertRaisesRegex(PilotJournalError, "unsafe-root"):
+                operation()
+        self.assertTrue((preserved / "execution_pilot-1.json").exists())
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_live_parent_replacement_is_rejected_and_original_records_remain(self):
+        parent = Path(self.tmp.name) / "trusted-parent"
+        parent.mkdir(mode=0o700)
+        journal = PilotExecutionJournal(parent / "journal")
+        handle = journal.reserve(**self.values)
+        preserved = parent.with_name("preserved-parent")
+        parent.rename(preserved); parent.mkdir(mode=0o700)
+        for operation in (lambda: journal.reserve(**self.values), lambda: journal.start_dispatch(handle),
+                          lambda: journal.inspect(handle)):
+            with self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+                operation()
+        self.assertTrue((preserved / "journal" / "execution_pilot-1.json").exists())
+        self.assertEqual(list(parent.iterdir()), [])
+
+    def test_parent_permissions_are_revalidated_before_each_transition(self):
+        parent = Path(self.tmp.name) / "trusted-parent"
+        parent.mkdir(mode=0o700)
+        journal = PilotExecutionJournal(parent / "journal")
+        handle = journal.reserve(**self.values)
+        os.chmod(parent, 0o777)
+        with self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+            journal.start_dispatch(handle)
+        with self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+            journal.reserve(**package(execution_id="another-id"))
+        self.assertFalse((parent / "journal" / "dispatch_pilot-1.json").exists())
+        os.chmod(parent, 0o700)
+        self.assertEqual(journal.inspect(handle)["phase"], "reserved")
+
+    def test_parent_traversal_segments_are_rejected(self):
+        with self.assertRaisesRegex(PilotJournalError, "unsafe-root"):
+            PilotExecutionJournal(Path(self.tmp.name) / "missing" / ".." / "new-journal")
+        self.assertFalse((Path(self.tmp.name) / "new-journal").exists())
+
+    def test_rejected_parent_paths_do_not_leak_descriptors(self):
+        proc = Path("/proc/self/fd")
+        if not proc.exists(): self.skipTest("Linux descriptor inventory unavailable")
+        real = Path(self.tmp.name) / "real"
+        real.mkdir(mode=0o700)
+        link = Path(self.tmp.name) / "link"
+        link.symlink_to(real, target_is_directory=True)
+        before = len(list(proc.iterdir()))
+        for _ in range(25):
+            with self.assertRaisesRegex(PilotJournalError, "unsafe-parent"):
+                PilotExecutionJournal(link / "new-journal")
+        self.assertEqual(len(list(proc.iterdir())), before)

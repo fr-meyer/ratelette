@@ -132,19 +132,73 @@ class PilotExecutionJournal:
     """
 
     def __init__(self, root: str | Path):
-        self.root = Path(root)
+        path = Path(root)
+        if ".." in path.parts or not path.name:
+            raise PilotJournalError("unsafe-root")
+        self.root = path.absolute()
+        parent_fd = root_fd = None
         try:
-            self.root.mkdir(mode=0o700, exist_ok=True)
+            parent_fd = self._open_parent()
+            self._parent_identity = self._directory_identity(parent_fd)
+            try:
+                os.mkdir(self.root.name, mode=0o700, dir_fd=parent_fd)
+            except FileExistsError:
+                pass
+            root_fd = os.open(self.root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            self._check_root(root_fd)
+            self._root_identity = self._directory_identity(root_fd)
+            os.fsync(root_fd)
+            os.fsync(parent_fd)
         except OSError:
             raise PilotJournalError("unsafe-root") from None
+        finally:
+            if root_fd is not None:
+                os.close(root_fd)
+            if parent_fd is not None:
+                os.close(parent_fd)
         with self._locked() as root_fd:
             os.fsync(root_fd)
-            # Persist the new root's parent entry as well as its own contents.
-            parent_fd = os.open(self.root.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            try:
-                os.fsync(parent_fd)
-            finally:
-                os.close(parent_fd)
+
+    @staticmethod
+    def _directory_identity(fd: int) -> tuple[int, int]:
+        info = os.fstat(fd)
+        return info.st_dev, info.st_ino
+
+    @staticmethod
+    def _check_root(fd: int) -> None:
+        info = os.fstat(fd)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise PilotJournalError("unsafe-root")
+
+    def _open_parent(self) -> int:
+        """Traverse from / with openat/no-follow; return the validated anchor."""
+        fd = None
+        try:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            fd = os.open("/", flags)
+            parts = self.root.parent.parts[1:]
+            for index in range(len(parts) + 1):
+                info = os.fstat(fd)
+                # A root-owned sticky ancestor such as /tmp protects each
+                # owned child from other users' rename/unlink operations.
+                # The journal's immediate parent must never be shared/writable.
+                shared_ancestor = (index < len(parts) and info.st_uid == 0
+                                   and bool(info.st_mode & stat.S_ISVTX))
+                if (not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, os.getuid())
+                    or (info.st_mode & 0o022 and not shared_ancestor)):
+                    raise PilotJournalError("unsafe-parent")
+                if index == len(parts):
+                    result, fd = fd, None
+                    return result
+                child_fd = os.open(parts[index], flags, dir_fd=fd)
+                os.close(fd)
+                fd = child_fd
+        except OSError:
+            raise PilotJournalError("unsafe-parent") from None
+        finally:
+            if fd is not None:
+                os.close(fd)
+        raise PilotJournalError("unsafe-parent")
 
     @staticmethod
     def _check_file(fd: int) -> None:
@@ -154,11 +208,14 @@ class PilotExecutionJournal:
 
     @contextmanager
     def _locked(self) -> Iterator[int]:
-        root_fd = lock_fd = None
+        parent_fd = root_fd = lock_fd = None
         try:
-            root_fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            info = os.fstat(root_fd)
-            if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            parent_fd = self._open_parent()
+            if self._directory_identity(parent_fd) != self._parent_identity:
+                raise PilotJournalError("unsafe-parent")
+            root_fd = os.open(self.root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            self._check_root(root_fd)
+            if self._directory_identity(root_fd) != self._root_identity:
                 raise PilotJournalError("unsafe-root")
             lock_fd = os.open(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=root_fd)
             self._check_file(lock_fd)
@@ -174,6 +231,8 @@ class PilotExecutionJournal:
                 os.close(lock_fd)
             if root_fd is not None:
                 os.close(root_fd)
+            if parent_fd is not None:
+                os.close(parent_fd)
 
     def _write_new(self, root_fd: int, name: str, value: dict[str, Any]) -> None:
         data = _canonical(value)
