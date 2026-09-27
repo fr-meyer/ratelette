@@ -45,7 +45,7 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
             json.dumps(
                 {
                     "schema_version": "ratelette.six_month_review/v1",
-                    "listing_id": "demo", "property_id": "987654",
+                    "listing_id": "demo", "property_id": "987654", "pms": "channex",
                     "window": self.window, "generated_at": self.generated,
                     "mode": "read-only",
                     "writes_enabled": False,
@@ -59,7 +59,7 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
             json.dumps(
                 {
                     "schema_version": "ratelette.six_month_review_approval_package/v1",
-                    "listing_id": "demo", "property_id": "987654",
+                    "listing_id": "demo", "property_id": "987654", "pms": "channex",
                     "window": self.window, "generated_at": self.generated,
                     "mode": "review-only",
                     "writes_enabled": False,
@@ -88,6 +88,7 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
             "provider_writes_enabled": False,
             "provider_canary_path": str(self.canary),
             "window": self.window,
+            "pms": "channex",
             "review_path": str(self.review),
             "approval_package_path": str(self.approval),
             "markdown_path": str(self.markdown),
@@ -185,6 +186,22 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.canary.write_text(json.dumps({**original, **change}))
                 self.assertEqual(self.run_wrapper().returncode, 1)
+
+    def test_missing_or_mismatched_pms_cannot_certify_report(self):
+        artifacts = (self.canary, self.review, self.approval, self.summary_file)
+        baselines = {path: json.loads(path.read_text()) for path in artifacts}
+        for path in artifacts:
+            for value in (None, "", " ", "other-pms"):
+                with self.subTest(artifact=path.name, pms=value):
+                    changed = {**baselines[path], "pms": value}
+                    if value is None:
+                        del changed["pms"]
+                    path.write_text(json.dumps(changed))
+                    result = self.run_wrapper()
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("URGENT", result.stdout)
+                    self.assertNotIn("Read-only.", result.stdout)
+                path.write_text(json.dumps(baselines[path]))
 
     def test_proof_from_another_run_is_rejected(self):
         other = self.root / "other"
