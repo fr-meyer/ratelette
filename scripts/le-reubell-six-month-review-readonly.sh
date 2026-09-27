@@ -119,6 +119,7 @@ python_json operator \
   --six-month-review \
   --listing "$LISTING_ID" \
   --property-id "$PROPERTY_ID" \
+  --pms "$PMS" \
   --pricelabs-state "$RUN_DIR/pricelabs-state.json" \
   --nowistay-state "$RUN_DIR/nowistay-state.json" \
   --ranges "$RANGES_FILE" \
@@ -149,6 +150,7 @@ summary = {
     "writes_enabled": review["writes_enabled"],
     "provider_writes_enabled": review["provider_writes_enabled"],
     "window": review["window"],
+    "pms": review["pms"],
     "review_summary": review["summary"],
     "approval_summary": approval["summary"],
     "provider_canary_path": str(canary_path),

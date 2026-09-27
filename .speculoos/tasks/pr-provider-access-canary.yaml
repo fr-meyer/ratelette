@@ -12,11 +12,15 @@ out_of_scope:
 - Availability opening, minimum-stay changes, guest messages
 - Credential/config mutation and production rollout before reviewed merge
 acceptance:
-- Both fresh provider observations are scoped to the exact listing, property and date
+- Both fresh provider observations are scoped to the exact listing, PMS, property and date
 - Failed or stale canary produces nonzero exit before review generation
 - Report wrapper verifies current-run canary proof without disclosing provider errors or secrets
 write_paths:
 - src/ratelette/provider_canary.py
+- src/ratelette/six_month_review.py
+- src/ratelette/cli.py
+- tests/test_six_month_review.py
+- tests/test_cli.py
 - scripts/le-reubell-six-month-review-readonly.sh
 - scripts/le-reubell-six-month-review-cron.py
 - tests/test_provider_canary.py
@@ -48,3 +52,6 @@ evidence:
 - 'Actual-expiry read passed without browser sign-in: stored expiry advanced from1790501380335 to1790505004260; native status authorized after helper exit, and both provider reads passed'
 - Inherited PR119 closeout YAML trailing whitespace corrected after the broker's branch-wide diff gate rejected it
 - PR120 created through approved broker; local metadata now explicitly declares the existing hosted Mergeguez primary-review policy required by the current Speculoos CLI
+- Owner approved relevant GCP source excerpts and sanitized diagnostics after the automatic approval rejection
+- Complete hosted review identified one missing PMS certification binding; report, approval, summary and canary now require the same PMS
+- PMS fix passed 283 GCP tests and a fresh live 182-date read-only report; all four report artifacts carried matching PMS, zero candidates, no delivery or writes

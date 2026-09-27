@@ -13,7 +13,9 @@ Only sanitized success metadata is written to a new mode-0600
 credential-resolution errors are not printed. Failure exits 78 before snapshots,
 review generation or audit checkpoint advancement. The cron wrapper returns a
 scheduler-visible failure and a safe alert; it requires current-run canary proof
-before accepting a report. A successful check proves access and data coverage,
+before accepting a report. The configured PMS is included in the review, approval
+package and run summary; all must match the canary, and missing or mismatched
+PMS values prevent delivery. A successful check proves access and data coverage,
 not pricing eligibility, permission to write, or delivery success.
 
 ## OAuth renewal evidence

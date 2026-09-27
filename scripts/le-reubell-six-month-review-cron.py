@@ -56,10 +56,11 @@ def checked_canary(
         raise ValueError("review windows differ")
     if canary.get("exact_dates") != [window["start"]]:
         raise ValueError("provider canary date differs from review")
-    for key in ("listing_id", "property_id"):
+    for key in ("listing_id", "property_id", "pms"):
         if (
-            not isinstance(review.get(key), str) or not review[key]
+            not isinstance(review.get(key), str) or not review[key].strip()
             or canary.get(key) != review[key] or approval.get(key) != review[key]
+            or (key == "pms" and summary.get(key) != review[key])
         ):
             raise ValueError("provider canary scope differs from review")
     try:
