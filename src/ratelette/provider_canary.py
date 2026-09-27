@@ -25,6 +25,12 @@ def build_provider_canary(
 ) -> dict[str, Any]:
     if parse_date(stay_date, "stay_date").isoformat() != stay_date:
         raise ValueError("canary date must be canonical")
+    if (
+        not isinstance(currency, str) or len(currency) != 3
+        or not currency.isascii() or not currency.isalpha()
+        or currency != currency.upper()
+    ):
+        raise ValueError("canary currency must be an uppercase three-letter code")
     nowistay, pricelabs = reader.read_current_state(
         pms=pms, listing_id=listing_id, exact_dates=[stay_date],
     )
@@ -40,8 +46,13 @@ def build_provider_canary(
         ):
             raise ValueError("canary provider scope or coverage failed")
         item = state["items"][0]
-        if not isinstance(item, dict) or item.get("stay_date") != stay_date or item.get("currency") not in (None, currency):
-            raise ValueError("canary date or currency failed")
+        if not isinstance(item, dict) or item.get("stay_date") != stay_date:
+            raise ValueError("canary provider date failed")
+        observed_currency = item.get("currency")
+        if observed_currency not in (None, currency) or (
+            name == "pricelabs" and observed_currency != currency
+        ):
+            raise ValueError("canary provider currency failed")
         timestamp = parse_datetime(state.get("observed_at"), "observed_at")
         if timestamp.tzinfo is None or not (
             observed - timedelta(minutes=5) <= timestamp <= observed + timedelta(seconds=30)

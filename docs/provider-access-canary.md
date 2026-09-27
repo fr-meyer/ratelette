@@ -7,6 +7,8 @@ PriceLabs observation through its read-only Customer API client. The full review
 uses the same scoped Nowistay alias, independent of a broader caller default. It binds both
 observations to the configured listing, PMS, property and date and rejects
 normalization errors, missing rows, currency mismatch and stale observations.
+PriceLabs must report the configured currency explicitly; missing or null currency
+blocks the check. An availability-only Nowistay row may omit its currency.
 
 Only sanitized success metadata is written to a new mode-0600
 `provider-canary.json` in the private run directory. Provider payloads and
