@@ -40,7 +40,7 @@ validation:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 123
   issue: null
   project_item: null
 evidence:
@@ -52,8 +52,10 @@ evidence:
 - 23 focused synthetic archive tests passed on GCP; no provider calls, runtime change or delivery
 - 385 GCP tests and 23 focused archive tests passed; corrupt/deep JSON returns safe categories and record schema/authority
   checks are explicit
+- PR123 created through the approved user-authored broker lane; canonical metadata now binds the actual PR before
+  final exact-head review
 post_merge_expected:
-  pull_request: null
+  pull_request: 123
   base_branch: dev
   head_branch: speculoos/pr-ratelette-pilot-archive-20260927
   head_sha: merge-plan-exact-head

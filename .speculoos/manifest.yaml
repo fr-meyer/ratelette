@@ -70,8 +70,8 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: prepared
-    pull_request: null
+    status: open
+    pull_request: 123
     base_branch: dev
     default_branch_when_published: main
     head_branch: speculoos/pr-ratelette-pilot-archive-20260927
