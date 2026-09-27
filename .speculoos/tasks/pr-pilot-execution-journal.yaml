@@ -27,6 +27,8 @@ acceptance:
   mismatch and changed restrictions; unchanged-price rehearsal does not claim changed-price propagation
 - Recovery assessment never grants retry/rollback authority; uncertain transport, changed restrictions, unbound
   or invalid original/current evidence yield no candidate
+- Journal operations anchor to symlink-safe trusted parent descriptors, revalidate permissions and reject changed
+  parent/root device-inode identities
 write_paths:
 - src/ratelette/pilot_journal.py
 - tests/test_pilot_journal.py
@@ -67,6 +69,10 @@ evidence:
   approval remains pending
 - 333 GCP tests, compilation, diff, documentation and private-data checks passed; 19 focused recovery tests cover
   original-bound evidence, uncertain dispatch and restriction/price drift
+- Complete 13-file hosted review of 1054d3f found one parent-path finding; fixed unsafe ancestor traversal and parent/root
+  replacement, with eight regression cases and 25 focused journal tests passing
+- 341 GCP tests, compilation, diff, documentation and private-data validation passed after the journal storage-boundary
+  fix
 post_merge_expected:
   pull_request: 122
   base_branch: dev

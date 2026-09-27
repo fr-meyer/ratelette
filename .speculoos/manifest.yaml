@@ -35,7 +35,7 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task pr-pilot-execution-journal
-    result: 333 GCP tests, compilation, diff, documentation and private-data validation passed
+    result: 341 GCP tests, compilation, diff, documentation and private-data validation passed
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec

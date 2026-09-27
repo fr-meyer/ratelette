@@ -36,9 +36,23 @@ or digit, and are at most 96 characters. IDs and hashes never become loose paths
 ## Durable transitions
 
 Use one durable, private journal root for all runs of this pilot. Its trusted
-parent already exists; the journal creates its own root as mode 0700. Records
-are exclusive, owned regular files, mode 0600, without symlinks or hardlinks.
-A nonblocking filesystem lock serializes every transition across processes.
+parent already exists; the journal creates its own root as mode 0700. The
+constructor traverses each ancestor from / through directory descriptors with
+no symlink following. Ancestors must be owned by root or the current user and
+must not be writable by other users. A root-owned sticky shared ancestor such
+as /tmp may be traversed before a private/non-writable immediate parent; it
+cannot be the journal immediate parent. Parent traversal segments are rejected.
+
+Creation and each later transition use the validated parent descriptor as an
+anchor. The parent and journal device/inode identities are bound at construction
+and rechecked before every transition. Permission drift, intermediate symlinks
+and parent/root replacement block before record access. Descriptors are closed
+on success and failure. This detects path replacement for a live instance; it
+does not authenticate a newly created root after deletion by the same user.
+
+Records are exclusive, owned regular files, mode 0600, without symlinks or
+hardlinks. A nonblocking filesystem lock serializes every transition across
+processes.
 Journal-busy errors prohibit sending; a later attempt still checks reservations.
 
 1. `reserve` writes and fsyncs an execution index, then the plan intent, fsyncing
@@ -84,7 +98,8 @@ or provider transport is installed by this task.
 
 Tests exercise competing processes, shared-lock transitions, restart after an
 interrupted send, partial storage/fsync failures, duplicate IDs/plans, changed
-intent, payload/approval scope mismatches, unsafe paths and receipt semantics.
+intent, payload/approval scope mismatches, unsafe paths, writable ancestors, symlink traversal, parent/root replacement,
+permission drift, descriptor cleanup and receipt semantics.
 All examples use synthetic data, with no provider network requests.
 
 ## Readback comparison component
