@@ -1,0 +1,95 @@
+id: pr-pilot-execution-journal
+title: Private one-date pilot execution evidence and recovery checks
+status: review
+branch: speculoos/pr-ratelette-pilot-journal-20260927
+summary: Record immutable approved intent and dispatch receipt, prevent replay, compare exact-scope provider observations
+  and assess original-bound recovery evidence. No provider transport or runtime integration.
+scope:
+- Private GCP execution evidence for one exact-date PriceLabs min/max-only batch
+- Bind immutable approval, exact wire request, PMS and after-snapshot destination
+- Fail closed on replay, concurrent attempts, partial storage and uncertain dispatch
+- Pure comparison of journal-bound before/after provider evidence, min/max override readback, downstream nightly
+  price and unchanged availability/minimum stay
+- Pure recovery assessment bound to approved original override evidence; prepare at most a non-executable min/max-only
+  review candidate
+- Reconcile canonical PR122 metadata with verified PR120 merge closeout when integrating dev
+out_of_scope:
+- Provider transport and live pilot execution
+- Availability/minimum-stay changes and December opening
+- Production rollout
+- Provider evidence collection, live runner and rollback automation
+acceptance:
+- A plan hash and execution ID are each single use across processes and restarts
+- Exact approved request and ledger identity mismatches fail before reservation
+- Intent and dispatch marker fsync before success; storage failure preserves reservations
+- Receipt cannot overwrite prior evidence or imply propagation verification
+- No live provider request or execution path is added
+- After-state report rejects wrong scope, stale/pre-dispatch observations, ambiguous fixed-price readback, downstream
+  mismatch and changed restrictions; unchanged-price rehearsal does not claim changed-price propagation
+- Recovery assessment never grants retry/rollback authority; uncertain transport, changed restrictions, unbound
+  or invalid original/current evidence yield no candidate
+- Journal operations anchor to symlink-safe trusted parent descriptors, revalidate permissions and reject changed
+  parent/root device-inode identities
+write_paths:
+- src/ratelette/pilot_journal.py
+- tests/test_pilot_journal.py
+- docs/pilot-execution-journal.md
+- .speculoos/tasks/pr-pilot-execution-journal.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+- src/ratelette/pilot_verification.py
+- tests/test_pilot_verification.py
+- docs/pilot-readback-verification.md
+- src/ratelette/pilot_recovery.py
+- tests/test_pilot_recovery.py
+- docs/pilot-recovery-assessment.md
+- .speculoos/tasks/pr-provider-access-canary.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 122
+  issue: null
+  project_item: null
+evidence:
+- Franck repeatedly approved remaining Ratelette work; preparation remains on GCP
+- Independent source preparation while PR120 exact merge approval remains pending
+- Workboard card aff6f451-9d58-4765-b0a0-eaafd281f41b claimed before implementation
+- The blocked automation card is not claimed or marked complete; live pilot and December remain gated
+- 288 GCP tests, compilation, diff checks and Speculoos validation passed
+- PR121 closed because reviewer and author matched; replacement PR122 created through user-authored broker lane
+- Owner approved proceeding on 2026-09-27; expanded existing PR122 with pure readback comparison rather than creating
+  another PR
+- 314 GCP tests, compilation, diff, documentation and private-data validation passed
+- The readback builder performs no provider calls, writes, rollback or live runtime integration; observation matching
+  does not complete the pilot or prove causality
+- Owner approved proceeding again; existing PR122 expanded with pure recovery assessment while PR120 exact merge
+  approval remains pending
+- 333 GCP tests, compilation, diff, documentation and private-data checks passed; 19 focused recovery tests cover
+  original-bound evidence, uncertain dispatch and restriction/price drift
+- Complete 13-file hosted review of 1054d3f found one parent-path finding; fixed unsafe ancestor traversal and parent/root
+  replacement, with eight regression cases and 25 focused journal tests passing
+- 341 GCP tests, compilation, diff, documentation and private-data validation passed after the journal storage-boundary
+  fix
+- PR120 merged into dev at d5f7cd565381e0028b2ff02a708640cde6fef282 under exact user_api approval; reviewed read-only
+  GCP runtime activated and privately validated, scheduled acceptance pending
+- Integrated verified dev without rewriting published journal history; retained PR122 canonical task and carried
+  truthful PR120 closeout metadata; ProjectV2 status remains unverified
+- 356 GCP tests available after integration; validation and fresh hosted review required on the resulting exact
+  head
+- Fresh complete 14-file review on integrated dev found after-override controls could pass; explicit override and
+  listing-price row allowlists now reject unknown/restriction/write fields even when false/null
+- Reproduced the defect with 20 failing subcases before the fix; six regression tests cover verification, recovery
+  and supported financial evidence, with 51 focused tests passing
+- 362 GCP tests, compilation, diff, documentation and private-data validation passed after the override-control fix
+post_merge_expected:
+  pull_request: 122
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-journal-20260927
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false

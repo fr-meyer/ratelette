@@ -1,13 +1,13 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-provider-access-canary
+canonical_task: pr-pilot-execution-journal
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-ratelette-provider-canary-20260927
+  working_branch: speculoos/pr-ratelette-pilot-journal-20260927
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
@@ -21,11 +21,9 @@ publication_policy:
   license: proprietary-all-rights-reserved
   license_file: none
   rationale:
-    - Ratelette will touch production pricing, revenue, and provider automation.
-    - Safety-critical write paths should mature before any public release is
-      considered.
-    - Public artifacts, if any, must be sanitized and split from operational
-      strategy and production data.
+  - Ratelette will touch production pricing, revenue, and provider automation.
+  - Safety-critical write paths should mature before any public release is considered.
+  - Public artifacts, if any, must be sanitized and split from operational strategy and production data.
 release_policy:
   branch_model: feature-branch-to-dev
   stable_branch: main
@@ -36,26 +34,17 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: speculoos validate --repo . --task
-      pr-107-ratelette-whatsapp-readability --validation 'PYTHONPATH=src
-      python3 -m unittest discover -s tests' --validation 'python3 -m
-      compileall src tests' --validation 'git diff --check' --validation
-      'bash -n scripts/le-reubell-six-month-review-readonly.sh' --json
-    result: passed with no blockers; 232 tests and all custom validation commands passed
+    command: speculoos validate --repo . --task pr-pilot-execution-journal
+    result: 362 GCP tests, compilation, diff, documentation and private-data validation passed
   preflight:
     status: pending-refresh
-    command: scripts/speculoos-loop preflight --repo
-      /home/node/.openclaw/repos/ratelette --task
-      pr-001-project-charter-and-safety-spec
+    command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
     result: ready for the next approved Speculoos task
   no_write_code:
     status: passed
-    command: manual inspection of changed files and custom grep
-    result: WhatsApp-friendly artifact generation only; rendering fails closed
-      unless both write flags are false, and no delivery automation is
-      installed, enabled, updated, or run; no PriceLabs writer/apply,
-      Nowistay write, Airbnb write, availability, min-stay, restriction,
-      booking, or guest-message mutation performed
+    command: bounded source inspection
+    result: Evidence-only journal, readback comparison and recovery assessment; no provider transport, CLI execution
+      or runtime change
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -83,10 +72,10 @@ surfaces:
   github_pull_request:
     enabled: true
     status: open
-    pull_request: 120
+    pull_request: 122
     base_branch: dev
     default_branch_when_published: main
-    head_branch: speculoos/pr-ratelette-provider-canary-20260927
+    head_branch: speculoos/pr-ratelette-pilot-journal-20260927
   vibe_kanban:
     enabled: planned
     status: not-created
@@ -102,21 +91,20 @@ lanes:
     contract: .speculoos/lane-contracts/cursor-worker.md
 gates:
   before_publish:
-    - human-approval
-    - private-repository-target-confirmed
-    - proprietary-notice-present
-    - tests-pass
-    - private-data-check-pass
+  - human-approval
+  - private-repository-target-confirmed
+  - proprietary-notice-present
+  - tests-pass
+  - private-data-check-pass
   before_any_write_code:
-    - explicit-Franck-approval
-    - safety-model-accepted
-    - storage-model-accepted
-    - no-real-production-data-in-repo
-current_task: pr-provider-access-canary
-
+  - explicit-Franck-approval
+  - safety-model-accepted
+  - storage-model-accepted
+  - no-real-production-data-in-repo
+current_task: pr-pilot-execution-journal
 review_policy:
   mergeguez_review:
     policy: primary
   required_pr_review:
     primary:
-      - mergeguez_review
+    - mergeguez_review
