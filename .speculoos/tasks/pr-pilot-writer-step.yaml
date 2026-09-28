@@ -1,6 +1,6 @@
 id: pr-pilot-writer-step
 title: Connect reserved pilot writer to durable journal outcome
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-writer-step-20260928
 summary: Run the existing writer once against an exact reserved intent and seal a pre-transport refusal as not-sent.
 scope:
@@ -31,17 +31,23 @@ validation:
 - git diff --check
 documentation_impact:
   status: none
-  rationale: This review follow-up bounds unexpected post-send inspection errors already covered by writer step guidance.
+  rationale: Post-merge closeout only updates Speculoos tracking; published writer step guidance is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 139
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 97caeac961aae4851df973ed9430cf8adc77f496
 evidence:
 - PR138 preflight stop and guarded closeout merged into dev at 6218a353e1cd51060163388065018206de3174b7
 - 520 GCP tests and Speculoos validation passed without provider network contact
 - No runtime entrypoint or live pilot approval
+- 'PR #139 merged with merge commit 97caeac961aae4851df973ed9430cf8adc77f496'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 139
   base_branch: dev
