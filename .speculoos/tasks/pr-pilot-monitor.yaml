@@ -1,0 +1,54 @@
+id: pr-pilot-monitor
+title: Classify sealed pilot after-evidence for manual monitoring
+status: review
+branch: speculoos/pr-ratelette-pilot-monitor-20260928
+summary: Read the immutable journal and after-evidence archive to show safe operator stop or review states without provider calls or automation authority.
+scope:
+- Distinguish unsealed, absent, unresolved-attempt and archived after-evidence states
+- Classify nonaccepted transport, blocked evidence, recovery candidates and matched evidence for manual review
+- Preserve safe error categories and no-write/no-retry authority in every result
+out_of_scope:
+- Provider reads or writes, journal/archive mutation or repeated after collection
+- Owner-channel authentication, live pilot completion, automatic retry or rollback
+- Runtime rollout, scheduling, availability/min-stay/December opening
+acceptance:
+- Real synthetic sealed archive is inspected without additional provider calls or file mutation
+- Missing marker, unreadable archive and unresolved attempts stop safely
+- Matched evidence and recovery candidates still require manual review
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_monitor.py
+- tests/test_pilot_monitor.py
+- docs/pilot-monitor.md
+- .speculoos/tasks/pr-pilot-monitor.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Pilot monitor documentation now states the strict recovery-candidate classification.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 137
+  issue: null
+  project_item: null
+evidence:
+- PR136 reservation and guarded metadata closeout merged into dev at b5193642df56164c857bd0cdc15e9f370295c9df
+- Ten focused synthetic monitor cases and 508 combined GCP tests passed
+- No provider contact, journal/archive mutation, runtime entrypoint or live pilot authority
+- PR137 created as fr-meyer through the GCP broker
+- Hosted review findings on contradictory reports and unbound recovery prices addressed with strict report shapes, sealed before-state checks and negative tests
+post_merge_expected:
+  pull_request: 137
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-monitor-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
