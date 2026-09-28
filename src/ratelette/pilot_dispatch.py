@@ -62,12 +62,8 @@ class JournalBoundPriceLabsTransport:
             if self._attempted:
                 raise PilotDispatchError("dispatch-already-attempted")
             self._attempted = True
-            try:
-                saved = self.journal.inspect(self.handle)
-            except (PilotJournalError, RecursionError):
-                raise PilotDispatchError("journal-unavailable") from None
-            if saved["phase"] != "reserved":
-                raise PilotDispatchError("journal-not-reserved")
+            # The journal validates and persists under one lock. A separate
+            # inspection here could fail before the durable stop marker exists.
             try:
                 self.journal.start_no_send_stop(self.handle)
             except (PilotJournalError, RecursionError):

@@ -30,8 +30,10 @@ A synthetic test restarts after a successful fake transport response whose recei
 If the writer refuses during its read-only gate or preflight before calling
 the transport, the caller may invoke mark_not_sent() once on that same
 boundary. It first durably records a distinct no-send stop marker, then a
-terminal not-sent receipt. There is no transport dispatch marker or provider
-call. The caller must establish that the writer stopped before transport;
+terminal not-sent receipt. The journal validates and writes this marker
+under one lock, with no preliminary inspection that could fail before the
+stop exists. There is no transport dispatch marker or provider call. The
+caller must establish that the writer stopped before transport;
 this method cannot authenticate that cause. If receipt storage fails, the
 no-send marker survives restart as an unresolved stop and blocks dispatch.
 A writer retry, a new boundary against the stopped journal, or a later send

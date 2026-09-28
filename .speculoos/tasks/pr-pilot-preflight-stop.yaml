@@ -41,7 +41,7 @@ github:
   project_item: null
 evidence:
 - PR137 pilot monitor and guarded closeout merged into dev at 3c16b32231ddb30856e15b90f0fb614e0a41da69
-- Hosted review required a durable no-send stop before receipt failure; 511 combined GCP tests and restart regression passed
+- Hosted review required a durable no-send stop before receipt failure; 512 combined GCP tests and restart regressions passed
 - No provider request, runtime entrypoint or live pilot authority
 - PR138 created as fr-meyer through the GCP broker
 post_merge_expected:
