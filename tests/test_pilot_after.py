@@ -276,6 +276,30 @@ class PilotAfterEvidenceTests(unittest.TestCase):
         self.assertTrue(assessment.attempt_recorded)
         self.assert_no_authority(assessment)
 
+    def test_restart_complete_archive_without_attempt_marker_blocks(self):
+        self.seal()
+        self.capture()
+        marker = self.fixture.archive.root / (
+            "after_attempt_" + self.fixture.handle.execution_id + ".json")
+        marker.unlink()
+        with patch.object(self.collector, "collect",
+                          side_effect=AssertionError("provider was read")):
+            with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                        "^after-restart-archive-blocked$"):
+                self.restart()
+
+    def test_restart_marker_later_than_archive_blocks(self):
+        self.seal()
+        self.capture()
+        marker = self.fixture.archive.root / (
+            "after_attempt_" + self.fixture.handle.execution_id + ".json")
+        data = json.loads(marker.read_text())
+        data["recorded_at"] = "2099-01-01T00:00:00+00:00"
+        marker.write_text(json.dumps(data))
+        with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                    "^after-restart-archive-blocked$"):
+            self.restart()
+
     def test_restart_invalid_marker_and_partial_archive_block_safely(self):
         self.seal()
         marker = self.fixture.archive.root / (
