@@ -1,0 +1,55 @@
+id: pr-pilot-after-evidence
+title: Collect and archive sealed pilot after evidence without send authority
+status: review
+branch: speculoos/pr-ratelette-pilot-after-evidence-20260928
+summary: Bind one read-only after observation to a sealed one-date journal execution or recover its already verified archive without rereading providers.
+scope:
+- Require a sealed journal receipt and exact approved plan before any after read
+- Match collector scope and the pinned before packet to the journal execution
+- Reuse a complete bound archive or collect one after observation and archive the pair
+out_of_scope:
+- Owner-channel authentication, provider write, journal mutation or live execution wiring
+- Inferring retry permission from absent or failed archive evidence
+- Live pilot, availability/min-stay/December opening or automatic rollback
+acceptance:
+- Synthetic sealed execution archives a read-only before/after pair
+- Restart returns an existing verified handle without another provider read
+- Unsealed, mismatched, partial or failed states stop with safe errors and no retry authority
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_after.py
+- src/ratelette/pilot_archive.py
+- tests/test_pilot_after.py
+- docs/pilot-after-evidence.md
+- .speculoos/tasks/pr-pilot-after-evidence.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: This metadata commit follows the source commit that added read-only after-evidence documentation.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 133
+  issue: null
+  project_item: null
+evidence:
+- PR132 private gate input source and metadata closeout are merged into dev at 49b91fc31b88ceb5f6488f5f68aa85719b798176
+- Twelve focused synthetic cases and 479 combined GCP tests passed on the post-PR132 dev-based branch
+- No provider write, journal mutation, runtime entrypoint, live pilot or retry authority
+- PR133 created as fr-meyer through the GCP broker
+- Hosted review found a repeat-read window after archive failure; durable pre-read attempt marker and restart regressions close it
+post_merge_expected:
+  pull_request: 133
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-after-evidence-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
