@@ -48,6 +48,30 @@ class JournalBoundPriceLabsTransport:
         except (PilotJournalError, RecursionError):
             raise PilotDispatchError("receipt-unresolved") from None
 
+    def mark_not_sent(self) -> None:
+        """Consume a reserved intent after the writer refuses before transport.
+
+        This is a terminal no-send record, not permission to try another
+        writer or another execution. The caller must establish that no
+        request reached this boundary; the journal itself cannot prove why
+        the writer stopped.
+        """
+        if not self._lock.acquire(blocking=False):
+            raise PilotDispatchError("dispatch-busy")
+        try:
+            if self._attempted:
+                raise PilotDispatchError("dispatch-already-attempted")
+            self._attempted = True
+            try:
+                saved = self.journal.inspect(self.handle)
+            except (PilotJournalError, RecursionError):
+                raise PilotDispatchError("journal-unavailable") from None
+            if saved["phase"] != "reserved":
+                raise PilotDispatchError("journal-not-reserved")
+            self._receipt(outcome="not-sent", status=None)
+        finally:
+            self._lock.release()
+
     def request(
         self, method: str, path: str, *, body: dict[str, Any],
         headers: dict[str, str], timeout: float,
