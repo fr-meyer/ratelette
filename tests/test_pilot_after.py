@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 import test_pilot_binding as support
 from ratelette.pilot_after import (
-    PilotAfterEvidenceError, collect_and_archive_pilot_after,
+    PilotAfterEvidenceError, assess_pilot_after_restart,
+    collect_and_archive_pilot_after,
 )
 from ratelette.pilot_collection import PilotCollectionError, CollectedPilotEvidence, _canonical
 from ratelette.pilot_archive import PilotArchiveError, PilotEvidenceArchive
@@ -203,6 +204,117 @@ class PilotAfterEvidenceTests(unittest.TestCase):
                                         "^after-archive-blocked$"):
                 self.capture()
         self.assertFalse(self.archive_file().exists())
+
+
+    def restart(self, **changes):
+        inputs = dict(
+            archive=self.fixture.archive, journal=self.fixture.journal,
+            handle=self.fixture.handle)
+        inputs.update(changes)
+        return assess_pilot_after_restart(**inputs)
+
+    def assert_no_authority(self, assessment):
+        self.assertTrue(assessment.manual_review_required)
+        for flag in ("writes_enabled", "provider_writes_enabled",
+                     "source_authentication_proven", "automatic_retry_allowed",
+                     "rollback_authorized", "live_pilot_complete",
+                     "automation_ready"):
+            self.assertIs(getattr(assessment, flag), False)
+
+    def test_restart_unsealed_does_not_consult_archive_or_provider(self):
+        with patch.object(self.fixture.archive, "read_after_attempt_state",
+                          side_effect=AssertionError("archive was read")), \
+             patch.object(self.collector, "collect",
+                          side_effect=AssertionError("provider was read")):
+            reserved = self.restart()
+            self.assertEqual(reserved.status, "journal-unsealed")
+            self.assertEqual(reserved.journal_phase, "reserved")
+            self.fixture.journal.start_dispatch(self.fixture.handle)
+            dispatched = self.restart()
+            self.assertEqual(dispatched.status, "journal-unsealed")
+            self.assertEqual(dispatched.journal_phase, "dispatch-unresolved")
+        self.assertIsNone(dispatched.evidence_handle)
+        self.assert_no_authority(dispatched)
+
+    def test_restart_sealed_without_local_after_evidence_is_manual_review(self):
+        self.seal()
+        calls = len(self.fixture.fixture.opener.calls)
+        with patch.object(self.collector, "collect",
+                          side_effect=AssertionError("provider was read")):
+            assessment = self.restart()
+        self.assertEqual(assessment.status, "no-local-after-evidence")
+        self.assertIsNone(assessment.evidence_handle)
+        self.assertFalse(assessment.attempt_recorded)
+        self.assertEqual(len(self.fixture.fixture.opener.calls), calls)
+        self.assertFalse(self.archive_file().exists())
+        self.assert_no_authority(assessment)
+
+    def test_restart_after_failed_collection_reports_unresolved_attempt(self):
+        self.seal()
+        with patch.object(self.collector, "collect",
+                          side_effect=PilotCollectionError("PRIVATE_PROVIDER_DETAIL")):
+            with self.assertRaises(PilotAfterEvidenceError):
+                self.capture()
+        reopened = PilotEvidenceArchive(self.fixture.archive.root)
+        with patch.object(self.collector, "collect",
+                          side_effect=AssertionError("provider was read")):
+            assessment = self.restart(archive=reopened)
+        self.assertEqual(assessment.status, "attempt-unresolved")
+        self.assertTrue(assessment.attempt_recorded)
+        self.assertIsNone(assessment.evidence_handle)
+        self.assert_no_authority(assessment)
+
+    def test_restart_recovers_complete_bound_archive_without_provider_read(self):
+        self.seal()
+        result = self.capture()
+        reopened = PilotEvidenceArchive(self.fixture.archive.root)
+        with patch.object(self.collector, "collect",
+                          side_effect=AssertionError("provider was read")):
+            assessment = self.restart(archive=reopened)
+        self.assertEqual(assessment.status, "archived-after-evidence")
+        self.assertEqual(assessment.evidence_handle, result.evidence_handle)
+        self.assertTrue(assessment.attempt_recorded)
+        self.assert_no_authority(assessment)
+
+    def test_restart_invalid_marker_and_partial_archive_block_safely(self):
+        self.seal()
+        marker = self.fixture.archive.root / (
+            "after_attempt_" + self.fixture.handle.execution_id + ".json")
+        marker.write_text('{"recorded_at": 2}')
+        marker.chmod(0o600)
+        with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                    "^after-restart-archive-blocked$"):
+            self.restart()
+        marker.unlink()
+        self.archive_file().write_text('{"record":')
+        self.archive_file().chmod(0o600)
+        with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                    "^after-restart-archive-blocked$"):
+            self.restart()
+
+    def test_restart_rejects_coercive_numeric_marker_identity(self):
+        self.seal()
+        self.fixture.archive.reserve_after_collection_attempt(
+            journal=self.fixture.journal, execution=self.fixture.handle)
+        marker = self.fixture.archive.root / (
+            "after_attempt_" + self.fixture.handle.execution_id + ".json")
+        data = json.loads(marker.read_text())
+        data["journal_storage_identity"][0] = float(data["journal_storage_identity"][0])
+        marker.write_text(json.dumps(data))
+        with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                    "^after-restart-archive-blocked$"):
+            self.restart()
+
+    def test_restart_rejects_mismatched_journal_handle_without_private_detail(self):
+        self.seal()
+        from ratelette.pilot_journal import PilotExecutionHandle
+        altered = PilotExecutionHandle(
+            self.fixture.handle.execution_id,
+            self.fixture.handle.plan_hash,
+            "0" * 64)
+        with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                    "^after-restart-journal-unresolved$"):
+            self.restart(handle=altered)
 
 
 if __name__ == "__main__":
