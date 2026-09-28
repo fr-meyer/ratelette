@@ -45,6 +45,7 @@ evidence:
 - Writer/operator use approval-ledger:<plan hash> but merged PR122 journal used approval-ledger:<entry hash>
 - Focused 76 pilot and 8 live-writer preflight tests passed; full 362-test GCP suite, compilation and diff checks passed
 - No provider call, credential/runtime/cron/delivery change or December opening
+- PR124 collector merged to dev 5e56b9aca9c0b423a8027eef7a40699a2e81ddd0; PR125 branch refreshed onto that base, preserving historical project notes; 420 combined GCP tests, Python compilation, two Node syntax checks and diff check passed without provider calls
 post_merge_expected:
   pull_request: 125
   base_branch: dev
