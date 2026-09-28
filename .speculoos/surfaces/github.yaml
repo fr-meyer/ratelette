@@ -15,10 +15,10 @@ project_v2:
   number: 3
   repository_linked: true
 current_task:
-  id: pr-pilot-execution-journal
+  id: pr-pilot-approval-reference
   status: review
-  pull_request: 122
-  branch: speculoos/pr-ratelette-pilot-journal-20260927
+  pull_request: null
+  branch: speculoos/pr-ratelette-pilot-approval-ref-20260928
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.

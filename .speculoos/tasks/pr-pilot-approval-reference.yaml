@@ -1,0 +1,51 @@
+id: pr-pilot-approval-reference
+title: Align pilot journal approval reference with the live writer
+status: review
+branch: speculoos/pr-ratelette-pilot-approval-ref-20260928
+summary: Use the existing approved-plan ledger reference at both the journal and writer boundaries while sealing the exact approval-entry hash in the journal intent.
+scope:
+- Correct the pilot journal approval reference to match the production writer and operator contract
+- Retain separate immutable approval-entry hash in the intent
+- Prove the same exact gate can reserve a journal intent and meet the writer approval-reference form
+- Reject made-up and entry-hash references before reservation
+out_of_scope:
+- Provider requests, runtime rollout, live pilot execution, retry, rollback, scheduling and delivery
+- Availability, minimum-stay and December-opening changes
+acceptance:
+- A gate using approval-ledger:<approved plan hash> reserves one exact approved min/max-only intent
+- The sealed intent independently records the exact approved ledger-entry hash
+- A gate using the old entry-hash reference or unrelated reference fails before reservation
+- Existing journal, verification, recovery and live-writer preflight tests pass
+write_paths:
+- src/ratelette/pilot_journal.py
+- tests/test_pilot_journal.py
+- tests/test_pilot_verification.py
+- tests/test_pilot_recovery.py
+- docs/pilot-execution-journal.md
+- .speculoos/tasks/pr-pilot-approval-reference.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- GCP-only source repair discovered during one-date pilot runner integration review
+- Workboard card 6819e680-5b96-4441-a1f1-0ce7b77a184d claimed before code edit
+- Writer/operator use approval-ledger:<plan hash> but merged PR122 journal used approval-ledger:<entry hash>
+- Focused 76 pilot and 8 live-writer preflight tests passed; full 362-test GCP suite, compilation and diff checks passed
+- No provider call, credential/runtime/cron/delivery change or December opening
+post_merge_expected:
+  pull_request: null
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-approval-ref-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
