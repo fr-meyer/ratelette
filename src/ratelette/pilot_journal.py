@@ -306,11 +306,11 @@ class PilotExecutionJournal:
         return handle
 
     @staticmethod
-    def _receipt_valid(receipt: dict[str, Any], dispatched: bool) -> bool:
+    def _receipt_valid(receipt: dict[str, Any], marker_kind: str | None) -> bool:
         outcome, status = receipt.get("outcome"), receipt.get("http_status")
         if outcome == "not-sent":
-            return not dispatched and status is None
-        if not dispatched:
+            return marker_kind in (None, "no-send-stop") and status is None
+        if marker_kind != "dispatch":
             return False
         if outcome == "accepted":
             return type(status) is int and 200 <= status < 300
@@ -332,7 +332,9 @@ class PilotExecutionJournal:
         for kind in ("dispatch", "receipt"):
             value = self._read(root_fd, kind + "_" + handle.execution_id + ".json", optional=True)
             if value is not None:
-                if (value.get("schema_version") != SCHEMA or value.get("kind") != kind
+                if (value.get("schema_version") != SCHEMA
+                    or value.get("kind") not in (
+                        ("dispatch", "no-send-stop") if kind == "dispatch" else ("receipt",))
                     or value.get("execution_id") != handle.execution_id or value.get("intent_hash") != handle.intent_hash
                     or value.get("provider_verification_required") is not True):
                     raise PilotJournalError("identity-mismatch")
@@ -343,7 +345,8 @@ class PilotExecutionJournal:
                     raise PilotJournalError("invalid-record") from None
             records.append(value)
         dispatch, receipt = records
-        if receipt is not None and not self._receipt_valid(receipt, dispatch is not None):
+        if receipt is not None and not self._receipt_valid(
+            receipt, dispatch["kind"] if dispatch is not None else None):
             raise PilotJournalError("invalid-record")
         return intent, dispatch, receipt
 
@@ -360,6 +363,22 @@ class PilotExecutionJournal:
                 raise PilotJournalError("execution-consumed")
             self._write_new(root_fd, "dispatch_" + handle.execution_id + ".json", self._marker(handle, "dispatch"))
 
+    def start_no_send_stop(self, handle: PilotExecutionHandle) -> None:
+        """Persist a no-send stop before the terminal receipt is attempted.
+
+        The marker consumes this intent even if the receipt write later fails.
+        It shares the dispatch marker slot but has a distinct kind, so it
+        cannot be mistaken for an actual transport attempt.
+        """
+        _check_handle(handle)
+        with self._locked() as root_fd:
+            _, marker, receipt = self._records(root_fd, handle)
+            if marker is not None or receipt is not None:
+                raise PilotJournalError("execution-consumed")
+            self._write_new(
+                root_fd, "dispatch_" + handle.execution_id + ".json",
+                self._marker(handle, "no-send-stop"))
+
     def record_receipt(self, handle: PilotExecutionHandle, *, outcome: str, http_status: int | None = None) -> None:
         """Only bounded response metadata; accepted does not mean verified."""
         _check_handle(handle)
@@ -368,7 +387,8 @@ class PilotExecutionJournal:
             if receipt is not None:
                 raise PilotJournalError("receipt-exists")
             value = {**self._marker(handle, "receipt"), "outcome": outcome, "http_status": http_status}
-            if not self._receipt_valid(value, dispatch is not None):
+            if not self._receipt_valid(
+                value, dispatch["kind"] if dispatch is not None else None):
                 raise PilotJournalError("invalid-receipt")
             self._write_new(root_fd, "receipt_" + handle.execution_id + ".json", value)
 
@@ -378,7 +398,8 @@ class PilotExecutionJournal:
             intent, dispatch, receipt = self._records(root_fd, handle)
         phase = "reserved"
         if dispatch is not None:
-            phase = "dispatch-unresolved"
+            phase = ("no-send-unresolved" if dispatch["kind"] == "no-send-stop"
+                     else "dispatch-unresolved")
         if receipt is not None:
             phase = "accepted-unverified" if receipt["outcome"] == "accepted" else receipt["outcome"]
         return {"phase": phase, "intent": intent, "dispatch": dispatch, "receipt": receipt,

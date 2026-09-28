@@ -27,6 +27,19 @@ marker can leave dispatch-unresolved; it must be investigated and is never
 automatically retried. A failed receipt write is likewise unresolved.
 A synthetic test restarts after a successful fake transport response whose receipt write fails; the journal remains dispatch-unresolved and blocks another send.
 
+If the writer refuses during its read-only gate or preflight before calling
+the transport, the caller may invoke mark_not_sent() once on that same
+boundary. It first durably records a distinct no-send stop marker, then a
+terminal not-sent receipt. The journal validates and writes this marker
+under one lock, with no preliminary inspection that could fail before the
+stop exists. There is no transport dispatch marker or provider call. The
+caller must establish that the writer stopped before transport;
+this method cannot authenticate that cause. If receipt storage fails, the
+no-send marker survives restart as an unresolved stop and blocks dispatch.
+A writer retry, a new boundary against the stopped journal, or a later send
+under the same intent is blocked. A refusal after transport was entered
+cannot be relabeled not-sent.
+
 The boundary does not make the existing writer's gate checks unnecessary.
 It does not authenticate a ledger entry, write the after-snapshot destination,
 collect provider readback, archive evidence, decide propagation, authorize
