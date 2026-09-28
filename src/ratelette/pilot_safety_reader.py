@@ -6,6 +6,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import date
+from decimal import InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -106,5 +107,5 @@ def load_private_pilot_safety_report(
         return PrivatePilotSafetyReport(
             frozen, expected_report_hash, expected_plan_id, expected_reference_date,
         )
-    except (UnicodeError, ValueError, TypeError, OverflowError, RecursionError):
+    except (UnicodeError, ValueError, TypeError, OverflowError, RecursionError, InvalidOperation):
         raise PilotSafetyReadError("safety-report-invalid") from None
