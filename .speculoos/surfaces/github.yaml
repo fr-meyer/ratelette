@@ -16,8 +16,8 @@ project_v2:
   repository_linked: true
 current_task:
   id: pr-pilot-archive-lookup
-  status: implementation
-  pull_request: null
+  status: review
+  pull_request: 131
   branch: speculoos/pr-ratelette-pilot-archive-lookup-20260928
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."

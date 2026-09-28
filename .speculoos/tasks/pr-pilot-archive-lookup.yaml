@@ -1,6 +1,6 @@
 id: pr-pilot-archive-lookup
 title: Find sealed pilot archive evidence after a process restart
-status: implementation
+status: review
 branch: speculoos/pr-ratelette-pilot-archive-lookup-20260928
 summary: Recover a verified read-only archive handle for one sealed journal execution after its original return value is lost.
 scope:
@@ -36,15 +36,16 @@ documentation_impact:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 131
   issue: null
   project_item: null
 evidence:
 - PR130 gate assembly and metadata closeout are merged into dev at 0031245345e9670e9b3cba073fb4bfa9143d2a3c
 - Four focused synthetic archive recovery cases and 454 combined GCP tests passed on the dev-based branch
 - No provider call, journal mutation, runtime entrypoint or live pilot
+- PR131 created as fr-meyer through the GCP broker
 post_merge_expected:
-  pull_request: pending
+  pull_request: 131
   base_branch: dev
   head_branch: speculoos/pr-ratelette-pilot-archive-lookup-20260928
   head_sha: merge-plan-exact-head

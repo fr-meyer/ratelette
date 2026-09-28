@@ -3,8 +3,8 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-archive-lookup
-  status: implementation
-  pull_request: null
+  status: review
+  pull_request: 131
   branch: speculoos/pr-ratelette-pilot-archive-lookup-20260928
   vibe_task_id: null
 notes:
