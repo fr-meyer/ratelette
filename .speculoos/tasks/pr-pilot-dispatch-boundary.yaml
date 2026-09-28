@@ -1,0 +1,47 @@
+id: pr-pilot-dispatch-boundary
+title: Add journal-bound pilot dispatch boundary
+status: ready
+branch: speculoos/pr-ratelette-pilot-dispatch-20260928
+summary: Record a durable one-use dispatch marker before a scoped PriceLabs pilot send and seal bounded outcomes.
+scope:
+- Match the exact sealed journal request before dispatch and persist the marker before transport
+- Classify accepted, rejected and unknown HTTP outcomes without retaining provider response bodies
+- Refuse replay after a send, transport uncertainty, process interruption or receipt persistence failure
+- Prove the existing writer runs live preflight before this boundary with synthetic transports only
+out_of_scope:
+- Trusted owner approval loading or a live runner/CLI/cron
+- Provider network calls, production writes, readback collection, archive completion, automatic retry or rollback
+- Availability, minimum-stay, December opening or autonomous scheduling
+acceptance:
+- Wrong request or marker failure sends nothing
+- Dispatch marker exists before a synthetic transport is called
+- Any uncertain send or failed receipt persistence remains unreplayable after restart
+- Provider response and exception text never enter a journal receipt or success result
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_dispatch.py
+- tests/test_pilot_dispatch.py
+- docs/pilot-dispatch-boundary.md
+- .speculoos/tasks/pr-pilot-dispatch-boundary.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Added docs/pilot-dispatch-boundary.md to describe the source-only safety boundary and remaining live runner gate.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR126 evidence-binding source and metadata closeout are merged into dev at 44914152173c3b72f711ea902022248a754712a2
+- Unpublished GCP runner scratch was reconciled to actual dev; source delta is only this dispatch boundary
+- Combined synthetic GCP suite passed 435 tests before PR preparation; no provider call or runtime change
