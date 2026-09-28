@@ -1,0 +1,51 @@
+id: pr-pilot-before-admission
+title: Validate one-date pilot before observation
+status: implementation
+branch: speculoos/pr-ratelette-pilot-before-admission-20260928
+summary: Check the exact private package, one-date min/max request and fresh read-only collector packet before any journal reservation.
+scope:
+- Match the plan and approval entry hashes, exact request, bounds and one-date scope
+- Check collector packet integrity, pinned read routes, current provider states and existing override rows
+- Return an evidence-only result with all authority flags false
+out_of_scope:
+- Live provider request, journal reservation, runner/CLI/cron wiring, runtime rollout or pilot authorization
+- Independent owner-channel or provider-origin authentication
+- Availability, minimum-stay, December opening, automatic retry or rollback
+acceptance:
+- Synthetic before packet passes without any extra provider call or journal state
+- Tampered plan, route, state, fixed-final row and stale/future observations block safely
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_before.py
+- tests/test_pilot_before.py
+- docs/pilot-before-admission.md
+- .speculoos/tasks/pr-pilot-before-admission.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Added source-only before-admission contract and explicit authority limits.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR128 package reader and metadata closeout are merged into dev at aebfa13583d2d103149783aea12452a9f0d5b620
+- Four focused synthetic tests and 446 combined GCP tests passed before branch publication
+- No provider write, journal reservation, runtime entrypoint or live pilot
+post_merge_expected:
+  pull_request: pending
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-before-admission-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
