@@ -36,10 +36,18 @@ documentation_impact:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 137
   issue: null
   project_item: null
 evidence:
 - PR136 reservation and guarded metadata closeout merged into dev at b5193642df56164c857bd0cdc15e9f370295c9df
 - Eight focused synthetic monitor cases and 506 combined GCP tests passed
 - No provider contact, journal/archive mutation, runtime entrypoint or live pilot authority
+- PR137 created as fr-meyer through the GCP broker
+post_merge_expected:
+  pull_request: 137
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-monitor-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
