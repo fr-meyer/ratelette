@@ -99,7 +99,7 @@ def _intent(batch, gate, approved_plan, approval_entry) -> dict[str, Any]:
             or not approval_entry.evidence_refs):
             raise ValueError()
         approval_hash = plan_hash(approval_entry.as_dict())
-        if gate.approval_reference != "approval-ledger:" + approval_hash:
+        if gate.approval_reference != "approval-ledger:" + gate.plan_hash:
             raise ValueError()
         request = {"method": "POST", "path": batch.path(), "body": batch.as_body()}
         scope = {
