@@ -1,0 +1,50 @@
+id: pr-pilot-exact-batch
+title: Rebuild the exact one-date pilot min/max request from its approved plan
+status: review
+branch: speculoos/pr-ratelette-pilot-exact-batch-20260928
+summary: Construct only the hash-bound one-date min/max request from a frozen approved package and exact external reason, without execution authority.
+scope:
+- Recheck approved plan and ledger hashes and exact single-date scope
+- Build the min/max-only PriceLabs request from approved bounds and externally supplied reason
+- Require the complete request hash to equal the approved plan scope
+out_of_scope:
+- Owner-channel authentication, live gate, journal reservation or provider call
+- Retry, rollback, runtime rollout, pilot execution or December opening
+acceptance:
+- Exact constructed request passes existing before admission without provider contact
+- Changed reason, request hash, scope, bounds, fixed-final instruction or ledger blocks safely
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_exact_batch.py
+- tests/test_pilot_exact_batch.py
+- docs/pilot-exact-batch.md
+- .speculoos/tasks/pr-pilot-exact-batch.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Document exact request construction and its authority boundary.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR134 restart assessment and guarded metadata closeout merged into dev at 203b38b3a301476a9036d53eb2ad065a2d0e4071
+- Four focused synthetic exact-batch cases and 492 combined GCP tests passed
+- No provider call, journal mutation, runtime entrypoint, live pilot or retry authority
+post_merge_expected:
+  pull_request: null
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-exact-batch-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
