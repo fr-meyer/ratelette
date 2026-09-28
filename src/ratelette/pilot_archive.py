@@ -429,3 +429,34 @@ class PilotEvidenceArchive:
                 return record
         except PilotJournalError as exc:
             raise PilotArchiveError(exc.code) from None
+
+    def find_sealed_handle(
+        self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
+    ) -> PilotEvidenceHandle | None:
+        """Read back a sealed archive handle after a caller loses the return value.
+
+        Absence means no complete archive record was found, not that the
+        execution is safe to replay. An invalid or partial record blocks.
+        """
+        try:
+            _check_handle(execution)
+        except PilotJournalError:
+            raise PilotArchiveError("journal-invalid") from None
+        saved = self._journal(journal, execution)
+        self._separate_root(journal)
+        try:
+            with self._storage._locked() as root_fd:
+                name = "archive_" + execution.execution_id + ".json"
+                if self._storage._read(root_fd, name, optional=True) is None:
+                    return None
+                record, observed = self._read_record(root_fd, name)
+                if (observed.execution_id != execution.execution_id
+                    or observed.plan_hash != execution.plan_hash
+                    or observed.intent_hash != execution.intent_hash
+                    or record["journal_records"] != saved
+                    or record["journal_records_hash"] != _digest(saved)
+                    or record["journal_storage_identity"] != list(journal._root_identity)):
+                    raise PilotArchiveError("journal-binding-mismatch")
+                return observed
+        except PilotJournalError as exc:
+            raise PilotArchiveError(exc.code) from None
