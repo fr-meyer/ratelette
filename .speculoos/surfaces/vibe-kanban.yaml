@@ -4,7 +4,7 @@ status: planned
 current_task:
   id: pr-pilot-private-package
   status: review
-  pull_request: null
+  pull_request: 128
   branch: speculoos/pr-ratelette-pilot-package-20260928
   vibe_task_id: null
 notes:
