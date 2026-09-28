@@ -4,7 +4,7 @@ status: planned
 current_task:
   id: pr-pilot-rehearsal
   status: review
-  pull_request: null
+  pull_request: 140
   branch: speculoos/pr-ratelette-pilot-rehearsal-20260928
   vibe_task_id: null
 notes:
