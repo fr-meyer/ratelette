@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from ratelette.pilot_after import assess_pilot_after_restart
-from ratelette.pilot_archive import PilotEvidenceArchive
+from ratelette.pilot_archive import PilotEvidenceArchive, _digest
 from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal
+from ratelette.pilot_verification import _money
 
 
 class PilotMonitorError(ValueError):
@@ -134,6 +135,44 @@ def _complete_matched_evidence(packet, verification, recovery, handle):
     )
 
 
+def _candidate_prices_match(packet, candidate, scope, currency, hashes):
+    """Bind proposed bounds to the authenticated original override row."""
+    try:
+        before = packet["normalized_snapshots"]["override_before"]
+        if (type(before) is not dict
+            or _digest(before) != hashes["override_before"]
+            or before["schema_version"] != "ratelette.pricelabs.override_readback/v1"
+            or before["listing_id"] != scope["listing_id"]
+            or before["pms"] != scope["pms"]
+            or before["property_id"] != scope["property_id"]
+            or before["currency"] != currency
+            or type(before["overrides"]) is not list
+            or len(before["overrides"]) != 1
+            or type(before["overrides"][0]) is not dict):
+            return False
+        row = before["overrides"][0]
+        if (row["date"] != scope["stay_date"]
+            or row["min_price_type"] != "fixed"
+            or row["max_price_type"] != "fixed"
+            or type(candidate["min_price"]) is not str
+            or type(candidate["max_price"]) is not str):
+            return False
+        minimum, maximum = _money(row["min_price"]), _money(row["max_price"])
+        proposed_min = _money(candidate["min_price"])
+        proposed_max = _money(candidate["max_price"])
+        applied = packet["journal_records"]["intent"]["request"]["body"]["overrides"][0]
+        return (
+            minimum <= maximum
+            and proposed_min <= proposed_max
+            and candidate["min_price"] == str(minimum)
+            and candidate["max_price"] == str(maximum)
+            and (minimum != _money(applied["min_price"])
+                 or maximum != _money(applied["max_price"]))
+        )
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return False
+
+
 def _complete_recovery_candidate(packet, verification, recovery, handle):
     """Classify only the exact, mutually consistent report shape we know."""
     if (set(verification) != _VERIFICATION_BLOCKED_KEYS
@@ -183,8 +222,8 @@ def _complete_recovery_candidate(packet, verification, recovery, handle):
         and candidate["before_override_hash"] == hashes["override_before"]
         and candidate["current_override_hash"] == hashes["override_after"]
         and candidate["operation"] == "restore-existing-minmax-only"
-        and type(candidate["min_price"]) is str
-        and type(candidate["max_price"]) is str
+        and _candidate_prices_match(
+            packet, candidate, expected_scope, recovery["currency"], hashes)
         and candidate["update_children"] is False
         and candidate["fixed_final_price"] is None
         and candidate["requires_fresh_provider_readback"] is True

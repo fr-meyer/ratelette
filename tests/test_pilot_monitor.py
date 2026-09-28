@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import test_pilot_after as support
+from ratelette.pilot_archive import _digest
 from ratelette.pilot_monitor import PilotMonitorError, assess_pilot_monitor
 
 
@@ -82,6 +83,9 @@ class PilotMonitorTests(unittest.TestCase):
             "property_id": packet["approved_plan"]["pilot_verification_scope"]["property_id"],
             "stay_date": intent["scope"]["exact_dates"][0],
         }
+        original = packet["normalized_snapshots"]["override_before"]
+        original["overrides"][0].update(min_price=120, max_price=300)
+        packet["snapshot_hashes"]["override_before"] = _digest(original)
         hashes = packet["snapshot_hashes"]
         recovery.update(
             status="recovery-review-needed", blocking_codes=[],
@@ -114,6 +118,15 @@ class PilotMonitorTests(unittest.TestCase):
     def test_contradictory_or_extra_recovery_fields_block_candidate(self):
         self.fixture.seal()
         self.fixture.capture()
+
+        def rebind_different_before_bounds(packet):
+            before = packet["normalized_snapshots"]["override_before"]
+            before["overrides"][0]["min_price"] = 119
+            bound_hash = _digest(before)
+            packet["snapshot_hashes"]["override_before"] = bound_hash
+            packet["recovery"]["snapshot_hashes"]["override_before"] = bound_hash
+            packet["recovery"]["review_candidate"]["before_override_hash"] = bound_hash
+
         edits = (
             lambda p: p["recovery"].update(
                 blocking_codes=["approved-rollback-scope-mismatch"]),
@@ -128,6 +141,16 @@ class PilotMonitorTests(unittest.TestCase):
                 requires_fresh_provider_readback=False),
             lambda p: p["recovery"].update(
                 snapshot_hashes={"override_before": "0" * 64}),
+            lambda p: p["recovery"]["review_candidate"].update(min_price="invalid"),
+            lambda p: p["recovery"]["review_candidate"].update(min_price="NaN"),
+            lambda p: p["recovery"]["review_candidate"].update(min_price="0"),
+            lambda p: p["recovery"]["review_candidate"].update(min_price="-1"),
+            lambda p: p["recovery"]["review_candidate"].update(min_price="400"),
+            lambda p: p["recovery"]["review_candidate"].update(max_price="301"),
+            lambda p: p["normalized_snapshots"]["override_before"]["overrides"][0].update(
+                min_price=119),
+            lambda p: p["snapshot_hashes"].update(override_before="0" * 64),
+            rebind_different_before_bounds,
         )
         for index, edit in enumerate(edits):
             with self.subTest(index=index):
