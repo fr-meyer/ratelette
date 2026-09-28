@@ -508,6 +508,11 @@ class PilotEvidenceArchive:
                         or record["journal_storage_identity"] != list(journal._root_identity)
                         or record.get("collection_records") is None):
                         raise PilotArchiveError("journal-binding-mismatch")
+                    # This archive can only arise from the after collector, which
+                    # commits the attempt marker before observing providers.
+                    if (marker is None
+                        or stamp > datetime.fromisoformat(record["recorded_at"])):
+                        raise PilotArchiveError("after-attempt-invalid")
                 with journal._locked() as journal_fd:
                     current = journal._records(journal_fd, execution)
                     if current != (saved["intent"], saved["dispatch"], saved["receipt"]):

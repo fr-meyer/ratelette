@@ -17,8 +17,9 @@ The returned status is one of:
 - `archived-after-evidence`: a complete read-only archive is bound to the
   sealed journal. The result includes its verified handle.
 
-A malformed marker, partial archive, copied archive, or mismatched journal
-fails with a safe error category. Every returned status requires manual review
+A malformed or missing marker beside an archive, a marker newer than its
+archive, a partial or copied archive, or a mismatched journal fails with a
+safe error category. Every returned status requires manual review
 and keeps write, retry, rollback, completion and automation authority false.
 The archive hashes establish local integrity, not independent provider
 authentication. This assessment does not authenticate owner approval or
