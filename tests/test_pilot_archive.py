@@ -357,5 +357,48 @@ class PilotArchiveTests(unittest.TestCase):
             self.inspect(handle)
 
 
+    def test_sealed_handle_can_be_rediscovered_after_restart_without_writes(self):
+        handle = self.save()
+        execution = self.fixture.inputs["handle"]
+        journal = self.fixture.inputs["journal"]
+        reopened = PilotEvidenceArchive(self.root)
+        before = journal.inspect(execution)
+        recovered = reopened.find_sealed_handle(journal=journal, execution=execution)
+        self.assertEqual(recovered, handle)
+        packet = reopened.inspect(journal=journal, handle=recovered)
+        self.assertEqual(packet["execution_id"], execution.execution_id)
+        self.assertEqual(packet["journal_records"], before)
+        self.assertEqual(journal.inspect(execution), before)
+        self.assertFalse(before["automatic_retry_allowed"])
+
+    def test_absent_archive_is_not_a_retry_signal(self):
+        execution = self.fixture.inputs["handle"]
+        journal = self.fixture.inputs["journal"]
+        self.assertIsNone(self.archive.find_sealed_handle(
+            journal=journal, execution=execution))
+        self.assertFalse(journal.inspect(execution)["automatic_retry_allowed"])
+
+    def test_partial_archive_blocks_recovery_lookup(self):
+        execution = self.fixture.inputs["handle"]
+        journal = self.fixture.inputs["journal"]
+        self.packet_path().write_text('{"record":')
+        self.packet_path().chmod(0o600)
+        with self.assertRaises(PilotArchiveError) as raised:
+            PilotEvidenceArchive(self.root).find_sealed_handle(
+                journal=journal, execution=execution)
+        self.assertNotIn(str(self.root), str(raised.exception))
+
+    def test_copied_archive_cannot_recover_a_foreign_handle(self):
+        self.save()
+        copied = PilotEvidenceArchive(Path(self.fixture.tmp.name) / "copied-recovery")
+        target = copied.root / self.packet_path().name
+        target.write_bytes(self.packet_path().read_bytes())
+        target.chmod(0o600)
+        with self.assertRaisesRegex(PilotArchiveError, "^archive-integrity-invalid$"):
+            copied.find_sealed_handle(
+                journal=self.fixture.inputs["journal"],
+                execution=self.fixture.inputs["handle"])
+
+
 if __name__ == "__main__":
     unittest.main()
