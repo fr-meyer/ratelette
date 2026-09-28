@@ -1,6 +1,6 @@
 id: pr-pilot-monitor
 title: Classify sealed pilot after-evidence for manual monitoring
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-monitor-20260928
 summary: Read the immutable journal and after-evidence archive to show safe operator stop or review states without provider calls or automation authority.
 scope:
@@ -31,20 +31,26 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Pilot monitor documentation now states the strict recovery-candidate classification.
+  status: none
+  rationale: Post-merge closeout only updates Speculoos tracking; published pilot monitor documentation is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 137
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: c12c0a95ec37f03b2f1dc32b1531556cbd0e681c
 evidence:
 - PR136 reservation and guarded metadata closeout merged into dev at b5193642df56164c857bd0cdc15e9f370295c9df
 - Ten focused synthetic monitor cases and 508 combined GCP tests passed
 - No provider contact, journal/archive mutation, runtime entrypoint or live pilot authority
 - PR137 created as fr-meyer through the GCP broker
 - Hosted review findings on contradictory reports and unbound recovery prices addressed with strict report shapes, sealed before-state checks and negative tests
+- 'PR #137 merged with merge commit c12c0a95ec37f03b2f1dc32b1531556cbd0e681c'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 137
   base_branch: dev
