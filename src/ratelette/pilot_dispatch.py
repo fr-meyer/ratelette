@@ -1,0 +1,100 @@
+"""Journal-bound PriceLabs transport boundary; no approval or scheduling authority."""
+from __future__ import annotations
+
+import math
+import threading
+from typing import Any
+
+from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal, PilotJournalError
+
+
+class PilotDispatchError(ValueError):
+    """Safe category only; never include provider response or credentials."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+class JournalBoundPriceLabsTransport:
+    """One-use boundary for a writer that has already passed its live gates.
+
+    The durable dispatch marker is saved immediately before invoking the
+    supplied transport. An exception after that marker is an uncertain send.
+    This adapter does not check approval authenticity, collect readback,
+    create a gate, or authorize a direct call to its request method.
+    """
+
+    def __init__(
+        self, *, journal: PilotExecutionJournal, handle: PilotExecutionHandle,
+        delegate: Any,
+    ) -> None:
+        if (type(journal) is not PilotExecutionJournal
+            or type(handle) is not PilotExecutionHandle
+            or not callable(getattr(delegate, "request", None))):
+            raise PilotDispatchError("dispatch-input-invalid")
+        self.journal = journal
+        self.handle = handle
+        self.delegate = delegate
+        self._lock = threading.Lock()
+        self._attempted = False
+
+    def _receipt(self, *, outcome: str, status: int | None) -> None:
+        try:
+            self.journal.record_receipt(
+                self.handle, outcome=outcome, http_status=status)
+        except (PilotJournalError, RecursionError):
+            raise PilotDispatchError("receipt-unresolved") from None
+
+    def request(
+        self, method: str, path: str, *, body: dict[str, Any],
+        headers: dict[str, str], timeout: float,
+    ) -> tuple[int, None]:
+        if not self._lock.acquire(blocking=False):
+            raise PilotDispatchError("dispatch-busy")
+        try:
+            if self._attempted:
+                raise PilotDispatchError("dispatch-already-attempted")
+            self._attempted = True
+            try:
+                saved = self.journal.inspect(self.handle)
+            except (PilotJournalError, RecursionError):
+                raise PilotDispatchError("journal-unavailable") from None
+            if saved["phase"] != "reserved":
+                raise PilotDispatchError("journal-not-reserved")
+            try:
+                expected = saved["intent"]["request"]
+                actual = {"method": method, "path": path, "body": body}
+                valid = (actual == expected and isinstance(headers, dict)
+                         and isinstance(headers.get("X-API-Key"), str)
+                         and bool(headers["X-API-Key"])
+                         and type(timeout) in (float, int)
+                         and math.isfinite(timeout) and timeout > 0)
+            except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+                valid = False
+            if not valid:
+                raise PilotDispatchError("request-intent-mismatch")
+            try:
+                self.journal.start_dispatch(self.handle)
+            except (PilotJournalError, RecursionError):
+                raise PilotDispatchError("dispatch-marker-unresolved") from None
+            try:
+                status, _response = self.delegate.request(
+                    method, path, body=body, headers=headers, timeout=timeout)
+            except Exception:
+                self._receipt(outcome="unknown", status=None)
+                raise PilotDispatchError("transport-outcome-unknown") from None
+            if type(status) is not int or not 100 <= status <= 599:
+                self._receipt(outcome="unknown", status=None)
+                raise PilotDispatchError("transport-outcome-unknown")
+            if 200 <= status < 300:
+                self._receipt(outcome="accepted", status=status)
+                # The provider body is not retained in writer results or logs.
+                return status, None
+            if 400 <= status < 500 and status not in (408, 409, 429):
+                self._receipt(outcome="rejected", status=status)
+                raise PilotDispatchError("transport-rejected")
+            self._receipt(outcome="unknown", status=status)
+            raise PilotDispatchError("transport-outcome-unknown")
+        finally:
+            self._lock.release()
