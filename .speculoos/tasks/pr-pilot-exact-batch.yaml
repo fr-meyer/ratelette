@@ -1,6 +1,6 @@
 id: pr-pilot-exact-batch
 title: Rebuild the exact one-date pilot min/max request from its approved plan
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-exact-batch-20260928
 summary: Construct only the hash-bound one-date min/max request from a frozen approved package and exact external reason, without execution authority.
 scope:
@@ -37,11 +37,17 @@ github:
   pull_request: 135
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: f7e521002665e6d63dc542fc3c01b4f2d9c23351
 evidence:
 - PR134 restart assessment and guarded metadata closeout merged into dev at 203b38b3a301476a9036d53eb2ad065a2d0e4071
 - Four focused synthetic exact-batch cases and 492 combined GCP tests passed
 - No provider call, journal mutation, runtime entrypoint, live pilot or retry authority
 - PR135 created as fr-meyer through the GCP broker
+- 'PR #135 merged with merge commit f7e521002665e6d63dc542fc3c01b4f2d9c23351'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 135
   base_branch: dev
