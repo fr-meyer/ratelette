@@ -491,7 +491,8 @@ class PilotEvidenceArchive:
                     try:
                         stamp = datetime.fromisoformat(marker["recorded_at"])
                         if (set(marker) != set(expected) | {"recorded_at"}
-                            or any(marker[key] != value for key, value in expected.items())
+                            or _canonical(marker) != _canonical(
+                                {**expected, "recorded_at": marker["recorded_at"]})
                             or stamp.tzinfo is None or stamp.utcoffset() is None):
                             raise ValueError()
                     except (KeyError, TypeError, ValueError, OverflowError):

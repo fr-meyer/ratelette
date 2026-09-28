@@ -1,0 +1,53 @@
+id: pr-pilot-restart-assessment
+title: Classify pilot after-evidence state safely after restart
+status: review
+branch: speculoos/pr-ratelette-pilot-restart-assessment-20260928
+summary: Read the sealed journal, durable after-read attempt marker and bound archive to identify unresolved recovery states without provider contact.
+scope:
+- Require an exact journal handle and check receipt sealing before archive inspection
+- Verify the private attempt marker and complete archive against storage and journal identities
+- Return safe, manual-review classifications with no execution authority
+out_of_scope:
+- Provider calls, journal or archive mutation, automatic repeat reads or retries
+- Owner-channel authentication, runtime dispatch orchestration or live pilot
+- Availability/min-stay/December opening, rollback or automatic completion
+acceptance:
+- Unsealed, absent, unresolved-attempt and complete-archive states classify without provider calls
+- Partial, copied, malformed and mismatched records block with safe errors
+- Numeric type substitution in the marker identity cannot pass as an exact match
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_after.py
+- src/ratelette/pilot_archive.py
+- tests/test_pilot_after.py
+- docs/pilot-after-restart.md
+- .speculoos/tasks/pr-pilot-restart-assessment.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Document restart classifications and their manual-review boundary.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR133 after-evidence source and guarded metadata closeout are merged into dev at ebc3e2319662d94b93ebf30cfe19a019fade31b8
+- Seven focused synthetic restart cases and 486 combined GCP tests passed on the post-PR133 dev-based branch
+- No provider request, journal mutation, runtime entrypoint, live pilot or retry authority
+post_merge_expected:
+  pull_request: null
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-restart-assessment-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
