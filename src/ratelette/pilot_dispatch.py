@@ -5,7 +5,9 @@ import math
 import threading
 from typing import Any
 
-from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal, PilotJournalError
+from ratelette.pilot_journal import (
+    PilotExecutionHandle, PilotExecutionJournal, PilotJournalError, _canonical,
+)
 
 
 class PilotDispatchError(ValueError):
@@ -65,7 +67,7 @@ class JournalBoundPriceLabsTransport:
             try:
                 expected = saved["intent"]["request"]
                 actual = {"method": method, "path": path, "body": body}
-                valid = (actual == expected and isinstance(headers, dict)
+                valid = (_canonical(actual) == _canonical(expected) and isinstance(headers, dict)
                          and isinstance(headers.get("X-API-Key"), str)
                          and bool(headers["X-API-Key"])
                          and type(timeout) in (float, int)

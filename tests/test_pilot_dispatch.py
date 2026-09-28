@@ -74,6 +74,22 @@ class PilotDispatchTests(unittest.TestCase):
         with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
             boundary.request(*args, **kwargs)
 
+    def test_type_substitutions_never_match_sealed_request(self):
+        for field, replacement in (("update_children", 0), ("min_price", 130.0)):
+            with self.subTest(field=field):
+                journal, handle, probe, boundary, args, kwargs = self.setup_execution()
+                wrong = copy.deepcopy(kwargs)
+                if field == "update_children":
+                    self.assertIs(wrong["body"][field], False)
+                    wrong["body"][field] = replacement
+                else:
+                    self.assertEqual(wrong["body"]["overrides"][0][field], 130)
+                    wrong["body"]["overrides"][0][field] = replacement
+                with self.assertRaisesRegex(PilotDispatchError, "^request-intent-mismatch$"):
+                    boundary.request(*args, **wrong)
+                self.assertEqual(probe.calls, [])
+                self.assertEqual(journal.inspect(handle)["phase"], "reserved")
+
     def test_marker_failure_cannot_invoke_transport(self):
         journal, handle, probe, boundary, args, kwargs = self.setup_execution()
         with patch.object(journal, "start_dispatch",
