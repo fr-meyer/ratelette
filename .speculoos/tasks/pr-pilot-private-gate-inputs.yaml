@@ -1,0 +1,59 @@
+id: pr-pilot-private-gate-inputs
+title: Bind private pilot safety and evidence inputs before gate assembly
+status: review
+branch: speculoos/pr-ratelette-pilot-private-gate-inputs-20260928
+summary: Load exact private safety and evidence snapshots, then bind them to the one-date in-memory gate without execution authority.
+scope:
+- Read a private safety report with pinned report and plan hashes, plan ID and date
+- Read a private evidence manifest and every referenced file with separately pinned hashes and listing/property scope
+- Bind the safety report to the approval package before assembling the existing one-date gate
+out_of_scope:
+- Authenticating the trusted owner channel or proving provider origin
+- Provider calls, journal reservation, after collection, retry, rollback or runtime wiring
+- Live pilot, availability/min-stay/December opening or automatic execution
+acceptance:
+- Valid private inputs yield an immutable-copy, read-only gate result
+- Hash, scope, plan or malformed-content mismatch fails closed with safe errors
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_safety_reader.py
+- src/ratelette/pilot_evidence_reader.py
+- src/ratelette/pilot_private_gate_inputs.py
+- tests/test_pilot_safety_reader.py
+- tests/test_pilot_evidence_reader.py
+- tests/test_pilot_private_gate_inputs.py
+- docs/pilot-safety-reader.md
+- docs/pilot-evidence-reader.md
+- docs/pilot-private-gate-inputs.md
+- .speculoos/tasks/pr-pilot-private-gate-inputs.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: This metadata commit follows source commits that added private input reader and gate-binding documentation.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 132
+  issue: null
+  project_item: null
+evidence:
+- PR131 archive lookup and metadata closeout are merged into dev at a78205b36cdae2d05ba3f131e17ec02c6da54287
+- Twelve focused synthetic cases and 467 combined GCP tests passed on the post-PR131 dev-based branch
+- No owner authentication, provider request, journal mutation, runtime entrypoint or live pilot
+- PR132 created as fr-meyer through the GCP broker
+- Hosted review found a raw filesystem-error escape; missing and unreadable path regressions now map to safe categories
+post_merge_expected:
+  pull_request: 132
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-private-gate-inputs-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
