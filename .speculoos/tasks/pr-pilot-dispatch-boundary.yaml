@@ -1,6 +1,6 @@
 id: pr-pilot-dispatch-boundary
 title: Add journal-bound pilot dispatch boundary
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-dispatch-20260928
 summary: Record a durable one-use dispatch marker before a scoped PriceLabs pilot send and seal bounded outcomes.
 scope:
@@ -33,19 +33,25 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Added docs/pilot-dispatch-boundary.md to describe the source-only safety boundary and remaining live runner gate.
+  status: none
+  rationale: Post-merge closeout only updates Speculoos tracking; the published dispatch documentation is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 127
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 6ec429b2d506f64f311759432a3d8e0ab90ec885
 evidence:
 - PR126 evidence-binding source and metadata closeout are merged into dev at 44914152173c3b72f711ea902022248a754712a2
 - Unpublished GCP runner scratch was reconciled to actual dev; source delta is only this dispatch boundary
 - Combined synthetic GCP suite passed 435 tests before PR preparation; no provider call or runtime change
 - PR127 created as fr-meyer through approved broker from source-only dispatch branch
+- 'PR #127 merged with merge commit 6ec429b2d506f64f311759432a3d8e0ab90ec885'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 127
   base_branch: dev

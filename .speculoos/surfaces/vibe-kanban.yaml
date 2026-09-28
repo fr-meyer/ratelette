@@ -2,10 +2,10 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-pilot-dispatch-boundary
-  status: review
-  pull_request: 127
-  branch: speculoos/pr-ratelette-pilot-dispatch-20260928
+  id: null
+  status: idle
+  pull_request: null
+  branch: null
   vibe_task_id: null
 notes:
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
