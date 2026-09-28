@@ -8,7 +8,9 @@ gate and fresh dual-provider preflight have passed. Calling the boundary
 directly is outside the runner contract.
 
 A boundary instance is single-use. It compares the exact method, path and
-body against the sealed journal intent. A mismatch sends nothing. On the
+body against the sealed journal intent using the journal's canonical JSON
+serialization, which preserves boolean, integer and decimal JSON types. A
+mismatch sends nothing. On the
 first valid request it durably writes the journal dispatch marker before
 calling the supplied transport. If that marker fails, it sends nothing.
 This placement matters because the writer performs read-only checks before
