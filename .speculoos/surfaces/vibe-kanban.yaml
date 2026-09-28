@@ -3,8 +3,8 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-before-admission
-  status: implementation
-  pull_request: null
+  status: review
+  pull_request: 129
   branch: speculoos/pr-ratelette-pilot-before-admission-20260928
   vibe_task_id: null
 notes:

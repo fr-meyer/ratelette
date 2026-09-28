@@ -1,6 +1,6 @@
 id: pr-pilot-before-admission
 title: Validate one-date pilot before observation
-status: implementation
+status: review
 branch: speculoos/pr-ratelette-pilot-before-admission-20260928
 summary: Check the exact private package, one-date min/max request and fresh read-only collector packet before any journal reservation.
 scope:
@@ -30,20 +30,21 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Added source-only before-admission contract and explicit authority limits.
+  status: none
+  rationale: This commit only binds PR129 in Speculoos metadata; documentation was added in the preceding source commit.
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 129
   issue: null
   project_item: null
 evidence:
 - PR128 package reader and metadata closeout are merged into dev at aebfa13583d2d103149783aea12452a9f0d5b620
 - Four focused synthetic tests and 446 combined GCP tests passed before branch publication
 - No provider write, journal reservation, runtime entrypoint or live pilot
+- PR129 created as fr-meyer through the GCP broker
 post_merge_expected:
-  pull_request: pending
+  pull_request: 129
   base_branch: dev
   head_branch: speculoos/pr-ratelette-pilot-before-admission-20260928
   head_sha: merge-plan-exact-head

@@ -12,7 +12,7 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: implementation
+  phase: review
   pret_a_coder: ready
   blocker_summary: []
 publication_policy:
@@ -70,8 +70,8 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: not-created
-    pull_request: null
+    status: open
+    pull_request: 129
     base_branch: dev
     default_branch_when_published: main
     head_branch: speculoos/pr-ratelette-pilot-before-admission-20260928
