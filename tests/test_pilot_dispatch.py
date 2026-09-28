@@ -113,6 +113,19 @@ class PilotDispatchTests(unittest.TestCase):
             reopened.request(*args, **kwargs)
         self.assertEqual(probe.calls, [])
 
+    def test_inspection_failure_cannot_precede_durable_no_send_stop(self):
+        journal, handle, probe, boundary, args, kwargs = self.setup_execution()
+        with patch.object(journal, "inspect",
+                          side_effect=PilotJournalError("PRIVATE_INSPECTION_DETAIL")):
+            boundary.mark_not_sent()
+        reopened = PilotExecutionJournal(journal.root)
+        self.assertEqual(reopened.inspect(handle)["phase"], "not-sent")
+        fresh_boundary = JournalBoundPriceLabsTransport(
+            journal=reopened, handle=handle, delegate=probe)
+        with self.assertRaisesRegex(PilotDispatchError, "^journal-not-reserved$"):
+            fresh_boundary.request(*args, **kwargs)
+        self.assertEqual(probe.calls, [])
+
     def test_not_sent_receipt_failure_has_safe_error_and_no_send(self):
         journal, handle, probe, boundary, args, kwargs = self.setup_execution()
         with patch.object(journal, "record_receipt",
