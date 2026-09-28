@@ -4,7 +4,7 @@ status: planned
 current_task:
   id: pr-pilot-exact-batch
   status: review
-  pull_request: null
+  pull_request: 135
   branch: speculoos/pr-ratelette-pilot-exact-batch-20260928
   vibe_task_id: null
 notes:

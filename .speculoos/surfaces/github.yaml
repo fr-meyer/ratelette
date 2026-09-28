@@ -17,7 +17,7 @@ project_v2:
 current_task:
   id: pr-pilot-exact-batch
   status: review
-  pull_request: null
+  pull_request: 135
   branch: speculoos/pr-ratelette-pilot-exact-batch-20260928
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
