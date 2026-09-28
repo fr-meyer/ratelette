@@ -2,6 +2,7 @@ import copy
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -414,9 +415,16 @@ class PilotCollectionTests(unittest.TestCase):
 
 
 class NowistayPilotPolicyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.node_binary=shutil.which("node")
+        if cls.node_binary is None:
+            raise unittest.SkipTest("Node.js is required for Nowistay pilot policy tests")
+
     def run_node(self, code):
         root=Path(__file__).resolve().parents[1]
-        result=subprocess.run(["/usr/local/bin/node","--input-type=module","-e",code,
+        result=subprocess.run([self.node_binary,"--input-type=module","-e",code,
                                (root/"scripts/nowistay-pilot-evidence.mjs").as_uri()],
                               capture_output=True,text=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stderr)
@@ -525,7 +533,7 @@ for(const broken of [{cleanupFetch:async()=>{}},{cleanupFetch:async()=>{},transp
         code="""const mod = await import(process.argv[2]); const cases=JSON.parse(process.argv[1]);
 const results=cases.map(c=>{try{mod.validatePilotRead(c.server,c.config,c.tool,c.args);return true;}catch{return false;}});
 process.stdout.write(JSON.stringify(results));"""
-        p=subprocess.run(["/usr/local/bin/node","--input-type=module","-e",code,json.dumps(cases),
+        p=subprocess.run([self.node_binary,"--input-type=module","-e",code,json.dumps(cases),
                           (root/"scripts/nowistay-pilot-evidence.mjs").as_uri()],
                          capture_output=True,text=True,timeout=10)
         self.assertEqual(p.returncode,0,p.stderr)
