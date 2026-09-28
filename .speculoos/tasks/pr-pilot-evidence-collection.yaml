@@ -65,6 +65,8 @@ evidence:
 - Native factory/lifecycle module hashes match read-only Gateway source hashes; main Gateway was never used for dependency tests
 - Complete follow-up review required independent SDK parser coverage; cap both native cleanupFetch and inner SDK _fetch, preserving safe size errors through layered streams
 - Nondelegating compatible-wrapper regression and fresh isolated actual native SDK test passed, plus all 393 full GCP tests
+- PR123 private archive merged to dev cf31739c0f05e84de578abf32a86fdc12522eda0 after exact approval; this collector branch now incorporates that base and closes its archive metadata while preserving prior PR124 review history
+- Combined PR123 archive and PR124 collector checkout passed 420 GCP tests, Python compilation, two Node syntax checks and diff check after exact metadata conflict resolution; no provider calls
 post_merge_expected:
   pull_request: 124
   base_branch: dev

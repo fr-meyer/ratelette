@@ -187,4 +187,5 @@ notes:
   - "2026-06-23 Issue #82 opened PR-041 to close write-capable machinery status; ProjectV2
     item `PVTI_lAHOAZY4Cs4BbTT3zgwfq7M` is In Progress."
   - "2026-09-27 PR #120 merged into dev at d5f7cd565381e0028b2ff02a708640cde6fef282 as fr-meyer through user_api; ProjectV2 closeout was unavailable and is not claimed. PR122 remains the active canonical task."
+  - "2026-09-28 PR #123 private pilot archive merged into dev at cf31739c0f05e84de578abf32a86fdc12522eda0 as fr-meyer through user_api; PR #124 collector remains the active canonical task."
 pull_request: null
