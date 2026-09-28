@@ -24,7 +24,13 @@ blocked evidence with investigation required and no recovery candidate.
 
 The packet retains the sealed journal records, approved plan, all six normalized
 snapshots, all four source bodies, their canonical SHA256 digests, derived reports,
-and the journal/archive storage device-inode identities. PilotEvidenceHandle binds
+and the journal/archive storage device-inode identities. An optional
+`collection_records` field retains each trusted collector's route provenance,
+clocks, scope, snapshot hashes and whole-record hash. The archive reconstructs
+the two complete collector packets from stored states and source bodies and
+checks those hashes and chronology before persistence and on inspection.
+Older archive packets without collection records remain readable, but cannot
+claim this provenance binding. PilotEvidenceHandle binds
 execution ID, plan hash, intent hash and the complete packet digest. inspect
 checks packet integrity, storage identity and the current immutable journal binding.
 It does not rerun historical freshness checks against a later wall-clock time.
