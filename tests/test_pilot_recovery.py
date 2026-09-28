@@ -57,7 +57,7 @@ class PilotRecoveryTests(unittest.TestCase):
             decided_at="2026-09-27T10:00:00Z", evidence_refs=["private/before.json"])
         values.update(approved_plan=self.plan, approval_entry=entry,
             gate=replace(values["gate"], plan_hash=plan_hash(self.plan),
-                         approval_reference="approval-ledger:" + plan_hash(entry.as_dict())))
+                         approval_reference="approval-ledger:" + plan_hash(self.plan)))
         with patch("ratelette.pilot_journal._now", return_value="2026-09-27T10:00:05+00:00"):
             handle = journal.reserve(**values)
         if phase not in ("reserved", "not-sent"):

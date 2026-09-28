@@ -58,7 +58,7 @@ class PilotVerificationTests(unittest.TestCase):
         entry = approval_entry_from_plan(self.plan, approver="Example Owner", decision="approved",
                     decided_at="2026-09-27T10:00:00Z", evidence_refs=["private/before.json"])
         self.values.update(approved_plan=self.plan, approval_entry=entry,
-            gate=replace(self.values["gate"], plan_hash=plan_hash(self.plan), approval_reference="approval-ledger:" + plan_hash(entry.as_dict())))
+            gate=replace(self.values["gate"], plan_hash=plan_hash(self.plan), approval_reference="approval-ledger:" + plan_hash(self.plan)))
         with patch("ratelette.pilot_journal._now", return_value="2026-09-27T10:00:05+00:00"):
             self.handle = self.journal.reserve(**self.values)
 
