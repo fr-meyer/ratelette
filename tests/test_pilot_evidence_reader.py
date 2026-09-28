@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.evidence.workspace import EVIDENCE_WORKSPACE_SCHEMA
+from ratelette.trust import build_evidence_trust_report
 from ratelette.pilot_evidence_reader import (
     PilotEvidenceReadError, load_private_pilot_evidence_bundle,
 )
@@ -73,6 +74,9 @@ class PilotEvidenceReaderTests(unittest.TestCase):
         })
         self.assertFalse(snapshot.writes_enabled)
         self.assertFalse(snapshot.provider_writes_enabled)
+        self.assertTrue(build_evidence_trust_report(
+            bundle, reference_date="2026-06-20", max_evidence_age_days=0,
+        ).reviewable)
         bundle.ranges.clear()
         self.assertEqual(len(snapshot.bundle().ranges), 1)
         self.payloads["ranges.csv"] = b"changed"
