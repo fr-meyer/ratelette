@@ -20,3 +20,5 @@ returned result contains no provider body and grants no completion, retry,
 rollback or automation authority. The caller still needs immediate and
 downstream readback, immutable archive, verification and stop/recovery review.
 A failed journal read, stop write or receipt is left for manual reconciliation.
+A failed inspection after a send also returns only a bounded review category;
+it never calls the writer again or reclassifies the request as not-sent.

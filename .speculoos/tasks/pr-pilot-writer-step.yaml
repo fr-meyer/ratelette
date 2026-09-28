@@ -30,8 +30,8 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: none
-  rationale: PR number readback only updates Speculoos tracking; the writer step document was published in the prior commit.
+  status: updated
+  rationale: Writer step guidance now covers bounded post-send inspection failure.
 delivery_policy:
   mode: inherit_branch_policy
 github:
@@ -40,7 +40,7 @@ github:
   project_item: null
 evidence:
 - PR138 preflight stop and guarded closeout merged into dev at 6218a353e1cd51060163388065018206de3174b7
-- 518 GCP tests and Speculoos validation passed without provider network contact
+- 519 GCP tests and Speculoos validation passed without provider network contact
 - No runtime entrypoint or live pilot approval
 post_merge_expected:
   pull_request: 139

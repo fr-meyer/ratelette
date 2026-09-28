@@ -7,7 +7,7 @@ from typing import Any
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_dispatch import JournalBoundPriceLabsTransport
 from ratelette.pilot_gate_assembly import PreparedPilotGateReport
-from ratelette.pilot_journal import PilotExecutionJournal, _canonical
+from ratelette.pilot_journal import PilotExecutionJournal, PilotJournalError, _canonical
 from ratelette.pilot_reservation import PilotReservedIntent
 from ratelette.pricelabs_writer import (
     PriceLabsClearFinalPriceKeepMinMaxBatch, PriceLabsLiveWriteGate,
