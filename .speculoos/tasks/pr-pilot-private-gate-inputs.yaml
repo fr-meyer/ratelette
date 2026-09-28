@@ -46,9 +46,10 @@ github:
   project_item: null
 evidence:
 - PR131 archive lookup and metadata closeout are merged into dev at a78205b36cdae2d05ba3f131e17ec02c6da54287
-- Twelve focused synthetic cases and 466 combined GCP tests passed on the post-PR131 dev-based branch
+- Twelve focused synthetic cases and 467 combined GCP tests passed on the post-PR131 dev-based branch
 - No owner authentication, provider request, journal mutation, runtime entrypoint or live pilot
 - PR132 created as fr-meyer through the GCP broker
+- Hosted review found a raw filesystem-error escape; missing and unreadable path regressions now map to safe categories
 post_merge_expected:
   pull_request: 132
   base_branch: dev

@@ -77,7 +77,7 @@ def load_private_pilot_safety_report(
             raw = _private_file(root_fd, report_file)
         finally:
             os.close(root_fd)
-    except (PilotPackageError, TypeError, ValueError):
+    except (PilotPackageError, OSError, TypeError, ValueError):
         raise PilotSafetyReadError("safety-file-unsafe") from None
     try:
         report = _loads(raw)
