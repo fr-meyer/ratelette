@@ -2,10 +2,11 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-pilot-evidence-binding
-  status: review
-  pull_request: 126
-  branch: speculoos/pr-ratelette-pilot-binding-20260928
+  id: null
+  status: idle
+  pull_request: null
+  branch: null
+  vibe_task_id: null
 notes:
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
   - Local Speculoos metadata remains canonical; Vibe is a mirror/cockpit surface.

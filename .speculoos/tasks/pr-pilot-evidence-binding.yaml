@@ -1,6 +1,6 @@
 id: pr-pilot-evidence-binding
 title: Bind collected pilot evidence to sealed journal archive
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-binding-20260928
 summary: Preserve read-only collector route and clock provenance with before/after evidence in the private journal-bound archive.
 scope:
@@ -35,18 +35,27 @@ validation:
 - node --check scripts/openclaw-nowistay-readonly-call.mjs
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
+documentation_impact:
+  status: none
+  rationale: Post-merge metadata closeout only; no user-facing behavior or documentation change.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 126
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 41f747019610311670b3030d936b3277009b474b
 evidence:
 - Exact PR123, PR124 and PR125 owner-approved merges are present on dev at 77e5d8b0869eece667abf61ef759b2bf5dcef392
 - Workboard runner source card 4df4fea5-6fce-4ef7-9c32-b3cf539d3af3 claimed before GCP branch preparation
 - Unpublished combined GCP scratch checkout passed 433 tests; this PR narrows to archive provenance and binding without dispatch source
 - Narrow source-only branch passed 425 GCP tests, Python compilation, two Node syntax checks and diff check; no provider request or runtime change
 - PR126 created as fr-meyer through the approved user-authored broker lane; exact PR metadata now binds the review branch
+- 'PR #126 merged with merge commit 41f747019610311670b3030d936b3277009b474b'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 126
   base_branch: dev
