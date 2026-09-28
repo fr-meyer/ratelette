@@ -1,0 +1,51 @@
+id: pr-pilot-writer-step
+title: Connect reserved pilot writer to durable journal outcome
+status: review
+branch: speculoos/pr-ratelette-pilot-writer-step-20260928
+summary: Run the existing writer once against an exact reserved intent and seal a pre-transport refusal as not-sent.
+scope:
+- Verify reserved request, gate, plan hash and writer-boundary identities before the writer call
+- Seal a writer refusal as not-sent only when transport has not been entered
+- Return a bounded accepted-unverified result without provider body or completion authority
+out_of_scope:
+- Provider request during development, live pilot, owner-channel authentication or runtime wiring
+- Retry, rollback, automatic completion, schedule changes or December opening
+acceptance:
+- Synthetic acceptance records dispatch before fake send and returns accepted-unverified only
+- Synthetic preflight refusal records durable not-sent across restart
+- Uncertain transport and receipt failures never become not-sent or retryable
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_writer_step.py
+- tests/test_pilot_writer_step.py
+- docs/pilot-writer-step.md
+- .speculoos/tasks/pr-pilot-writer-step.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: New pilot writer step document explains the preflight stop and unresolved send boundary.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR138 preflight stop and guarded closeout merged into dev at 6218a353e1cd51060163388065018206de3174b7
+- Six synthetic writer-step tests passed on GCP without provider network contact
+- No runtime entrypoint or live pilot approval
+post_merge_expected:
+  pull_request: null
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-writer-step-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
