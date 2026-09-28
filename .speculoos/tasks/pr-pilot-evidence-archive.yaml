@@ -1,0 +1,71 @@
+id: pr-pilot-evidence-archive
+title: Private pilot evidence archive
+status: review
+branch: speculoos/pr-ratelette-pilot-archive-20260927
+summary: Retain immutable journal-bound before/after snapshots and recomputed reports in private Linux storage;
+  no provider transport or live integration.
+scope:
+- One sealed after-evidence packet per execution ID and approved plan
+- Freeze and retain supplied source/normalized snapshots, hashes, approved plan and journal records
+- Recompute readback and recovery reports without accepting caller certification
+- Reuse reviewed private Linux storage, reject replay/tampering/concurrent or partial storage, and bound JSON/record
+  capacity
+- Carry verified PR122 local metadata closeout into the next reviewed feature PR
+out_of_scope:
+- Trusted live provider collection and provenance authentication
+- Writer/CLI/cron/runtime integration and live pilot or recovery execution
+- Availability/minimum-stay changes, December opening, credentials, delivery
+- Automatic retention, deletion, retry, migration or rollback
+acceptance:
+- Exact full approved plan and immutable receipt/journal identity bind every packet
+- Input JSON copied and reports derived before persistence; unsafe extra controls remain blocked evidence
+- Private records fsync and never overwrite or free a failed reservation
+- One execution and plan cannot be archived twice in the same root, including competing processes
+- Reads verify full digest and journal/archive device-inode identities
+- Storage/schema/credential errors expose safe categories only; all execution/authenticity/completion authority
+  remains false
+write_paths:
+- src/ratelette/pilot_archive.py
+- tests/test_pilot_archive.py
+- docs/pilot-evidence-archive.md
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+- .speculoos/tasks/pr-pilot-evidence-archive.yaml
+- .speculoos/tasks/pr-pilot-execution-journal.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 123
+  issue: null
+  project_item: null
+evidence:
+- Owner approved all remaining Ratelette source preparation on GCP; exact PR122 merge approval consumed
+- PR122 dev merge 89bf0dd91f73023dee77e81927b7162e7824539f verified against approved tree; primary dirty/diverged
+  source preserved
+- Workboard card 485cdb17-6249-404a-b817-2d034ad861f9 claimed before implementation; depends on the completed journal
+  card
+- 27 focused synthetic archive tests passed on GCP; no provider calls, runtime change or delivery
+- 389 GCP tests and 27 focused archive tests passed; corrupt/deep JSON returns safe categories and record schema/authority
+  checks are explicit
+- PR123 created through the approved user-authored broker lane; canonical metadata now binds the actual PR before
+  final exact-head review
+- Complete 8-file review found historical Vibe notes truncated by YAML conversion of unquoted hash-prefixed numbers;
+  original base note block restored byte-for-byte while only active-task fields change
+- Directory enumeration regression confirms the existing locked context already maps filesystem failures to storage-error;
+  explicit local handling now preserves that safe archive contract independently, with no record created
+- Recognized credential policy now rejects conventional generic and provider-prefixed token/secret/access/session/key/header variants;
+  nested regression proves rejection before file creation and preserves benign counts/version metadata
+- Deterministic concurrent journal fault injection reproduced the stale-commit gap before the fix;
+  final comparison and durable archive write now share the journal lock, with pre-commit drift and in-commit contention regressions
+post_merge_expected:
+  pull_request: 123
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-archive-20260927
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false

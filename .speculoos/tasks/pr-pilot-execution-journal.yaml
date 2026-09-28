@@ -1,6 +1,6 @@
 id: pr-pilot-execution-journal
 title: Private one-date pilot execution evidence and recovery checks
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-journal-20260927
 summary: Record immutable approved intent and dispatch receipt, prevent replay, compare exact-scope provider observations
   and assess original-bound recovery evidence. No provider transport or runtime integration.
@@ -55,6 +55,9 @@ github:
   pull_request: 122
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: unavailable-not-verified
+  merge_commit: 89bf0dd91f73023dee77e81927b7162e7824539f
 evidence:
 - Franck repeatedly approved remaining Ratelette work; preparation remains on GCP
 - Independent source preparation while PR120 exact merge approval remains pending
@@ -85,7 +88,13 @@ evidence:
   listing-price row allowlists now reject unknown/restriction/write fields even when false/null
 - Reproduced the defect with 20 failing subcases before the fix; six regression tests cover verification, recovery
   and supported financial evidence, with 51 focused tests passing
-- 362 GCP tests, compilation, diff, documentation and private-data validation passed after the override-control fix
+- 362 GCP tests, compilation, diff, documentation and private-data validation passed after the override-control
+  fix
+- 'PR #122 merged with merge commit 89bf0dd91f73023dee77e81927b7162e7824539f'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
+- The installed no-Project-item closeout requires a Done sentinel; generated Project status was corrected before
+  publication because no live ProjectV2 item/status is verified
 post_merge_expected:
   pull_request: 122
   base_branch: dev
