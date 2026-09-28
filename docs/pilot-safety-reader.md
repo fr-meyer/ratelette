@@ -1,0 +1,11 @@
+# Private pilot safety report reader
+
+`load_private_pilot_safety_report` reads one bounded JSON report from a
+private directory through no-follow file descriptors. The caller must supply
+the expected report hash, plan ID and reference date through a separate trusted
+channel. The reader requires a reviewable, issue-free report using a valid
+safety policy and returns a frozen copy.
+
+The loader only checks local file integrity and exact references. It does not
+authenticate the caller's approval channel, create a live gate, reserve a
+journal, contact a provider, or grant retry or send authority.
