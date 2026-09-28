@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_safety_reader import (
@@ -96,6 +97,26 @@ class PilotSafetyReaderTests(unittest.TestCase):
         self.write(json.dumps(custom))
         with self.assertRaisesRegex(PilotSafetyReadError, "^safety-report-invalid$"):
             self.load(expected_report_hash=plan_hash(custom))
+
+    def test_missing_and_unreadable_paths_return_safe_file_error(self):
+        missing_root = self.root / "missing-private"
+        with self.assertRaisesRegex(PilotSafetyReadError, "^safety-file-unsafe$"):
+            self.load(root=missing_root)
+        self.path.unlink()
+        with self.assertRaisesRegex(PilotSafetyReadError, "^safety-file-unsafe$"):
+            self.load()
+        with patch(
+            "ratelette.pilot_safety_reader._private_root",
+            side_effect=PermissionError("private root path"),
+        ):
+            with self.assertRaisesRegex(PilotSafetyReadError, "^safety-file-unsafe$"):
+                self.load()
+        with patch(
+            "ratelette.pilot_safety_reader._private_file",
+            side_effect=PermissionError("private report path"),
+        ):
+            with self.assertRaisesRegex(PilotSafetyReadError, "^safety-file-unsafe$"):
+                self.load()
 
     def test_private_file_boundary_rejects_symlink_and_public_mode(self):
         other = Path(self.tmp.name) / "other.json"
