@@ -26,6 +26,9 @@ write_paths:
 - .speculoos/manifest.yaml
 - .speculoos/surfaces/github.yaml
 - .speculoos/surfaces/vibe-kanban.yaml
+documentation_impact:
+  status: none
+  rationale: This metadata-only follow-up binds the newly created PR number; the source contract documentation was updated in the preceding commit.
 validation:
 - PYTHONPATH=src python3 -m unittest discover -s tests
 - python3 -m compileall -q src tests
@@ -33,7 +36,7 @@ validation:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 125
   issue: null
   project_item: null
 evidence:
@@ -43,7 +46,7 @@ evidence:
 - Focused 76 pilot and 8 live-writer preflight tests passed; full 362-test GCP suite, compilation and diff checks passed
 - No provider call, credential/runtime/cron/delivery change or December opening
 post_merge_expected:
-  pull_request: null
+  pull_request: 125
   base_branch: dev
   head_branch: speculoos/pr-ratelette-pilot-approval-ref-20260928
   head_sha: merge-plan-exact-head
