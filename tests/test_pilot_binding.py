@@ -148,6 +148,32 @@ class PilotBindingTests(unittest.TestCase):
             )
         self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
 
+    def test_self_consistent_wrong_pricelabs_route_cannot_be_archived(self):
+        self.seal()
+        edits = (
+            ("endpoint", 0, {"endpoint": "https://untrusted.example/listings/demo"}),
+            ("method", 0, {"method": "POST"}),
+            ("query", 2, {"query": {"pms": "other"}}),
+            ("body", 1, {"body": {"listings": [{"pms": "other", "id": "demo"}]}}),
+            ("extra-field", 0, {"untrusted": True}),
+        )
+        for name, index, change in edits:
+            with self.subTest(name=name):
+                forged = self.packet(
+                    self.before,
+                    lambda packet: packet["provenance"]["pricelabs"][index].update(change),
+                )
+                with self.assertRaisesRegex(
+                    PilotArchiveError, "^collection-binding-invalid$"
+                ):
+                    archive_collected_pilot_pair(
+                        archive=self.archive, journal=self.journal, handle=self.handle,
+                        approved_plan=self.plan, before=forged, after=self.after,
+                    )
+                self.assertEqual(
+                    list((Path(self.tmp.name) / "archive").glob("archive_*.json")), []
+                )
+
     def test_not_sent_receipt_archives_blocked_evidence_without_retry(self):
         self.seal("not-sent")
         evidence = self.bind()

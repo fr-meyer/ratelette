@@ -9,9 +9,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from ratelette.approval_ledger import plan_hash
-from ratelette.pilot_collection import NS_ENDPOINT, NOWISTAY_READONLY_SERVER
+from ratelette.pilot_collection import (
+    NS_ENDPOINT, NOWISTAY_READONLY_SERVER, PL_ORIGIN, quote_path_part,
+)
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError,
     _canonical, _check_handle, _MAX_RECORD_BYTES,
@@ -133,11 +136,32 @@ def _assert_collection_binding(
                   "nowistay_state": normalized["nowistay_" + phase],
                   "override_state": normalized["override_" + phase]}
         previous = ns_completed
-        for receipt, field in zip(provenance["pricelabs"],
-                                  ("listing_detail", "listing_prices", "overrides")):
-            if (not isinstance(receipt, dict) or receipt.get("provider") != "pricelabs"
-                or receipt.get("http_status") != 200
-                or receipt.get("response_hash") != _collection_digest(source["pricelabs"][field])):
+        listing_path = "/listings/" + quote_path_part(expected_scope["listing_id"])
+        expected_pl = (
+            {"endpoint": PL_ORIGIN + listing_path, "method": "GET",
+             "query": None, "body": None},
+            {"endpoint": PL_ORIGIN + "/listing_prices", "method": "POST",
+             "query": None,
+             "body": {"listings": [{"pms": expected_scope["pms"],
+                                    "id": expected_scope["listing_id"]}]}},
+            {"endpoint": PL_ORIGIN + listing_path + "/overrides?"
+                         + urlencode({"pms": expected_scope["pms"]}), "method": "GET",
+             "query": {"pms": expected_scope["pms"]}, "body": None},
+        )
+        for receipt, field, route in zip(
+            provenance["pricelabs"],
+            ("listing_detail", "listing_prices", "overrides"), expected_pl,
+        ):
+            expected_receipt = {
+                "provider": "pricelabs", "origin_policy": "verified-https-no-redirect",
+                "http_status": 200, **route,
+            }
+            if (not isinstance(receipt, dict)
+                or set(receipt) != set(expected_receipt) | {
+                    "started_at", "completed_at", "response_hash"}
+                or any(receipt[key] != value for key, value in expected_receipt.items())
+                or receipt["response_hash"] != _collection_digest(
+                    source["pricelabs"][field])):
                 raise ValueError()
             receipt_start = _collection_time(receipt["started_at"])
             receipt_end = _collection_time(receipt["completed_at"])

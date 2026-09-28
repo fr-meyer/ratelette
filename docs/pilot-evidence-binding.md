@@ -26,7 +26,8 @@ trusted credential flow. The extended archive stores the four raw response
 bodies, normalized states and compact collection records containing route
 provenance, clocks and whole-record hashes. It reconstructs both complete
 collector packets from the saved fields and checks their hashes before
-persistence and on inspection. The Nowistay MCP helper records pinned
+persistence and on inspection. The archive pins each PriceLabs receipt to the approved listing, method,
+query and request body. The Nowistay MCP helper records pinned
 route/scope and clocks without an HTTP status or receipt response hash; the
 archive checks those fields and binds its saved response body through the
 collector's Nowistay snapshot hash. This is an internal integrity link, not
