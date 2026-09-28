@@ -1,0 +1,51 @@
+id: pr-pilot-private-package
+title: Load exact private pilot approval package
+status: review
+branch: speculoos/pr-ratelette-pilot-package-20260928
+summary: Read one exact owner-approved plan and ledger entry from a private GCP directory without granting send authority.
+scope:
+- Reject unsafe private roots, links, permissions, oversized files, duplicate keys and ambiguous ledger decisions
+- Bind one plan and approved ledger entry to externally supplied exact hashes and approver identity
+- Return frozen copies for a future trusted runner without creating approval or touching a provider
+out_of_scope:
+- Live pilot authorization, provider requests, journal reservation, runner/CLI/cron wiring or runtime rollout
+- Owner approval channel design, same-user compromise defense or production package deployment
+- Availability, minimum-stay, December opening, automatic retry or rollback
+acceptance:
+- Synthetic private package loads only when exact hashes and approver match
+- Tampering, duplicate decisions and unsafe storage fail closed with safe errors
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_package.py
+- tests/test_pilot_package.py
+- docs/pilot-package-loading.md
+- .speculoos/tasks/pr-pilot-private-package.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Added docs/pilot-package-loading.md to state the exact private loading boundary and external owner approval requirement.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR127 dispatch source and metadata closeout are merged into dev at 92b9634cdad38f995cecd85263ab89552d813670
+- GCP synthetic package tests passed 6 cases; combined suite passed 442 tests before branch preparation
+- No provider call, credential read, runtime change or live pilot
+post_merge_expected:
+  pull_request: null
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-package-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
