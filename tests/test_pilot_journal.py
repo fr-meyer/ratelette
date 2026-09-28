@@ -111,6 +111,19 @@ class PilotJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(PilotJournalError, "execution-consumed"):
             self.journal.start_dispatch(handle)
 
+    def test_no_send_stop_marker_survives_restart_and_blocks_dispatch(self):
+        handle = self.reserve()
+        self.journal.start_no_send_stop(handle)
+        reopened = PilotExecutionJournal(self.root)
+        self.assertEqual(reopened.inspect(handle)["phase"], "no-send-unresolved")
+        with self.assertRaisesRegex(PilotJournalError, "execution-consumed"):
+            reopened.start_dispatch(handle)
+        with self.assertRaisesRegex(PilotJournalError, "invalid-receipt"):
+            reopened.record_receipt(handle, outcome="accepted", http_status=200)
+        reopened.record_receipt(handle, outcome="not-sent")
+        self.assertEqual(reopened.inspect(handle)["phase"], "not-sent")
+        self.assertEqual(reopened.inspect(handle)["dispatch"]["kind"], "no-send-stop")
+
     def test_not_sent_refused_after_dispatch(self):
         handle = self.reserve()
         self.journal.start_dispatch(handle)
