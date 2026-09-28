@@ -1,6 +1,6 @@
 id: pr-pilot-after-evidence
 title: Collect and archive sealed pilot after evidence without send authority
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-after-evidence-20260928
 summary: Bind one read-only after observation to a sealed one-date journal execution or recover its already verified archive without rereading providers.
 scope:
@@ -33,19 +33,25 @@ validation:
 - git diff --check
 documentation_impact:
   status: none
-  rationale: This metadata commit follows the source commit that added read-only after-evidence documentation.
+  rationale: Post-merge closeout only updates Speculoos tracking; published after-evidence documentation is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 133
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 376e2a23f90ed3acad1befad2cc398af9a261c54
 evidence:
 - PR132 private gate input source and metadata closeout are merged into dev at 49b91fc31b88ceb5f6488f5f68aa85719b798176
 - Twelve focused synthetic cases and 479 combined GCP tests passed on the post-PR132 dev-based branch
 - No provider write, journal mutation, runtime entrypoint, live pilot or retry authority
 - PR133 created as fr-meyer through the GCP broker
 - Hosted review found a repeat-read window after archive failure; durable pre-read attempt marker and restart regressions close it
+- 'PR #133 merged with merge commit 376e2a23f90ed3acad1befad2cc398af9a261c54'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 133
   base_branch: dev
