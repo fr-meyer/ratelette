@@ -26,7 +26,10 @@ trusted credential flow. The extended archive stores the four raw response
 bodies, normalized states and compact collection records containing route
 provenance, clocks and whole-record hashes. It reconstructs both complete
 collector packets from the saved fields and checks their hashes before
-persistence and on inspection. This is an internal integrity link, not
+persistence and on inspection. The Nowistay MCP helper records pinned
+route/scope and clocks without an HTTP status or receipt response hash; the
+archive checks those fields and binds its saved response body through the
+collector's Nowistay snapshot hash. This is an internal integrity link, not
 independent provider authentication. The adapter does not authenticate an arbitrary caller-created
 `CollectedPilotEvidence` object, so it cannot stand alone as a live runner
 or an approval gate. The future runner must also bind the actual writer

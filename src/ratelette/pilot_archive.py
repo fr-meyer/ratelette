@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ratelette.approval_ledger import plan_hash
+from ratelette.pilot_collection import NS_ENDPOINT, NOWISTAY_READONLY_SERVER
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError,
     _canonical, _check_handle, _MAX_RECORD_BYTES,
@@ -105,8 +106,18 @@ def _assert_collection_binding(
             or len(provenance["pricelabs"]) != 3):
             raise ValueError()
         ns = provenance["nowistay"]
-        if (ns.get("provider") != "nowistay" or ns.get("mode") != "read-only"
-            or ns.get("writes_enabled") is not False):
+        expected_params = {"property_id": int(expected_scope["property_id"]),
+                           "start_date": dates[0], "end_date": dates[0]}
+        expected_ns = {
+            "provider": "nowistay", "endpoint": NS_ENDPOINT,
+            "server": NOWISTAY_READONLY_SERVER, "tool": "get_calendar_ari",
+            "params": expected_params, "mode": "read-only",
+            "writes_enabled": False, "origin_policy": "pinned-mcp-configuration",
+        }
+        if (set(ns) != set(expected_ns) | {"started_at", "completed_at"}
+            or any(ns[key] != value for key, value in expected_ns.items())
+            or ns["writes_enabled"] is not False
+            or type(ns["params"]["property_id"]) is not int):
             raise ValueError()
         ns_started = _collection_time(ns["started_at"])
         ns_completed = _collection_time(ns["completed_at"])
@@ -114,6 +125,10 @@ def _assert_collection_binding(
             raise ValueError()
         source = {"pricelabs": sources["pricelabs-" + phase],
                   "nowistay": sources["nowistay-" + phase]}
+        # The MCP helper records route/scope, not an HTTP status or response hash.
+        # Its source body is independently bound by the collector snapshot digest.
+        if meta["snapshot_hashes"]["nowistay"] != _collection_digest(source["nowistay"]):
+            raise ValueError()
         states = {"pricelabs_state": normalized["pricelabs_" + phase],
                   "nowistay_state": normalized["nowistay_" + phase],
                   "override_state": normalized["override_" + phase]}
