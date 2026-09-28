@@ -29,12 +29,14 @@ A synthetic test restarts after a successful fake transport response whose recei
 
 If the writer refuses during its read-only gate or preflight before calling
 the transport, the caller may invoke mark_not_sent() once on that same
-boundary. It durably records a terminal not-sent receipt without a dispatch
-marker or provider call. The caller must establish that the writer stopped
-before transport; this method cannot authenticate that cause. It consumes
-the boundary even if receipt storage fails. A writer retry, a new boundary
-against the sealed journal, or a later send under the same intent is blocked.
-A refusal after transport was entered cannot be relabeled not-sent.
+boundary. It first durably records a distinct no-send stop marker, then a
+terminal not-sent receipt. There is no transport dispatch marker or provider
+call. The caller must establish that the writer stopped before transport;
+this method cannot authenticate that cause. If receipt storage fails, the
+no-send marker survives restart as an unresolved stop and blocks dispatch.
+A writer retry, a new boundary against the stopped journal, or a later send
+under the same intent is blocked. A refusal after transport was entered
+cannot be relabeled not-sent.
 
 The boundary does not make the existing writer's gate checks unnecessary.
 It does not authenticate a ledger entry, write the after-snapshot destination,

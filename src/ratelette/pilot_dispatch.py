@@ -68,6 +68,10 @@ class JournalBoundPriceLabsTransport:
                 raise PilotDispatchError("journal-unavailable") from None
             if saved["phase"] != "reserved":
                 raise PilotDispatchError("journal-not-reserved")
+            try:
+                self.journal.start_no_send_stop(self.handle)
+            except (PilotJournalError, RecursionError):
+                raise PilotDispatchError("stop-marker-unresolved") from None
             self._receipt(outcome="not-sent", status=None)
         finally:
             self._lock.release()

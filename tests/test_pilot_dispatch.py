@@ -101,6 +101,7 @@ class PilotDispatchTests(unittest.TestCase):
 
         boundary.mark_not_sent()
         self.assertEqual(journal.inspect(handle)["phase"], "not-sent")
+        self.assertEqual(journal.inspect(handle)["dispatch"]["kind"], "no-send-stop")
         self.assertIsNone(journal.inspect(handle)["receipt"]["http_status"])
         self.assertEqual(probe.calls, [])
         with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
@@ -121,8 +122,16 @@ class PilotDispatchTests(unittest.TestCase):
                 boundary.mark_not_sent()
         self.assertNotIn("PRIVATE", str(raised.exception))
         self.assertEqual(probe.calls, [])
+        restarted_journal = PilotExecutionJournal(journal.root)
+        self.assertEqual(
+            restarted_journal.inspect(handle)["phase"], "no-send-unresolved")
+        reopened = JournalBoundPriceLabsTransport(
+            journal=restarted_journal, handle=handle, delegate=probe)
+        with self.assertRaisesRegex(PilotDispatchError, "^journal-not-reserved$"):
+            reopened.request(*args, **kwargs)
         with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
             boundary.request(*args, **kwargs)
+        self.assertEqual(probe.calls, [])
 
     def test_type_substitutions_never_match_sealed_request(self):
         for field, replacement in (("update_children", 0), ("min_price", 130.0)):
