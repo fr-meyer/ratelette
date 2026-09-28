@@ -35,6 +35,7 @@ class PilotSafetyReadError(ValueError):
 class PrivatePilotSafetyReport:
     _report_json: bytes
     report_hash: str
+    bound_plan_hash: str
     plan_id: str
     reference_date: str
     writes_enabled: bool = False
@@ -47,7 +48,7 @@ class PrivatePilotSafetyReport:
 
 def load_private_pilot_safety_report(
     *, root: str | Path, report_file: str,
-    expected_report_hash: str, expected_plan_id: str,
+    expected_report_hash: str, expected_plan_hash: str, expected_plan_id: str,
     expected_reference_date: str,
 ) -> PrivatePilotSafetyReport:
     """Require exact external references and private descriptor-anchored storage.
@@ -58,6 +59,8 @@ def load_private_pilot_safety_report(
     if (
         type(expected_report_hash) is not str
         or not _HASH.fullmatch(expected_report_hash)
+        or type(expected_plan_hash) is not str
+        or not _HASH.fullmatch(expected_plan_hash)
         or type(expected_plan_id) is not str
         or not expected_plan_id.strip()
         or type(expected_reference_date) is not str
@@ -105,7 +108,8 @@ def load_private_pilot_safety_report(
             report, sort_keys=True, separators=(",", ":"), allow_nan=False,
         ).encode("utf-8")
         return PrivatePilotSafetyReport(
-            frozen, expected_report_hash, expected_plan_id, expected_reference_date,
+            frozen, expected_report_hash, expected_plan_hash,
+            expected_plan_id, expected_reference_date,
         )
     except (UnicodeError, ValueError, TypeError, OverflowError, RecursionError, InvalidOperation):
         raise PilotSafetyReadError("safety-report-invalid") from None
