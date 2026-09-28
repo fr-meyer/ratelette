@@ -38,6 +38,61 @@ class PilotAfterEvidenceResult:
     automation_ready: bool = False
 
 
+@dataclass(frozen=True)
+class PilotAfterRestartAssessment:
+    status: str
+    journal_phase: str
+    evidence_handle: PilotEvidenceHandle | None = None
+    attempt_recorded: bool = False
+    manual_review_required: bool = True
+    writes_enabled: bool = False
+    provider_writes_enabled: bool = False
+    source_authentication_proven: bool = False
+    automatic_retry_allowed: bool = False
+    rollback_authorized: bool = False
+    live_pilot_complete: bool = False
+    automation_ready: bool = False
+
+
+def assess_pilot_after_restart(
+    *, archive: PilotEvidenceArchive, journal: PilotExecutionJournal,
+    handle: PilotExecutionHandle,
+) -> PilotAfterRestartAssessment:
+    """Classify local after evidence after a crash without provider contact.
+
+    A missing marker or archive never proves that transport was not sent, that
+    collection did not start, or that another read or write is safe. Every
+    outcome requires manual review and grants no execution authority.
+    """
+    if (type(archive) is not PilotEvidenceArchive
+        or type(journal) is not PilotExecutionJournal
+        or type(handle) is not PilotExecutionHandle):
+        raise PilotAfterEvidenceError("after-restart-input-invalid")
+    try:
+        saved = journal.inspect(handle)
+    except Exception:
+        raise PilotAfterEvidenceError("after-restart-journal-unresolved") from None
+    phase = saved["phase"]
+    if phase not in _TERMINAL or saved["receipt"] is None:
+        return PilotAfterRestartAssessment(
+            status="journal-unsealed", journal_phase=phase)
+    try:
+        evidence, attempted = archive.read_after_attempt_state(
+            journal=journal, execution=handle)
+    except Exception:
+        raise PilotAfterEvidenceError("after-restart-archive-blocked") from None
+    if evidence is not None:
+        return PilotAfterRestartAssessment(
+            status="archived-after-evidence", journal_phase=phase,
+            evidence_handle=evidence, attempt_recorded=attempted)
+    if attempted:
+        return PilotAfterRestartAssessment(
+            status="attempt-unresolved", journal_phase=phase,
+            attempt_recorded=True)
+    return PilotAfterRestartAssessment(
+        status="no-local-after-evidence", journal_phase=phase)
+
+
 def collect_and_archive_pilot_after(
     *, collector: GcpPilotEvidenceCollector, archive: PilotEvidenceArchive,
     journal: PilotExecutionJournal, handle: PilotExecutionHandle,

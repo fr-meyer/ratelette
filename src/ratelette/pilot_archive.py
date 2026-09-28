@@ -467,6 +467,60 @@ class PilotEvidenceArchive:
         except PilotJournalError as exc:
             raise PilotArchiveError(exc.code) from None
 
+    def read_after_attempt_state(
+        self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
+    ) -> tuple[PilotEvidenceHandle | None, bool]:
+        """Read sealed archive and attempt marker together without write authority."""
+        saved = self._journal(journal, execution)
+        self._separate_root(journal)
+        try:
+            with self._storage._locked() as root_fd:
+                marker = self._storage._read(
+                    root_fd, "after_attempt_" + execution.execution_id + ".json",
+                    optional=True)
+                if marker is not None:
+                    expected = {
+                        "schema_version": SCHEMA, "kind": "after-collection-attempt",
+                        "execution_id": execution.execution_id,
+                        "plan_hash": execution.plan_hash,
+                        "intent_hash": execution.intent_hash,
+                        "journal_records_hash": _digest(saved),
+                        "journal_storage_identity": list(journal._root_identity),
+                        "archive_storage_identity": list(self._storage._root_identity),
+                    }
+                    try:
+                        stamp = datetime.fromisoformat(marker["recorded_at"])
+                        if (set(marker) != set(expected) | {"recorded_at"}
+                            or _canonical(marker) != _canonical(
+                                {**expected, "recorded_at": marker["recorded_at"]})
+                            or stamp.tzinfo is None or stamp.utcoffset() is None):
+                            raise ValueError()
+                    except (KeyError, TypeError, ValueError, OverflowError):
+                        raise PilotArchiveError("after-attempt-invalid") from None
+                archive_name = "archive_" + execution.execution_id + ".json"
+                evidence = None
+                if self._storage._read(root_fd, archive_name, optional=True) is not None:
+                    record, evidence = self._read_record(root_fd, archive_name)
+                    if (evidence.execution_id != execution.execution_id
+                        or evidence.plan_hash != execution.plan_hash
+                        or evidence.intent_hash != execution.intent_hash
+                        or record["journal_records"] != saved
+                        or record["journal_storage_identity"] != list(journal._root_identity)
+                        or record.get("collection_records") is None):
+                        raise PilotArchiveError("journal-binding-mismatch")
+                    # This archive can only arise from the after collector, which
+                    # commits the attempt marker before observing providers.
+                    if (marker is None
+                        or stamp > datetime.fromisoformat(record["recorded_at"])):
+                        raise PilotArchiveError("after-attempt-invalid")
+                with journal._locked() as journal_fd:
+                    current = journal._records(journal_fd, execution)
+                    if current != (saved["intent"], saved["dispatch"], saved["receipt"]):
+                        raise PilotArchiveError("journal-binding-mismatch")
+                return evidence, marker is not None
+        except PilotJournalError as exc:
+            raise PilotArchiveError(exc.code) from None
+
     def find_sealed_handle(
         self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
     ) -> PilotEvidenceHandle | None:
