@@ -1,0 +1,53 @@
+id: pr-pilot-gate-assembly
+title: Assemble one-date pilot gate report from frozen before evidence
+status: review
+branch: speculoos/pr-ratelette-pilot-gate-assembly-20260928
+summary: Assemble an in-memory live gate report from a checked one-date package and before observation without granting send authority.
+scope:
+- Reuse before-admission validation to bind exact plan, min/max request and collector packet
+- Require trusted safety and evidence bundle inputs with matching listing/property and same-day freshness
+- Feed normalized states from the frozen packet into the existing live gate builder
+- Return a frozen report with all execution and recovery authority flags false
+out_of_scope:
+- Owner-channel authentication, safety/evidence file loading or provider-origin proof
+- Live write gate creation, journal reservation, provider request, after collection or runtime wiring
+- Live pilot, availability/min-stay/December opening, automatic retry or rollback
+acceptance:
+- Synthetic exact inputs build a ready, immutable-copy report without new provider calls
+- Blocked safety, wrong property and missing/stale evidence fail closed with safe errors
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_gate_assembly.py
+- tests/test_pilot_gate_assembly.py
+- docs/pilot-gate-assembly.md
+- .speculoos/tasks/pr-pilot-gate-assembly.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: This commit only binds PR130 in Speculoos metadata; documentation was added in the preceding source commit.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 130
+  issue: null
+  project_item: null
+evidence:
+- PR129 before-admission source and metadata closeout are merged into dev at 9fc98f36edca8714ca630a98a1190f7b373f7ed3
+- Three focused synthetic cases and 450 combined GCP tests passed before branch publication
+- No write gate, journal reservation, provider send, runtime entrypoint or live pilot
+- PR130 created as fr-meyer through the GCP broker
+post_merge_expected:
+  pull_request: 130
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-gate-assembly-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false

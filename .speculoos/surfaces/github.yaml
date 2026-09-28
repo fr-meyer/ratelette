@@ -14,7 +14,11 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task: null
+current_task:
+  id: pr-pilot-gate-assembly
+  status: review
+  pull_request: 130
+  branch: speculoos/pr-ratelette-pilot-gate-assembly-20260928
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
