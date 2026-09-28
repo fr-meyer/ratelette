@@ -88,6 +88,11 @@ class PilotSafetyReaderTests(unittest.TestCase):
         self.write(json.dumps(custom))
         with self.assertRaisesRegex(PilotSafetyReadError, "^safety-report-invalid$"):
             self.load(expected_report_hash=plan_hash(custom))
+        custom["policy"] = PlanSafetyPolicy().as_dict()
+        custom["policy"]["max_delta_percent"] = "NaN"
+        self.write(json.dumps(custom))
+        with self.assertRaisesRegex(PilotSafetyReadError, "^safety-report-invalid$"):
+            self.load(expected_report_hash=plan_hash(custom))
 
     def test_private_file_boundary_rejects_symlink_and_public_mode(self):
         other = Path(self.tmp.name) / "other.json"
