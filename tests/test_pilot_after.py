@@ -9,7 +9,7 @@ from ratelette.pilot_after import (
     PilotAfterEvidenceError, collect_and_archive_pilot_after,
 )
 from ratelette.pilot_collection import PilotCollectionError, CollectedPilotEvidence, _canonical
-from ratelette.pilot_archive import PilotEvidenceArchive
+from ratelette.pilot_archive import PilotArchiveError, PilotEvidenceArchive
 
 
 class PilotAfterEvidenceTests(unittest.TestCase):
@@ -145,6 +145,42 @@ class PilotAfterEvidenceTests(unittest.TestCase):
                                         "^after-archive-blocked$"):
                 self.capture()
         self.assertEqual(self.archive_file().read_text(), '{"record":')
+
+    def test_archive_failure_after_read_blocks_all_later_provider_reads(self):
+        self.seal()
+        calls_before = len(self.fixture.fixture.opener.calls)
+        with patch("ratelette.pilot_after.archive_collected_pilot_pair",
+                   side_effect=PilotArchiveError("PRIVATE_ARCHIVE_DETAIL")):
+            with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                        "^after-archive-blocked$") as raised:
+                self.capture()
+        self.assertNotIn("PRIVATE_ARCHIVE_DETAIL", str(raised.exception))
+        self.assertEqual(len(self.fixture.fixture.opener.calls), calls_before + 3)
+        self.assertFalse(self.archive_file().exists())
+        marker = self.fixture.archive.root / (
+            "after_attempt_" + self.fixture.handle.execution_id + ".json")
+        self.assertTrue(marker.is_file())
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+        reopened = PilotEvidenceArchive(self.fixture.archive.root)
+        with patch.object(self.collector, "collect",
+                          side_effect=AssertionError("unexpected provider read")):
+            with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                        "^after-archive-blocked$"):
+                self.capture(archive=reopened)
+        self.assertEqual(len(self.fixture.fixture.opener.calls), calls_before + 3)
+
+    def test_failed_first_read_still_consumes_attempt_until_manual_review(self):
+        self.seal()
+        with patch.object(self.collector, "collect",
+                          side_effect=PilotCollectionError("unavailable")):
+            with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                        "^after-collection-unavailable$"):
+                self.capture()
+        with patch.object(self.collector, "collect",
+                          side_effect=AssertionError("unexpected provider read")):
+            with self.assertRaisesRegex(PilotAfterEvidenceError,
+                                        "^after-archive-blocked$"):
+                self.capture()
 
     def test_not_sent_receipt_still_archives_blocked_evidence_without_retry(self):
         self.seal("not-sent")
