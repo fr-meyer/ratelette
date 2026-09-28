@@ -9,8 +9,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from ratelette.approval_ledger import plan_hash
+from ratelette.pilot_collection import (
+    NS_ENDPOINT, NOWISTAY_READONLY_SERVER, PL_ORIGIN, quote_path_part,
+)
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError,
     _canonical, _check_handle, _MAX_RECORD_BYTES,
@@ -34,6 +38,156 @@ _SECRET_SUFFIXES = ("authorization", "authorizationheader", "credential", "crede
 _AUTHORITY = ("writes_enabled", "provider_writes_enabled", "rollback_authorized",
               "automatic_rollback_allowed", "automatic_retry_allowed",
               "live_pilot_complete", "automation_ready", "source_authentication_proven")
+
+_COLLECTION_META = {"schema_version", "mode", "phase", "scope",
+                    "collection_started_at", "collection_completed_at",
+                    "provenance", "snapshot_hashes", "record_hash"}
+_COLLECTION_HASHES = {"pricelabs", "nowistay", "pricelabs_state",
+                      "nowistay_state", "override_state"}
+_COLLECTION_FALSE = ("writes_enabled", "provider_writes_enabled",
+                     "source_authentication_proven", "live_pilot_complete",
+                     "automatic_retry_allowed", "rollback_authorized",
+                     "automation_ready")
+
+
+def _collection_digest(value: Any) -> str:
+    # The collector uses ensure_ascii=False; the journal/archive JSON does not.
+    data = json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _collection_time(value: Any) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError()
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
+        raise ValueError()
+    return stamp
+
+
+def _assert_collection_binding(
+    metadata: Any, normalized: dict[str, Any], sources: dict[str, Any],
+    approved_plan: dict[str, Any], saved: dict[str, Any],
+) -> None:
+    """Rebuild each collector packet from stored data and verify its exact hash."""
+    if not isinstance(metadata, dict) or set(metadata) != {"before", "after"}:
+        raise ValueError()
+    intent = saved["intent"]
+    intent_scope = intent["scope"]
+    dates = intent_scope["exact_dates"]
+    verification_scope = approved_plan["pilot_verification_scope"]
+    if (not isinstance(dates, list) or len(dates) != 1
+        or verification_scope["price_basis"] != "nightly"):
+        raise ValueError()
+    expected_scope = {
+        "listing_id": intent_scope["listing_id"], "pms": intent_scope["pms"],
+        "property_id": verification_scope["property_id"],
+        "currency": intent["request"]["body"]["overrides"][0]["currency"],
+        "stay_date": dates[0],
+    }
+    times = {}
+    for phase in ("before", "after"):
+        meta = metadata[phase]
+        if (not isinstance(meta, dict) or set(meta) != _COLLECTION_META
+            or meta["schema_version"] != "ratelette.pilot_collection/v1"
+            or meta["mode"] != "read-only" or meta["phase"] != phase
+            or meta["scope"] != expected_scope
+            or not isinstance(meta["record_hash"], str)
+            or not _HASH.fullmatch(meta["record_hash"])
+            or not isinstance(meta["snapshot_hashes"], dict)
+            or set(meta["snapshot_hashes"]) != _COLLECTION_HASHES):
+            raise ValueError()
+        started = _collection_time(meta["collection_started_at"])
+        completed = _collection_time(meta["collection_completed_at"])
+        if started > completed:
+            raise ValueError()
+        provenance = meta["provenance"]
+        if (not isinstance(provenance, dict) or set(provenance) != {"pricelabs", "nowistay"}
+            or not isinstance(provenance["nowistay"], dict)
+            or not isinstance(provenance["pricelabs"], list)
+            or len(provenance["pricelabs"]) != 3):
+            raise ValueError()
+        ns = provenance["nowistay"]
+        expected_params = {"property_id": int(expected_scope["property_id"]),
+                           "start_date": dates[0], "end_date": dates[0]}
+        expected_ns = {
+            "provider": "nowistay", "endpoint": NS_ENDPOINT,
+            "server": NOWISTAY_READONLY_SERVER, "tool": "get_calendar_ari",
+            "params": expected_params, "mode": "read-only",
+            "writes_enabled": False, "origin_policy": "pinned-mcp-configuration",
+        }
+        if (set(ns) != set(expected_ns) | {"started_at", "completed_at"}
+            or any(ns[key] != value for key, value in expected_ns.items())
+            or ns["writes_enabled"] is not False
+            or type(ns["params"]["property_id"]) is not int):
+            raise ValueError()
+        ns_started = _collection_time(ns["started_at"])
+        ns_completed = _collection_time(ns["completed_at"])
+        if not started <= ns_started <= ns_completed <= completed:
+            raise ValueError()
+        source = {"pricelabs": sources["pricelabs-" + phase],
+                  "nowistay": sources["nowistay-" + phase]}
+        # The MCP helper records route/scope, not an HTTP status or response hash.
+        # Its source body is independently bound by the collector snapshot digest.
+        if meta["snapshot_hashes"]["nowistay"] != _collection_digest(source["nowistay"]):
+            raise ValueError()
+        states = {"pricelabs_state": normalized["pricelabs_" + phase],
+                  "nowistay_state": normalized["nowistay_" + phase],
+                  "override_state": normalized["override_" + phase]}
+        previous = ns_completed
+        listing_path = "/listings/" + quote_path_part(expected_scope["listing_id"])
+        expected_pl = (
+            {"endpoint": PL_ORIGIN + listing_path, "method": "GET",
+             "query": None, "body": None},
+            {"endpoint": PL_ORIGIN + "/listing_prices", "method": "POST",
+             "query": None,
+             "body": {"listings": [{"pms": expected_scope["pms"],
+                                    "id": expected_scope["listing_id"]}]}},
+            {"endpoint": PL_ORIGIN + listing_path + "/overrides?"
+                         + urlencode({"pms": expected_scope["pms"]}), "method": "GET",
+             "query": {"pms": expected_scope["pms"]}, "body": None},
+        )
+        for receipt, field, route in zip(
+            provenance["pricelabs"],
+            ("listing_detail", "listing_prices", "overrides"), expected_pl,
+        ):
+            expected_receipt = {
+                "provider": "pricelabs", "origin_policy": "verified-https-no-redirect",
+                "http_status": 200, **route,
+            }
+            if (not isinstance(receipt, dict)
+                or set(receipt) != set(expected_receipt) | {
+                    "started_at", "completed_at", "response_hash"}
+                or any(receipt[key] != value for key, value in expected_receipt.items())
+                or receipt["response_hash"] != _collection_digest(
+                    source["pricelabs"][field])):
+                raise ValueError()
+            receipt_start = _collection_time(receipt["started_at"])
+            receipt_end = _collection_time(receipt["completed_at"])
+            if not previous <= receipt_start <= receipt_end <= completed:
+                raise ValueError()
+            previous = receipt_end
+        for state in states.values():
+            observed = _collection_time(state["observed_at"])
+            if not started <= observed <= completed:
+                raise ValueError()
+        expected_hashes = {key: _collection_digest(value)
+                           for key, value in {**source, **states}.items()}
+        if meta["snapshot_hashes"] != expected_hashes:
+            raise ValueError()
+        rebuilt = {key: meta[key] for key in _COLLECTION_META - {"record_hash"}}
+        rebuilt.update(states, source_snapshots=source)
+        rebuilt.update({key: False for key in _COLLECTION_FALSE})
+        if _collection_digest(rebuilt) != meta["record_hash"]:
+            raise ValueError()
+        times[phase] = (started, completed)
+    dispatch, receipt = saved["dispatch"], saved["receipt"]
+    boundary = _collection_time(dispatch["recorded_at"]) if dispatch else _collection_time(receipt["recorded_at"])
+    receipt_at = _collection_time(receipt["recorded_at"])
+    if not (times["before"][1] <= boundary <= receipt_at <= times["after"][0]):
+        raise ValueError()
+
 
 
 class PilotArchiveError(ValueError):
@@ -136,8 +290,14 @@ class PilotEvidenceArchive:
                         "journal_records", "journal_records_hash", "journal_storage_identity",
                         "archive_storage_identity", "approved_plan", "normalized_snapshots",
                         "source_snapshots", "snapshot_hashes", "verification", "recovery"} | set(_AUTHORITY)
-            if not isinstance(record, dict) or set(record) != required or record["schema_version"] != SCHEMA:
+            if (not isinstance(record, dict)
+                or set(record) not in (required, required | {"collection_records"})
+                or record["schema_version"] != SCHEMA):
                 raise ValueError()
+            if record.get("collection_records") is not None:
+                _assert_collection_binding(
+                    record["collection_records"], record["normalized_snapshots"],
+                    record["source_snapshots"], record["approved_plan"], record["journal_records"])
             stamp = datetime.fromisoformat(record["recorded_at"])
             if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError()
@@ -171,6 +331,7 @@ class PilotEvidenceArchive:
         nowistay_before: dict[str, Any], pricelabs_after: dict[str, Any],
         nowistay_after: dict[str, Any], override_before: dict[str, Any],
         override_after: dict[str, Any], source_snapshots: dict[str, Any],
+        collection_records: dict[str, Any] | None = None,
     ) -> PilotEvidenceHandle:
         """Freeze inputs and recompute reports; retain blocked evidence too.
 
@@ -184,15 +345,23 @@ class PilotEvidenceArchive:
             "nowistay_before": nowistay_before, "pricelabs_after": pricelabs_after,
             "nowistay_after": nowistay_after, "override_before": override_before,
             "override_after": override_after, "source_snapshots": source_snapshots,
+            "collection_records": collection_records,
         })
         if (not isinstance(inputs["approved_plan"], dict)
             or plan_hash(inputs["approved_plan"]) != handle.plan_hash):
             raise PilotArchiveError("approved-plan-mismatch")
+        collection_records = inputs.pop("collection_records")
         raw = inputs.pop("source_snapshots")
         if (not isinstance(raw, dict) or set(raw) != _SOURCE_NAMES
             or any(not isinstance(value, (dict, list)) or not value for value in raw.values())):
             raise PilotArchiveError("source-snapshots-incomplete")
         normalized = {key: value for key, value in inputs.items() if key != "approved_plan"}
+        if collection_records is not None:
+            try:
+                _assert_collection_binding(collection_records, normalized, raw,
+                                           inputs["approved_plan"], saved)
+            except (KeyError, TypeError, ValueError, IndexError, OverflowError, RecursionError):
+                raise PilotArchiveError("collection-binding-invalid") from None
         verification_inputs = {key: value for key, value in inputs.items() if key != "override_before"}
         verification = build_pilot_readback_report(journal=journal, handle=handle, **verification_inputs)
         recovery = build_pilot_recovery_assessment(journal=journal, handle=handle, **inputs)
@@ -206,7 +375,7 @@ class PilotEvidenceArchive:
             "archive_storage_identity": list(self._storage._root_identity),
             "journal_records_hash": _digest(saved),
             "approved_plan": inputs["approved_plan"], "normalized_snapshots": normalized,
-            "source_snapshots": raw,
+            "source_snapshots": raw, "collection_records": collection_records,
             "snapshot_hashes": {**{key: _digest(value) for key, value in normalized.items()},
                                 **{"source:" + key: _digest(value) for key, value in raw.items()}},
             "verification": verification, "recovery": recovery,

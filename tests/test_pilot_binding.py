@@ -1,0 +1,217 @@
+"""Cross-component synthetic proof for collector, journal and archive."""
+import copy
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import test_pilot_collection as collection_fixtures
+from ratelette.approval_ledger import approval_entry_from_plan, plan_hash
+from ratelette.pilot_archive import PilotArchiveError, PilotEvidenceArchive
+from ratelette.pilot_binding import PilotBindingError, _collection_record, archive_collected_pilot_pair
+from ratelette.pilot_collection import CollectedPilotEvidence, _canonical
+from ratelette.pilot_journal import PilotExecutionJournal
+from ratelette.pricelabs_writer import (
+    PriceLabsClearFinalPriceKeepMinMaxBatch,
+    PriceLabsClearFinalPriceKeepMinMaxOverride,
+    PriceLabsLiveWriteGate,
+)
+
+
+class PilotBindingTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = collection_fixtures.PilotCollectionTests(methodName="runTest")
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.tmp = tempfile.TemporaryDirectory(prefix="ratelette-pilot-binding-")
+        self.addCleanup(self.tmp.cleanup)
+        self.before = self.fixture.collect("before")
+        self.batch = PriceLabsClearFinalPriceKeepMinMaxBatch(
+            listing_id="demo", pms="channex",
+            overrides=[PriceLabsClearFinalPriceKeepMinMaxOverride(
+                date="2026-11-21", currency="EUR", min_price="130",
+                max_price="305", reason="approved synthetic pilot")],
+        )
+        request = {"method": "POST", "path": self.batch.path(), "body": self.batch.as_body()}
+        request_hash = hashlib.sha256(_canonical(request)).hexdigest()
+        self.plan = {
+            "id": "synthetic-plan", "mode": "review-only", "writes_enabled": False,
+            "approval_status": "reviewable", "approval_blockers": [],
+            "changes": [{"listing_id": "demo", "stay_date": "2026-11-21",
+                         "currency": "EUR", "local_min": "130", "local_max": "305"}],
+            "pilot_scope": {
+                "provider": "pricelabs", "listing_id": "demo", "pms": "channex",
+                "exact_dates": ["2026-11-21"], "max_dates": 1,
+                "request_hash": request_hash, "after_snapshot_path": "private/after.json",
+            },
+            "pilot_verification_scope": {"property_id": "987654", "price_basis": "nightly"},
+        }
+        self.entry = approval_entry_from_plan(
+            self.plan, approver="Synthetic", decision="approved",
+            decided_at="2026-09-28T00:00:00Z", evidence_refs=["synthetic/before"],
+        )
+        self.gate = PriceLabsLiveWriteGate(
+            live_write_approved=True, approved_by="Synthetic",
+            approval_reference="approval-ledger:" + plan_hash(self.plan),
+            approved_at=self.entry.decided_at, plan_id=self.plan["id"],
+            plan_hash=plan_hash(self.plan), execution_id="synthetic-binding",
+            after_snapshot_path="private/after.json", exact_dates=self.batch.dates(),
+        )
+        self.journal = PilotExecutionJournal(Path(self.tmp.name) / "journal")
+        self.handle = self.journal.reserve(
+            batch=self.batch, gate=self.gate, approved_plan=self.plan, approval_entry=self.entry,
+        )
+        self.archive = PilotEvidenceArchive(Path(self.tmp.name) / "archive")
+
+    def seal(self, outcome="accepted"):
+        if outcome != "not-sent":
+            self.journal.start_dispatch(self.handle)
+        self.journal.record_receipt(
+            self.handle, outcome=outcome, http_status=200 if outcome == "accepted" else None,
+        )
+        self.after = self.fixture.collect("after")
+
+    def bind(self, **changes):
+        return archive_collected_pilot_pair(
+            archive=self.archive, journal=self.journal, handle=self.handle,
+            approved_plan=self.plan, before=self.before, after=self.after, **changes,
+        )
+
+    def packet(self, original, edit):
+        payload = copy.deepcopy(original.as_dict())
+        edit(payload)
+        return CollectedPilotEvidence(_canonical(payload))
+
+    def test_synthetic_collector_pair_is_privately_archived_without_authority(self):
+        self.seal()
+        evidence = self.bind()
+        reopened = PilotEvidenceArchive(Path(self.tmp.name) / "archive")
+        stored = reopened.inspect(journal=self.journal, handle=evidence)
+        self.assertEqual(stored["execution_id"], self.handle.execution_id)
+        self.assertEqual(len(stored["snapshot_hashes"]), 10)
+        self.assertEqual(stored["collection_records"]["before"]["record_hash"],
+                         self.before.record_hash)
+        self.assertEqual(stored["collection_records"]["after"]["record_hash"],
+                         self.after.record_hash)
+        self.assertEqual(stored["collection_records"]["before"]["provenance"],
+                         self.before.as_dict()["provenance"])
+        self.assertEqual(stored["source_snapshots"]["nowistay-before"],
+                         self.before.as_dict()["source_snapshots"]["nowistay"])
+        self.assertEqual(stored["source_snapshots"]["pricelabs-after"],
+                         self.after.as_dict()["source_snapshots"]["pricelabs"])
+        self.assertEqual(stored["verification"]["blocking_codes"], ["before-price-basis-mismatch"])
+        for flag in ("writes_enabled", "provider_writes_enabled",
+                     "source_authentication_proven", "automatic_retry_allowed",
+                     "rollback_authorized", "live_pilot_complete", "automation_ready"):
+            self.assertIs(stored[flag], False)
+        self.assertEqual((Path(self.tmp.name) / "archive").stat().st_mode & 0o777, 0o700)
+
+    def test_archive_refuses_collection_provenance_not_bound_to_saved_bodies(self):
+        self.seal()
+        before, after = self.before.as_dict(), self.after.as_dict()
+        metadata = {
+            "before": _collection_record(before, self.before.record_hash),
+            "after": _collection_record(after, self.after.record_hash),
+        }
+        metadata["before"]["record_hash"] = "0" * 64
+        with self.assertRaisesRegex(PilotArchiveError, "^collection-binding-invalid$"):
+            self.archive.store_after(
+                journal=self.journal, handle=self.handle, approved_plan=self.plan,
+                pricelabs_before=before["pricelabs_state"],
+                nowistay_before=before["nowistay_state"],
+                override_before=before["override_state"],
+                pricelabs_after=after["pricelabs_state"],
+                nowistay_after=after["nowistay_state"],
+                override_after=after["override_state"],
+                source_snapshots={
+                    "pricelabs-before": before["source_snapshots"]["pricelabs"],
+                    "nowistay-before": before["source_snapshots"]["nowistay"],
+                    "pricelabs-after": after["source_snapshots"]["pricelabs"],
+                    "nowistay-after": after["source_snapshots"]["nowistay"],
+                },
+                collection_records=metadata,
+            )
+        self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
+
+    def test_self_consistent_wrong_nowistay_route_cannot_be_archived(self):
+        self.seal()
+        forged = self.packet(
+            self.before,
+            lambda packet: packet["provenance"]["nowistay"].update(
+                endpoint="https://untrusted.example/mcp"),
+        )
+        with self.assertRaisesRegex(PilotArchiveError, "^collection-binding-invalid$"):
+            archive_collected_pilot_pair(
+                archive=self.archive, journal=self.journal, handle=self.handle,
+                approved_plan=self.plan, before=forged, after=self.after,
+            )
+        self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
+
+    def test_self_consistent_wrong_pricelabs_route_cannot_be_archived(self):
+        self.seal()
+        edits = (
+            ("endpoint", 0, {"endpoint": "https://untrusted.example/listings/demo"}),
+            ("method", 0, {"method": "POST"}),
+            ("query", 2, {"query": {"pms": "other"}}),
+            ("body", 1, {"body": {"listings": [{"pms": "other", "id": "demo"}]}}),
+            ("extra-field", 0, {"untrusted": True}),
+        )
+        for name, index, change in edits:
+            with self.subTest(name=name):
+                forged = self.packet(
+                    self.before,
+                    lambda packet: packet["provenance"]["pricelabs"][index].update(change),
+                )
+                with self.assertRaisesRegex(
+                    PilotArchiveError, "^collection-binding-invalid$"
+                ):
+                    archive_collected_pilot_pair(
+                        archive=self.archive, journal=self.journal, handle=self.handle,
+                        approved_plan=self.plan, before=forged, after=self.after,
+                    )
+                self.assertEqual(
+                    list((Path(self.tmp.name) / "archive").glob("archive_*.json")), []
+                )
+
+    def test_not_sent_receipt_archives_blocked_evidence_without_retry(self):
+        self.seal("not-sent")
+        evidence = self.bind()
+        stored = self.archive.inspect(journal=self.journal, handle=evidence)
+        self.assertEqual(stored["journal_records"]["phase"], "not-sent")
+        self.assertEqual(stored["verification"]["blocking_codes"], ["transport-unresolved"])
+        self.assertIsNone(stored["recovery"]["review_candidate"])
+        self.assertIs(stored["automatic_retry_allowed"], False)
+
+    def test_wrong_scope_phase_hash_and_flags_create_no_packet(self):
+        self.seal()
+        cases = [
+            self.packet(self.before, lambda p: p["scope"].update(property_id="42")),
+            self.packet(self.before, lambda p: p.update(phase="after")),
+            self.packet(self.before, lambda p: p["snapshot_hashes"].update(nowistay="0" * 64)),
+            self.packet(self.before, lambda p: p.update(source_authentication_proven=True)),
+            CollectedPilotEvidence(self.before._data + b" "),
+        ]
+        for wrong in cases:
+            with self.subTest(case=cases.index(wrong)), self.assertRaisesRegex(
+                PilotBindingError, "^collection-packet-invalid$"
+            ):
+                archive_collected_pilot_pair(
+                    archive=self.archive, journal=self.journal, handle=self.handle,
+                    approved_plan=self.plan, before=wrong, after=self.after,
+                )
+            self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
+
+    def test_unsealed_journal_and_changed_plan_reject_before_archive(self):
+        self.after = self.fixture.collect("after")
+        with self.assertRaisesRegex(PilotBindingError, "^journal-unresolved$"):
+            self.bind()
+        self.seal()
+        changed = copy.deepcopy(self.plan)
+        changed["id"] = "other"
+        with self.assertRaisesRegex(PilotBindingError, "^collection-binding-invalid$"):
+            archive_collected_pilot_pair(
+                archive=self.archive, journal=self.journal, handle=self.handle,
+                approved_plan=changed, before=self.before, after=self.after,
+            )
+        self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
