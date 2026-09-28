@@ -430,6 +430,43 @@ class PilotEvidenceArchive:
         except PilotJournalError as exc:
             raise PilotArchiveError(exc.code) from None
 
+    def reserve_after_collection_attempt(
+        self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
+    ) -> None:
+        """Durably consume one after-read attempt before any provider observation.
+
+        A marker remains after collection, archive failure, or process crash.
+        Only a complete archive may be rediscovered for read-only use; a
+        marker without one requires manual review and blocks another read.
+        """
+        saved = self._journal(journal, execution)
+        self._separate_root(journal)
+        marker = {
+            "schema_version": SCHEMA, "kind": "after-collection-attempt",
+            "execution_id": execution.execution_id,
+            "plan_hash": execution.plan_hash, "intent_hash": execution.intent_hash,
+            "journal_records_hash": _digest(saved),
+            "journal_storage_identity": list(journal._root_identity),
+            "archive_storage_identity": list(self._storage._root_identity),
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            with self._storage._locked() as root_fd:
+                archive_name = "archive_" + execution.execution_id + ".json"
+                attempt_name = "after_attempt_" + execution.execution_id + ".json"
+                if self._storage._read(root_fd, archive_name, optional=True) is not None:
+                    raise PilotArchiveError("archive-already-consumed")
+                if self._storage._read(root_fd, attempt_name, optional=True) is not None:
+                    raise PilotArchiveError("after-attempt-unresolved")
+                # Use the same archive->journal lock order as store_after.
+                with journal._locked() as journal_fd:
+                    current = journal._records(journal_fd, execution)
+                    if current != (saved["intent"], saved["dispatch"], saved["receipt"]):
+                        raise PilotArchiveError("journal-binding-mismatch")
+                    self._storage._write_new(root_fd, attempt_name, marker)
+        except PilotJournalError as exc:
+            raise PilotArchiveError(exc.code) from None
+
     def find_sealed_handle(
         self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
     ) -> PilotEvidenceHandle | None:
