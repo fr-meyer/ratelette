@@ -1,0 +1,53 @@
+id: pr-pilot-archive-lookup
+title: Find sealed pilot archive evidence after a process restart
+status: review
+branch: speculoos/pr-ratelette-pilot-archive-lookup-20260928
+summary: Recover a verified read-only archive handle for one sealed journal execution after its original return value is lost.
+scope:
+- Look up the exact private archive record by checked execution handle
+- Recheck record integrity, private archive identity and sealed journal binding
+- Return a verified evidence handle only for a complete matching record
+out_of_scope:
+- Provider calls, journal mutations, retry, rollback or runtime wiring
+- Treating absence as evidence that a provider send did not occur
+- Live pilot, availability/min-stay/December opening or automatic execution
+acceptance:
+- Reopened archive returns the same handle and intact packet without writes
+- Absent archive returns no handle but grants no retry authority
+- Partial or copied archive records block with safe error categories
+- Full GCP tests, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_archive.py
+- tests/test_pilot_archive.py
+- docs/pilot-archive-recovery.md
+- .speculoos/tasks/pr-pilot-archive-lookup.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: This metadata commit follows the source commit that added the read-only archive recovery documentation.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 131
+  issue: null
+  project_item: null
+evidence:
+- PR130 gate assembly and metadata closeout are merged into dev at 0031245345e9670e9b3cba073fb4bfa9143d2a3c
+- Four focused synthetic archive recovery cases and 454 combined GCP tests passed on the dev-based branch
+- No provider call, journal mutation, runtime entrypoint or live pilot
+- PR131 created as fr-meyer through the GCP broker
+post_merge_expected:
+  pull_request: 131
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-archive-lookup-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
