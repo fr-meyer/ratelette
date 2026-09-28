@@ -59,6 +59,9 @@ class PilotDispatchTests(unittest.TestCase):
         self.assertEqual(journal.inspect(handle)["receipt"]["http_status"], 200)
         with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
             boundary.request(*args, **kwargs)
+        with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
+            boundary.mark_not_sent()
+        self.assertEqual(journal.inspect(handle)["phase"], "accepted-unverified")
         self.assertEqual(len(probe.calls), 1)
 
     def test_wrong_request_never_dispatches_and_can_be_sealed_not_sent(self):
@@ -69,8 +72,55 @@ class PilotDispatchTests(unittest.TestCase):
             boundary.request(*args, **wrong)
         self.assertEqual(probe.calls, [])
         self.assertEqual(journal.inspect(handle)["phase"], "reserved")
+        with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
+            boundary.mark_not_sent()
         journal.record_receipt(handle, outcome="not-sent")
         self.assertEqual(journal.inspect(handle)["phase"], "not-sent")
+        with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
+            boundary.request(*args, **kwargs)
+
+    def test_writer_preflight_refusal_is_sealed_not_sent_without_transport(self):
+        journal, handle, probe, boundary, args, kwargs = self.setup_execution()
+        values = journal_fixtures.package(execution_id=handle.execution_id)
+        batch, gate, plan = (
+            values["batch"], values["gate"], values["approved_plan"])
+
+        class LiveOverrides:
+            def overrides(self, *, pms, listing_id):
+                return [{"date": batch.dates()[0], "currency": "EUR",
+                         "min_price": 130, "max_price": 305}]
+
+        writer = PriceLabsOverrideWriter(
+            PriceLabsCredentials(credential="synthetic-key"),
+            transport=boundary, live_reader=LiveOverrides(), writes_enabled=True)
+        with self.assertRaises(PriceLabsWriteDisabled):
+            writer.clear_final_price_keep_minmax(
+                batch, gate=gate, live_gate_report=None, approved_plan=plan)
+        self.assertEqual(journal.inspect(handle)["phase"], "reserved")
+        self.assertEqual(probe.calls, [])
+
+        boundary.mark_not_sent()
+        self.assertEqual(journal.inspect(handle)["phase"], "not-sent")
+        self.assertIsNone(journal.inspect(handle)["receipt"]["http_status"])
+        self.assertEqual(probe.calls, [])
+        with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
+            boundary.request(*args, **kwargs)
+        reopened = JournalBoundPriceLabsTransport(
+            journal=PilotExecutionJournal(journal.root),
+            handle=handle, delegate=probe)
+        with self.assertRaisesRegex(PilotDispatchError, "^journal-not-reserved$"):
+            reopened.request(*args, **kwargs)
+        self.assertEqual(probe.calls, [])
+
+    def test_not_sent_receipt_failure_has_safe_error_and_no_send(self):
+        journal, handle, probe, boundary, args, kwargs = self.setup_execution()
+        with patch.object(journal, "record_receipt",
+                          side_effect=PilotJournalError("PRIVATE_STORAGE_DETAIL")):
+            with self.assertRaisesRegex(
+                PilotDispatchError, "^receipt-unresolved$") as raised:
+                boundary.mark_not_sent()
+        self.assertNotIn("PRIVATE", str(raised.exception))
+        self.assertEqual(probe.calls, [])
         with self.assertRaisesRegex(PilotDispatchError, "^dispatch-already-attempted$"):
             boundary.request(*args, **kwargs)
 
