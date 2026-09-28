@@ -81,7 +81,7 @@ class ReservedWriterStepTests(unittest.TestCase):
                 json.dumps(report).encode(), self.handle.plan_hash,
                 "synthetic-collection"))
         self.writer = PriceLabsOverrideWriter(
-            PriceLabsCredentials(credential="synthetic-key"),
+            PriceLabsCredentials("synthetic-key"),
             transport=self.boundary, live_reader=LiveOverrides(),
             preflight_reader=CurrentState(), writes_enabled=True)
 

@@ -30,8 +30,8 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Writer step guidance now covers bounded post-send inspection failure.
+  status: none
+  rationale: This review follow-up only clarifies a synthetic test credential expression; writer step guidance is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
