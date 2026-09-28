@@ -71,7 +71,7 @@ surfaces:
   github_pull_request:
     enabled: true
     status: open
-    pull_request: null
+    pull_request: 126
     base_branch: dev
     default_branch_when_published: main
     head_branch: speculoos/pr-ratelette-pilot-binding-20260928

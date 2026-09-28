@@ -38,7 +38,7 @@ validation:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 126
   issue: null
   project_item: null
 evidence:
@@ -46,3 +46,11 @@ evidence:
 - Workboard runner source card 4df4fea5-6fce-4ef7-9c32-b3cf539d3af3 claimed before GCP branch preparation
 - Unpublished combined GCP scratch checkout passed 433 tests; this PR narrows to archive provenance and binding without dispatch source
 - Narrow source-only branch passed 425 GCP tests, Python compilation, two Node syntax checks and diff check; no provider request or runtime change
+- PR126 created as fr-meyer through the approved user-authored broker lane; exact PR metadata now binds the review branch
+post_merge_expected:
+  pull_request: 126
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-binding-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
