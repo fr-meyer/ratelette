@@ -35,7 +35,7 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task pr-pilot-before-admission
-    result: 446 combined GCP tests, Python compilation, Node syntax and diff checks passed; source only
+    result: 447 combined GCP tests, Python compilation, Node syntax and diff checks passed; source only
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec

@@ -40,7 +40,7 @@ github:
   project_item: null
 evidence:
 - PR128 package reader and metadata closeout are merged into dev at aebfa13583d2d103149783aea12452a9f0d5b620
-- Four focused synthetic tests and 446 combined GCP tests passed before branch publication
+- Five focused synthetic tests and 447 combined GCP tests passed after hosted review repair
 - No provider write, journal reservation, runtime entrypoint or live pilot
 - PR129 created as fr-meyer through the GCP broker
 post_merge_expected:
