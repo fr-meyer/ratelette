@@ -9,3 +9,7 @@ safety policy and returns a frozen copy.
 The loader only checks local file integrity and exact references. It does not
 authenticate the caller's approval channel, create a live gate, reserve a
 journal, contact a provider, or grant retry or send authority.
+
+The current safety-report schema carries a plan ID but no plan hash. The
+caller must independently bind the pinned report to the exact approved plan;
+matching IDs alone do not establish that relationship.
