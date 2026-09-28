@@ -14,11 +14,7 @@ project_v2:
   url: https://github.com/users/fr-meyer/projects/3
   number: 3
   repository_linked: true
-current_task:
-  id: pr-pilot-private-package
-  status: review
-  pull_request: 128
-  branch: speculoos/pr-ratelette-pilot-package-20260928
+current_task: null
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
