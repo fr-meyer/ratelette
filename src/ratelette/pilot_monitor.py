@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 from ratelette.pilot_after import assess_pilot_after_restart
 from ratelette.pilot_archive import PilotEvidenceArchive
@@ -28,6 +29,167 @@ class PilotMonitorAssessment:
     rollback_authorized: bool = False
     live_pilot_complete: bool = False
     automation_ready: bool = False
+
+
+_VERIFICATION_BLOCKED_KEYS = {
+    "schema_version", "checked_at", "mode", "status", "blocking_codes",
+    "writes_enabled", "provider_writes_enabled", "automatic_retry_allowed",
+    "live_pilot_complete", "automation_ready", "after_state_matched",
+    "downstream_price_change_observed", "changed_price_propagation_proven",
+}
+_VERIFICATION_MATCHED_KEYS = _VERIFICATION_BLOCKED_KEYS | {
+    "classification", "restrictions_unchanged", "scope", "currency",
+    "execution_id", "plan_hash", "intent_hash", "snapshot_hashes",
+    "pricelabs_readback_classification", "expected_nightly_price",
+    "before_nightly_price", "observed_nightly_price",
+}
+_RECOVERY_CANDIDATE_KEYS = {
+    "schema_version", "checked_at", "mode", "status", "blocking_codes",
+    "recovery_review_required", "review_candidate", "writes_enabled",
+    "provider_writes_enabled", "rollback_authorized", "automatic_rollback_allowed",
+    "automatic_retry_allowed", "live_pilot_complete", "automation_ready",
+    "execution_id", "plan_hash", "intent_hash", "transport_phase",
+    "verification_status", "verification_blocking_codes", "scope", "currency",
+    "snapshot_hashes",
+}
+_RECOVERY_MATCHED_KEYS = _RECOVERY_CANDIDATE_KEYS
+_CANDIDATE_KEYS = {
+    "operation", "scope", "currency", "min_price", "max_price",
+    "update_children", "fixed_final_price", "before_override_hash",
+    "current_override_hash", "requires_fresh_provider_readback",
+    "requires_new_exact_owner_approval",
+}
+_REPORT_FALSE_FLAGS = (
+    "writes_enabled", "provider_writes_enabled", "automatic_retry_allowed",
+    "live_pilot_complete", "automation_ready",
+)
+
+
+def _complete_matched_evidence(packet, verification, recovery, handle):
+    """Require consistent matched reports before giving that operator label."""
+    if (set(verification) != _VERIFICATION_MATCHED_KEYS
+        or set(recovery) != _RECOVERY_MATCHED_KEYS
+        or verification["schema_version"] != "ratelette.pilot_readback_verification/v1"
+        or recovery["schema_version"] != "ratelette.pilot_recovery_assessment/v1"
+        or verification["mode"] != "evidence-only"
+        or recovery["mode"] != "evidence-only"
+        or verification["status"] != "after-state-matched"
+        or recovery["verification_status"] != "after-state-matched"
+        or verification["after_state_matched"] is not True
+        or verification["blocking_codes"] != []
+        or recovery["verification_blocking_codes"] != []
+        or recovery["blocking_codes"] != []
+        or verification["restrictions_unchanged"] is not True
+        or verification["changed_price_propagation_proven"] is not False
+        or recovery["status"] != "no-recovery-indicated"
+        or recovery["recovery_review_required"] is not False
+        or recovery["review_candidate"] is not None
+        or recovery["rollback_authorized"] is not False
+        or recovery["automatic_rollback_allowed"] is not False
+        or recovery["transport_phase"] != "accepted-unverified"
+        or any(report[key] is not False for report in (verification, recovery)
+               for key in _REPORT_FALSE_FLAGS)
+        or any(report[key] != getattr(handle, key)
+               for report in (verification, recovery)
+               for key in ("execution_id", "plan_hash", "intent_hash"))):
+        return False
+    intent = packet["journal_records"]["intent"]
+    scope = intent["scope"]
+    expected_scope = {
+        "listing_id": scope["listing_id"], "pms": scope["pms"],
+        "property_id": packet["approved_plan"]["pilot_verification_scope"]["property_id"],
+        "stay_date": scope["exact_dates"][0],
+    }
+    hashes = packet["snapshot_hashes"]
+    recovery_hashes = {key: hashes[key] for key in (
+        "pricelabs_before", "nowistay_before", "pricelabs_after",
+        "nowistay_after", "override_before", "override_after")}
+    verification_hashes = {
+        name: hashes[key] for name, key in (
+            ("pricelabs-before", "pricelabs_before"),
+            ("nowistay-before", "nowistay_before"),
+            ("pricelabs-after", "pricelabs_after"),
+            ("nowistay-after", "nowistay_after"),
+            ("overrides-after", "override_after"),
+        )
+    }
+    expected_currency = intent["request"]["body"]["overrides"][0]["currency"]
+    before = Decimal(verification["before_nightly_price"])
+    observed = Decimal(verification["observed_nightly_price"])
+    expected = Decimal(verification["expected_nightly_price"])
+    changed = before != observed
+    return (
+        verification["scope"] == recovery["scope"] == expected_scope
+        and verification["currency"] == recovery["currency"] == expected_currency
+        and verification["snapshot_hashes"] == verification_hashes
+        and recovery["snapshot_hashes"] == recovery_hashes
+        and verification["downstream_price_change_observed"] is changed
+        and verification["classification"] == (
+            "price-change-observed" if changed else "unchanged-price-rehearsal")
+        and verification["pricelabs_readback_classification"] in (
+            "minmax-only-verified", "floor-clamp-verified")
+        and expected == observed
+        and all(value.is_finite() and value > 0
+                for value in (before, observed, expected))
+    )
+
+
+def _complete_recovery_candidate(packet, verification, recovery, handle):
+    """Classify only the exact, mutually consistent report shape we know."""
+    if (set(verification) != _VERIFICATION_BLOCKED_KEYS
+        or set(recovery) != _RECOVERY_CANDIDATE_KEYS
+        or verification["schema_version"] != "ratelette.pilot_readback_verification/v1"
+        or recovery["schema_version"] != "ratelette.pilot_recovery_assessment/v1"
+        or verification["mode"] != "evidence-only"
+        or recovery["mode"] != "evidence-only"
+        or verification["status"] != "blocked"
+        or recovery["verification_status"] != "blocked"
+        or verification["blocking_codes"] != ["downstream-price-mismatch"]
+        or recovery["verification_blocking_codes"] != ["downstream-price-mismatch"]
+        or recovery["blocking_codes"] != []
+        or verification["after_state_matched"] is not False
+        or verification["downstream_price_change_observed"] is not False
+        or verification["changed_price_propagation_proven"] is not False
+        or recovery["status"] != "recovery-review-needed"
+        or recovery["recovery_review_required"] is not True
+        or recovery["rollback_authorized"] is not False
+        or recovery["automatic_rollback_allowed"] is not False
+        or recovery["transport_phase"] != "accepted-unverified"
+        or any(report[key] is not False for report in (verification, recovery)
+               for key in _REPORT_FALSE_FLAGS)
+        or any(recovery[key] != getattr(handle, key)
+               for key in ("execution_id", "plan_hash", "intent_hash"))):
+        return False
+    candidate = recovery["review_candidate"]
+    if type(candidate) is not dict or set(candidate) != _CANDIDATE_KEYS:
+        return False
+    intent = packet["journal_records"]["intent"]
+    scope = intent["scope"]
+    expected_scope = {
+        "listing_id": scope["listing_id"], "pms": scope["pms"],
+        "property_id": packet["approved_plan"]["pilot_verification_scope"]["property_id"],
+        "stay_date": scope["exact_dates"][0],
+    }
+    hashes = packet["snapshot_hashes"]
+    expected_hashes = {key: hashes[key] for key in (
+        "pricelabs_before", "nowistay_before", "pricelabs_after",
+        "nowistay_after", "override_before", "override_after")}
+    return (
+        recovery["scope"] == expected_scope
+        and candidate["scope"] == expected_scope
+        and recovery["currency"] == candidate["currency"]
+            == intent["request"]["body"]["overrides"][0]["currency"]
+        and recovery["snapshot_hashes"] == expected_hashes
+        and candidate["before_override_hash"] == hashes["override_before"]
+        and candidate["current_override_hash"] == hashes["override_after"]
+        and candidate["operation"] == "restore-existing-minmax-only"
+        and type(candidate["min_price"]) is str
+        and type(candidate["max_price"]) is str
+        and candidate["update_children"] is False
+        and candidate["fixed_final_price"] is None
+        and candidate["requires_fresh_provider_readback"] is True
+        and candidate["requires_new_exact_owner_approval"] is True
+    )
 
 
 def assess_pilot_monitor(
@@ -63,26 +225,9 @@ def assess_pilot_monitor(
             raise ValueError()
         if after.journal_phase != "accepted-unverified":
             status = "transport-not-accepted"
-        elif (verification.get("status") == "after-state-matched"
-              and verification.get("after_state_matched") is True
-              and verification.get("blocking_codes") == []
-              and recovery.get("status") == "no-recovery-indicated"
-              and recovery.get("verification_status") == "after-state-matched"
-              and recovery.get("verification_blocking_codes") == []
-              and recovery.get("blocking_codes") == []
-              and recovery.get("review_candidate") is None
-              and recovery.get("recovery_review_required") is False):
+        elif _complete_matched_evidence(packet, verification, recovery, handle):
             status = "matched-evidence-manual-review"
-        elif (verification.get("blocking_codes") == ["downstream-price-mismatch"]
-              and recovery.get("status") == "recovery-review-needed"
-              and recovery.get("verification_blocking_codes")
-                  == ["downstream-price-mismatch"]
-              and recovery.get("recovery_review_required") is True
-              and type(recovery.get("review_candidate")) is dict
-              and recovery["review_candidate"].get(
-                  "requires_new_exact_owner_approval") is True
-              and recovery["review_candidate"].get(
-                  "requires_fresh_provider_readback") is True):
+        elif _complete_recovery_candidate(packet, verification, recovery, handle):
             status = "recovery-candidate-manual-review"
         else:
             status = "evidence-blocked-manual-review"

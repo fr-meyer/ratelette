@@ -70,40 +70,146 @@ class PilotMonitorTests(unittest.TestCase):
              sorted(p.name for p in archive_root.iterdir())), before)
         self.assert_no_authority(result)
 
-    def test_recovery_candidate_is_only_manual_review(self):
-        self.fixture.seal()
-        self.fixture.capture()
+    def recovery_candidate_packet(self):
         packet = copy.deepcopy(self.packet())
-        packet["verification"]["blocking_codes"] = ["downstream-price-mismatch"]
-        packet["recovery"].update(
-            status="recovery-review-needed",
+        verification = packet["verification"]
+        verification["blocking_codes"] = ["downstream-price-mismatch"]
+        recovery = packet["recovery"]
+        intent = packet["journal_records"]["intent"]
+        scope = {
+            "listing_id": intent["scope"]["listing_id"],
+            "pms": intent["scope"]["pms"],
+            "property_id": packet["approved_plan"]["pilot_verification_scope"]["property_id"],
+            "stay_date": intent["scope"]["exact_dates"][0],
+        }
+        hashes = packet["snapshot_hashes"]
+        recovery.update(
+            status="recovery-review-needed", blocking_codes=[],
+            verification_status="blocked",
             verification_blocking_codes=["downstream-price-mismatch"],
-            recovery_review_required=True,
+            recovery_review_required=True, scope=scope, currency="EUR",
+            snapshot_hashes={key: hashes[key] for key in (
+                "pricelabs_before", "nowistay_before", "pricelabs_after",
+                "nowistay_after", "override_before", "override_after")},
             review_candidate={
+                "operation": "restore-existing-minmax-only", "scope": scope,
+                "currency": "EUR", "min_price": "120", "max_price": "300",
+                "update_children": False, "fixed_final_price": None,
+                "before_override_hash": hashes["override_before"],
+                "current_override_hash": hashes["override_after"],
                 "requires_new_exact_owner_approval": True,
                 "requires_fresh_provider_readback": True,
             })
+        return packet
+
+    def test_recovery_candidate_is_only_manual_review(self):
+        self.fixture.seal()
+        self.fixture.capture()
+        packet = self.recovery_candidate_packet()
         with patch.object(self.execution.archive, "inspect", return_value=packet):
             result = self.assess()
         self.assertEqual(result.status, "recovery-candidate-manual-review")
         self.assert_no_authority(result)
 
+    def test_contradictory_or_extra_recovery_fields_block_candidate(self):
+        self.fixture.seal()
+        self.fixture.capture()
+        edits = (
+            lambda p: p["recovery"].update(
+                blocking_codes=["approved-rollback-scope-mismatch"]),
+            lambda p: p["recovery"].update(verification_status="after-state-matched"),
+            lambda p: p["verification"].update(after_state_matched=True),
+            lambda p: p["verification"].update(status="after-state-matched"),
+            lambda p: p["recovery"].update(automatic_rollback_allowed=True),
+            lambda p: p["recovery"].update(unexpected_control="present"),
+            lambda p: p["recovery"]["review_candidate"].update(
+                automatic_restore=True),
+            lambda p: p["recovery"]["review_candidate"].update(
+                requires_fresh_provider_readback=False),
+            lambda p: p["recovery"].update(
+                snapshot_hashes={"override_before": "0" * 64}),
+        )
+        for index, edit in enumerate(edits):
+            with self.subTest(index=index):
+                packet = self.recovery_candidate_packet()
+                edit(packet)
+                with patch.object(self.execution.archive, "inspect", return_value=packet):
+                    result = self.assess()
+                self.assertEqual(result.status, "evidence-blocked-manual-review")
+                self.assert_no_authority(result)
+
+    def matched_packet(self):
+        packet = copy.deepcopy(self.packet())
+        intent = packet["journal_records"]["intent"]
+        scope = {
+            "listing_id": intent["scope"]["listing_id"],
+            "pms": intent["scope"]["pms"],
+            "property_id": packet["approved_plan"]["pilot_verification_scope"]["property_id"],
+            "stay_date": intent["scope"]["exact_dates"][0],
+        }
+        hashes = packet["snapshot_hashes"]
+        packet["verification"].update(
+            status="after-state-matched", after_state_matched=True,
+            blocking_codes=[], downstream_price_change_observed=True,
+            classification="price-change-observed", restrictions_unchanged=True,
+            scope=scope, currency="EUR", execution_id=self.execution.handle.execution_id,
+            plan_hash=self.execution.handle.plan_hash,
+            intent_hash=self.execution.handle.intent_hash,
+            snapshot_hashes={
+                name: hashes[key] for name, key in (
+                    ("pricelabs-before", "pricelabs_before"),
+                    ("nowistay-before", "nowistay_before"),
+                    ("pricelabs-after", "pricelabs_after"),
+                    ("nowistay-after", "nowistay_after"),
+                    ("overrides-after", "override_after"),
+                )},
+            pricelabs_readback_classification="minmax-only-verified",
+            expected_nightly_price="190", before_nightly_price="180",
+            observed_nightly_price="190")
+        packet["recovery"].update(
+            status="no-recovery-indicated", blocking_codes=[],
+            verification_status="after-state-matched",
+            verification_blocking_codes=[], recovery_review_required=False,
+            review_candidate=None, scope=scope, currency="EUR",
+            snapshot_hashes={key: hashes[key] for key in (
+                "pricelabs_before", "nowistay_before", "pricelabs_after",
+                "nowistay_after", "override_before", "override_after")})
+        return packet
+
     def test_matched_reports_still_require_manual_review(self):
         self.fixture.seal()
         self.fixture.capture()
-        packet = copy.deepcopy(self.packet())
-        packet["verification"].update(
-            status="after-state-matched", after_state_matched=True,
-            blocking_codes=[])
-        packet["recovery"].update(
-            status="no-recovery-indicated",
-            verification_status="after-state-matched",
-            verification_blocking_codes=[], blocking_codes=[],
-            review_candidate=None, recovery_review_required=False)
+        packet = self.matched_packet()
         with patch.object(self.execution.archive, "inspect", return_value=packet):
             result = self.assess()
         self.assertEqual(result.status, "matched-evidence-manual-review")
         self.assert_no_authority(result)
+
+    def test_contradictory_or_extra_matched_fields_block_match(self):
+        self.fixture.seal()
+        self.fixture.capture()
+        edits = (
+            lambda p: p["verification"].update(writes_enabled=True),
+            lambda p: p["recovery"].update(automatic_retry_allowed=True),
+            lambda p: p["recovery"].update(rollback_authorized=True),
+            lambda p: p["recovery"].update(
+                blocking_codes=["approved-rollback-scope-mismatch"]),
+            lambda p: p["recovery"].update(verification_status="blocked"),
+            lambda p: p["verification"].update(after_state_matched=False),
+            lambda p: p["verification"].update(unexpected_control="present"),
+            lambda p: p["recovery"].update(unexpected_control="present"),
+            lambda p: p["verification"].update(scope={"listing_id": "other"}),
+            lambda p: p["recovery"].update(snapshot_hashes={"override_after": "0" * 64}),
+            lambda p: p["verification"].update(observed_nightly_price="191"),
+        )
+        for index, edit in enumerate(edits):
+            with self.subTest(index=index):
+                packet = self.matched_packet()
+                edit(packet)
+                with patch.object(self.execution.archive, "inspect", return_value=packet):
+                    result = self.assess()
+                self.assertEqual(result.status, "evidence-blocked-manual-review")
+                self.assert_no_authority(result)
 
     def test_nonaccepted_transport_never_reports_match(self):
         self.fixture.seal("not-sent")
