@@ -3,8 +3,8 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-gate-assembly
-  status: implementation
-  pull_request: null
+  status: review
+  pull_request: 130
   branch: speculoos/pr-ratelette-pilot-gate-assembly-20260928
   vibe_task_id: null
 notes:
