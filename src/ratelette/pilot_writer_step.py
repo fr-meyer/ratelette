@@ -7,7 +7,7 @@ from typing import Any
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_dispatch import JournalBoundPriceLabsTransport
 from ratelette.pilot_gate_assembly import PreparedPilotGateReport
-from ratelette.pilot_journal import PilotExecutionJournal, PilotJournalError, _canonical
+from ratelette.pilot_journal import PilotExecutionJournal, _canonical
 from ratelette.pilot_reservation import PilotReservedIntent
 from ratelette.pricelabs_writer import (
     PriceLabsClearFinalPriceKeepMinMaxBatch, PriceLabsLiveWriteGate,
@@ -104,8 +104,7 @@ def run_reserved_pilot_writer_step(
             or not 200 <= result.status_code < 300
             or result.response is not None):
             raise ValueError()
-    except (PilotJournalError, ValueError, TypeError, AttributeError,
-            KeyError, RecursionError):
+    except Exception:
         raise PilotWriterStepError("writer-outcome-needs-review") from None
     return PilotWriterStepResult(
         execution_id=reserved.handle.execution_id,
