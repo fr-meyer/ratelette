@@ -1,0 +1,48 @@
+id: pr-pilot-evidence-binding
+title: Bind collected pilot evidence to sealed journal archive
+status: review
+branch: speculoos/pr-ratelette-pilot-binding-20260928
+summary: Preserve read-only collector route and clock provenance with before/after evidence in the private journal-bound archive.
+scope:
+- Bind two frozen exact-date collection packets to one sealed approved-plan journal execution
+- Retain original provider source bodies, normalized states, request provenance, clocks and whole-record hashes
+- Reconstruct collector packets and verify hashes and chronology before archive persistence and on reopen
+- Keep blocked outcomes as evidence with all execution and automation authority flags false
+out_of_scope:
+- Live provider transport, approval loading, runtime/CLI/cron rollout or pilot execution
+- Automatic retry, rollback, evidence destination writing, scheduling and delivery
+- Independent provider-signed authentication, availability/minimum-stay changes or December opening
+acceptance:
+- Reject wrong scope, phase, chronology, hashes or authority flags before private archive creation
+- Reopened archive detects changed collection metadata or saved source bodies
+- Existing archive records without collection provenance remain readable but cannot claim the new binding
+- Accepted and not-sent synthetic journal outcomes preserve distinct verification/recovery meaning
+- No provider request or live write occurs in validation
+write_paths:
+- src/ratelette/pilot_archive.py
+- src/ratelette/pilot_binding.py
+- tests/test_pilot_binding.py
+- docs/pilot-evidence-archive.md
+- docs/pilot-evidence-binding.md
+- .speculoos/tasks/pr-pilot-evidence-binding.yaml
+- .speculoos/tasks/pr-pilot-approval-reference.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- Exact PR123, PR124 and PR125 owner-approved merges are present on dev at 77e5d8b0869eece667abf61ef759b2bf5dcef392
+- Workboard runner source card 4df4fea5-6fce-4ef7-9c32-b3cf539d3af3 claimed before GCP branch preparation
+- Unpublished combined GCP scratch checkout passed 433 tests; this PR narrows to archive provenance and binding without dispatch source
+- Narrow source-only branch passed 425 GCP tests, Python compilation, two Node syntax checks and diff check; no provider request or runtime change

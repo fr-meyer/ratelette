@@ -2,10 +2,10 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-pilot-approval-reference
+  id: pr-pilot-evidence-binding
   status: review
-  pull_request: 125
-  branch: speculoos/pr-ratelette-pilot-approval-ref-20260928
+  pull_request: null
+  branch: speculoos/pr-ratelette-pilot-binding-20260928
 notes:
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
   - Local Speculoos metadata remains canonical; Vibe is a mirror/cockpit surface.
@@ -29,3 +29,4 @@ notes:
   - PR-042 is tracked locally through Speculoos and GitHub Project #3; no Vibe task has been created. Its scope now includes min/max-only floor-bounds writes, fixed-final guardrails, PriceLabs floor-clamp verification, and the future CLI mode split.
   - PR #123 archive merged to dev on 2026-09-28; PR #124 collector remains the active local Speculoos task with no Vibe task item.
   - PR #124 collector merged to dev on 2026-09-28; PR #125 journal approval reference is the active local Speculoos task with no Vibe task item.
+  - PR #125 pilot approval-reference repair merged to dev on 2026-09-28; evidence binding is the active local Speculoos task with no Vibe task item.
