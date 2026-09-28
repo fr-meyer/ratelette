@@ -41,6 +41,7 @@ class PilotSafetyReaderTests(unittest.TestCase):
             "root": self.root,
             "report_file": "safety.json",
             "expected_report_hash": plan_hash(self.report),
+            "expected_plan_hash": "a" * 64,
             "expected_plan_id": "exact-plan",
             "expected_reference_date": "2026-09-28",
         }
@@ -50,6 +51,7 @@ class PilotSafetyReaderTests(unittest.TestCase):
     def test_exact_private_report_is_frozen_and_confers_no_send_authority(self):
         loaded = self.load()
         self.assertEqual(loaded.report_hash, plan_hash(self.report))
+        self.assertEqual(loaded.bound_plan_hash, "a" * 64)
         self.assertFalse(loaded.writes_enabled)
         self.assertFalse(loaded.provider_writes_enabled)
         edited = loaded.report()
@@ -61,6 +63,7 @@ class PilotSafetyReaderTests(unittest.TestCase):
     def test_changed_external_hash_plan_or_date_blocks(self):
         for changed in (
             {"expected_report_hash": "0" * 64},
+            {"expected_plan_hash": "invalid"},
             {"expected_plan_id": "another-plan"},
             {"expected_reference_date": "2026-09-27"},
         ):
