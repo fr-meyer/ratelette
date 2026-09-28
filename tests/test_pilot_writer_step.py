@@ -184,6 +184,24 @@ class ReservedWriterStepTests(unittest.TestCase):
         self.assertEqual(original_inspect(self.handle)["phase"],
                          "accepted-unverified")
 
+    def test_unexpected_post_send_inspection_error_is_bounded(self):
+        original_inspect = self.journal.inspect
+
+        def fail_after_accept(handle):
+            saved = original_inspect(handle)
+            if saved["phase"] == "accepted-unverified":
+                raise OSError("PRIVATE_STORAGE_PATH")
+            return saved
+
+        with patch.object(self.journal, "inspect", side_effect=fail_after_accept):
+            with self.assertRaisesRegex(
+                PilotWriterStepError, "^writer-outcome-needs-review$") as raised:
+                self.run_step()
+        self.assertNotIn("PRIVATE", str(raised.exception))
+        self.assertEqual(len(self.probe.calls), 1)
+        self.assertEqual(original_inspect(self.handle)["phase"],
+                         "accepted-unverified")
+
     def test_wrong_writer_boundary_never_reads_or_sends(self):
         other = JournalBoundPriceLabsTransport(
             journal=self.journal, handle=self.handle, delegate=self.probe)
