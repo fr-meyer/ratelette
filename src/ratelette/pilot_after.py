@@ -115,6 +115,10 @@ def collect_and_archive_pilot_after(
     except Exception:
         raise PilotAfterEvidenceError("after-archive-blocked") from None
     try:
+        archive.reserve_after_collection_attempt(journal=journal, execution=handle)
+    except Exception:
+        raise PilotAfterEvidenceError("after-archive-blocked") from None
+    try:
         after = collector.collect(stay_date=stay_date, phase="after")
     except Exception:
         raise PilotAfterEvidenceError("after-collection-unavailable") from None
