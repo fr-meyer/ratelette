@@ -1,13 +1,13 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-pilot-evidence-archive
+canonical_task: pr-pilot-evidence-collection
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-ratelette-pilot-archive-20260927
+  working_branch: speculoos/pr-ratelette-pilot-collector-20260928
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
@@ -34,8 +34,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: speculoos validate --repo . --task pr-pilot-evidence-archive
-    result: 389 GCP tests, compilation, diff, documentation and private-data checks passed
+    command: speculoos validate --repo . --task pr-pilot-evidence-collection
+    result: 420 combined GCP tests, compilation, Node syntax, diff, documentation and private-data checks passed
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -43,7 +43,8 @@ validation:
   no_write_code:
     status: passed
     command: bounded source inspection
-    result: Private evidence filesystem writes only; no provider transport, live runtime integration or write authority
+    result: Read-only collector with strict raw ARI schema and bounded native MCP transport; no provider write,
+      live apply CLI or runtime change
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -71,10 +72,10 @@ surfaces:
   github_pull_request:
     enabled: true
     status: open
-    pull_request: 123
+    pull_request: 124
     base_branch: dev
     default_branch_when_published: main
-    head_branch: speculoos/pr-ratelette-pilot-archive-20260927
+    head_branch: speculoos/pr-ratelette-pilot-collector-20260928
   vibe_kanban:
     enabled: planned
     status: not-created
@@ -100,7 +101,7 @@ gates:
   - safety-model-accepted
   - storage-model-accepted
   - no-real-production-data-in-repo
-current_task: pr-pilot-evidence-archive
+current_task: pr-pilot-evidence-collection
 review_policy:
   mergeguez_review:
     policy: primary

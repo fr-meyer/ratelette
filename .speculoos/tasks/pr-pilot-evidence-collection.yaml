@@ -1,0 +1,76 @@
+id: pr-pilot-evidence-collection
+title: Read-only pilot evidence collector
+status: review
+branch: speculoos/pr-ratelette-pilot-collector-20260928
+summary: Capture bounded single-date provider evidence with pinned read routes, request clocks, hashes and untouched
+  controls; no live writer/runtime integration.
+scope:
+- Pinned PriceLabs HTTPS read routes and dedicated Nowistay evidence helper mode
+- Reject private/out-of-scope raw ARI and cap native MCP response streams before SDK parsing
+- Validate complete raw PriceLabs listing-detail, price-group and override schemas/identifiers before retention
+- One configured listing/PMS/property/currency/date observation per before/after label
+- Freeze source/normalized evidence, hashes, request receipts and original controls
+- Carry verified PR122 local metadata closeout without rewriting historical surface notes
+out_of_scope:
+- Live apply/runner/journal/archive integration and execution authority
+- Provider writes, credentials/runtime/cron/delivery changes, pilot/recovery execution
+- Availability/minimum-stay changes and December opening
+- Independent provider-signed authentication or completion/causality certification
+acceptance:
+- Reject cross-property/routes/origins and unsafe partial/oversized/non-JSON responses
+- Retain credential-free bounded original source bodies and true separate request clocks
+- Reject cross-listing/PMS/property IDs, sibling records/containers and unsupported fields on all raw PriceLabs dates
+- Raw Nowistay schema has one property/date and no ignored sibling private data
+- Cap declared/chunked JSON/SSE transport bodies before parser consumption; fail closed on missing hooks
+- Reject unsafe temporary files, stale/wrong-scope helper receipts and incomplete normalized rows
+- Preserve every original override/price control and expose no execution/completion/authenticity authority
+- Errors are safe categories; concurrency is nonblocking and no automatic retry occurs
+write_paths:
+- src/ratelette/pilot_collection.py
+- scripts/nowistay-pilot-evidence.mjs
+- scripts/openclaw-nowistay-readonly-call.mjs
+- tests/test_pilot_collection.py
+- docs/pilot-evidence-collection.md
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+- .speculoos/tasks/pr-pilot-evidence-collection.yaml
+- .speculoos/tasks/pr-pilot-execution-journal.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 124
+  issue: null
+  project_item: null
+evidence:
+- Owner approved all remaining Ratelette source preparation on GCP; PR123 remains at its separate exact merge gate
+- Workboard card 67602407-3c45-4236-9a36-8345b81ac6a8 claimed before implementation
+- Reused clean merged PR116 GCP checkout, preserved its approved branch and primary dirty/diverged dev
+- 31 focused synthetic collector tests passed on GCP; no real provider call or runtime change
+- 393 full GCP tests, compilation, both Node syntax checks, diff/documentation/private-data checks passed; the scanner
+  hit was only the synthetic fixture constant name, clarified without changing the scanner
+- PR124 created through approved user-authored broker lane; exact metadata now binds the actual PR before hosted
+  review
+- PR124 complete hosted review found two raw-scope/parser-bound issues; both fixed with five additional regression tests
+- Native transport factory preserves existing OAuth/destination policy; no provider or Gateway dependency execution in validation
+- Fresh complete review found incomplete PriceLabs raw scope; fixed with four additional regressions and observed API shape support
+- Nonblocking review suggested installed dependency coverage; isolated deployed-image check found native composition hook mismatch
+- Corrected native cleanupFetch boundary; extracted production runtime factory passed actual SDK initialization, small tool result and pre-parser oversized cancellation with network none and no credential mounts
+- Native factory/lifecycle module hashes match read-only Gateway source hashes; main Gateway was never used for dependency tests
+- Complete follow-up review required independent SDK parser coverage; cap both native cleanupFetch and inner SDK _fetch, preserving safe size errors through layered streams
+- Nondelegating compatible-wrapper regression and fresh isolated actual native SDK test passed, plus all 393 full GCP tests
+- PR123 private archive merged to dev cf31739c0f05e84de578abf32a86fdc12522eda0 after exact approval; this collector branch now incorporates that base and closes its archive metadata while preserving prior PR124 review history
+- Combined PR123 archive and PR124 collector checkout passed 420 GCP tests, Python compilation, two Node syntax checks and diff check after exact metadata conflict resolution; no provider calls
+post_merge_expected:
+  pull_request: 124
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-collector-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false

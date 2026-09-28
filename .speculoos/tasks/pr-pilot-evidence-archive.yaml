@@ -1,6 +1,6 @@
 id: pr-pilot-evidence-archive
 title: Private pilot evidence archive
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-archive-20260927
 summary: Retain immutable journal-bound before/after snapshots and recomputed reports in private Linux storage;
   no provider transport or live integration.
@@ -62,6 +62,7 @@ evidence:
   nested regression proves rejection before file creation and preserves benign counts/version metadata
 - Deterministic concurrent journal fault injection reproduced the stale-commit gap before the fix;
   final comparison and durable archive write now share the journal lock, with pre-commit drift and in-commit contention regressions
+- Exact owner approval for PR123 at head 921a39a37ff1784421657a002a6dd04453de2270; broker squash merge by fr-meyer to dev cf31739c0f05e84de578abf32a86fdc12522eda0 verified on GitHub, branch retained
 post_merge_expected:
   pull_request: 123
   base_branch: dev
