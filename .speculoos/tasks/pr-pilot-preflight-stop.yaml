@@ -1,6 +1,6 @@
 id: pr-pilot-preflight-stop
 title: Seal a writer preflight refusal as not-sent
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-preflight-stop-20260928
 summary: Give the journal-bound transport a single-use no-send closeout after the writer refuses before its transport call.
 scope:
@@ -31,19 +31,25 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Dispatch documentation now explains the durable no-send stop marker and unresolved receipt failure.
+  status: none
+  rationale: Post-merge closeout only updates Speculoos tracking; published no-send documentation is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 138
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 535067677522e6f4aa78f52103105d5c26dd57d0
 evidence:
 - PR137 pilot monitor and guarded closeout merged into dev at 3c16b32231ddb30856e15b90f0fb614e0a41da69
 - Hosted review required a durable no-send stop before receipt failure; 512 combined GCP tests and restart regressions passed
 - No provider request, runtime entrypoint or live pilot authority
 - PR138 created as fr-meyer through the GCP broker
+- 'PR #138 merged with merge commit 535067677522e6f4aa78f52103105d5c26dd57d0'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 138
   base_branch: dev
