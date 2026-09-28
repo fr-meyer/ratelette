@@ -4,7 +4,7 @@ status: planned
 current_task:
   id: pr-pilot-writer-step
   status: review
-  pull_request: null
+  pull_request: 139
   branch: speculoos/pr-ratelette-pilot-writer-step-20260928
   vibe_task_id: null
 notes:

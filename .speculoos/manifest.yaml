@@ -35,7 +35,7 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task pr-pilot-writer-step
-    result: GCP source tests and checks for the bounded writer step passed; no provider call
+    result: 518 GCP tests, Python compilation, Node syntax and diff checks passed; no provider call
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -70,8 +70,8 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: pending
-    pull_request: null
+    status: open
+    pull_request: 139
     base_branch: dev
     default_branch_when_published: main
     head_branch: speculoos/pr-ratelette-pilot-writer-step-20260928
