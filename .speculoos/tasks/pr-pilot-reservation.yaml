@@ -1,6 +1,6 @@
 id: pr-pilot-reservation
 title: Reserve one exact private pilot journal intent after fresh admission
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-reservation-20260928
 summary: Bind an approved one-date min/max request and fresh private read-only gate evidence to one durable journal reservation without provider transport.
 scope:
@@ -40,11 +40,17 @@ github:
   pull_request: 136
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 77c36bc787923742fa24873780fc93f38af2c1dd
 evidence:
 - PR135 exact batch and guarded metadata closeout merged into dev at ea6ab21a8acac58c1c3bf64c19bbeb4769c86a31
 - Six focused synthetic reservation cases and 498 combined GCP tests passed
 - No provider contact, dispatch, runtime entrypoint, live pilot or retry authority
 - PR136 created as fr-meyer through the GCP broker
+- 'PR #136 merged with merge commit 77c36bc787923742fa24873780fc93f38af2c1dd'
+- Project item unavailable; closeout recorded without ProjectV2 mutation
+- surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 136
   base_branch: dev
