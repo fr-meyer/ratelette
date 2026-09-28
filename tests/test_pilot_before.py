@@ -125,5 +125,12 @@ class PilotBeforeTests(unittest.TestCase):
                     before=self.changed_packet(edit))
 
 
+    def test_non_mapping_override_state_returns_safe_block(self):
+        invalid = self.changed_packet(
+            lambda data: data.update(override_state=[]))
+        with self.assertRaisesRegex(PilotBeforeError, "^before-admission-blocked$"):
+            check_pilot_before(package=self.package, batch=self.batch, before=invalid)
+
+
 if __name__ == "__main__":
     unittest.main()

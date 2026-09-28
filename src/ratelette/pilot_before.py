@@ -112,6 +112,8 @@ def check_pilot_before(
         if type(current) is not datetime or current.tzinfo is None or current.utcoffset() is None:
             raise ValueError()
         plan, entry = package.plan(), package.approval_entry()
+        if type(plan) is not dict:
+            raise ValueError()
         if (plan_hash(plan) != package.plan_hash
             or plan_hash(entry.as_dict()) != package.entry_hash
             or plan.get("id") != entry.plan_id or entry.plan_hash != package.plan_hash
@@ -167,6 +169,8 @@ def check_pilot_before(
         if not provider["ready"]:
             raise ValueError()
         override = packet["override_state"]
+        if type(override) is not dict:
+            raise ValueError()
         if (override.get("listing_id") != batch.listing_id or override.get("pms") != batch.pms
             or override.get("property_id") != verification["property_id"]
             or override.get("currency") != item.currency
