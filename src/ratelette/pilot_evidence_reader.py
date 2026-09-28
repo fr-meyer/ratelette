@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import copy
+import csv
 import hashlib
 import os
 import re
 from dataclasses import dataclass
+from decimal import InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -160,5 +162,5 @@ def load_private_pilot_evidence_bundle(
             bundle, expected_manifest_hash, tuple(sorted(expected_file_hashes.items())),
         )
     except (ValueError, TypeError, KeyError, IndexError, AttributeError,
-            UnicodeError, OverflowError, RecursionError):
+            UnicodeError, OverflowError, RecursionError, InvalidOperation, csv.Error):
         raise PilotEvidenceReadError("evidence-content-invalid") from None
