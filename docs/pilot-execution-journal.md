@@ -12,9 +12,12 @@ batch, the exact live gate, the approved plan, and its approved ledger entry.
 It rejects multiple dates, fixed final prices, child propagation, nonpositive
 bounds, unsupported currencies, missing evidence references, and mismatches.
 The entry must name the same approver, approval timestamp, plan ID and hash.
-The gate reference is `approval-ledger:<SHA256 of entry.as_dict()>`, using the
-existing canonical `plan_hash` function. The caller must load this entry from
-trusted approval storage; an in-memory object is not authenticated authority.
+The gate reference is `approval-ledger:<approved plan hash>`, matching the
+existing live writer and operator. The journal separately records the SHA256
+of `entry.as_dict()` as `approval_hash`, using the canonical `plan_hash`
+function, so the exact ledger entry remains bound to the intent. The caller
+must load this entry from trusted approval storage; an in-memory object is
+not authenticated authority.
 
 Before obtaining approval, the plan must contain an exact `pilot_scope` object:
 

@@ -36,7 +36,7 @@ def package(*, execution_id="pilot-1", reason="approved pilot", pms="demo-pms"):
     entry = approval_entry_from_plan(plan, approver="Franck", decision="approved",
                                     decided_at="2026-09-27T10:00:00Z", evidence_refs=["private/before.json"])
     gate = PriceLabsLiveWriteGate(
-        live_write_approved=True, approved_by="Franck", approval_reference="approval-ledger:" + plan_hash(entry.as_dict()),
+        live_write_approved=True, approved_by="Franck", approval_reference="approval-ledger:" + plan_hash(plan),
         approved_at=entry.decided_at, plan_id=plan["id"], plan_hash=plan_hash(plan),
         execution_id=execution_id, after_snapshot_path="private/after.json", exact_dates=batch.dates())
     return {"batch": batch, "gate": gate, "approved_plan": plan, "approval_entry": entry}
@@ -70,6 +70,8 @@ class PilotJournalTests(unittest.TestCase):
         self.assertFalse(result["automatic_retry_allowed"])
         self.assertTrue(result["provider_verification_required"])
         self.assertEqual(result["intent"]["request"]["body"], self.values["batch"].as_body())
+        self.assertEqual(self.values["gate"].approval_reference, "approval-ledger:" + self.values["gate"].plan_hash)
+        self.assertEqual(result["intent"]["approval_hash"], plan_hash(self.values["approval_entry"].as_dict()))
         self.assertNotIn("price", result["intent"]["request"]["body"]["overrides"][0])
         self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
         for path in self.root.iterdir():
@@ -185,6 +187,7 @@ class PilotJournalTests(unittest.TestCase):
         object.__setattr__(naive, "approved_at", datetime(2026, 9, 27, 10, 0))
         for modified in (replace(gate, live_write_approved=False), replace(gate, approved_by="other"),
                          replace(gate, approval_reference="approval-ledger:made-up"),
+                          replace(gate, approval_reference="approval-ledger:" + plan_hash(self.values["approval_entry"].as_dict())),
                          replace(gate, after_snapshot_path="elsewhere.json"),
                          naive):
             with self.subTest(gate=modified), self.assertRaisesRegex(PilotJournalError, "invalid-intent"):

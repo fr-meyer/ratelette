@@ -1,6 +1,6 @@
 id: pr-pilot-evidence-collection
 title: Read-only pilot evidence collector
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-collector-20260928
 summary: Capture bounded single-date provider evidence with pinned read routes, request clocks, hashes and untouched
   controls; no live writer/runtime integration.
@@ -67,6 +67,7 @@ evidence:
 - Nondelegating compatible-wrapper regression and fresh isolated actual native SDK test passed, plus all 393 full GCP tests
 - PR123 private archive merged to dev cf31739c0f05e84de578abf32a86fdc12522eda0 after exact approval; this collector branch now incorporates that base and closes its archive metadata while preserving prior PR124 review history
 - Combined PR123 archive and PR124 collector checkout passed 420 GCP tests, Python compilation, two Node syntax checks and diff check after exact metadata conflict resolution; no provider calls
+- Exact owner approval for PR124 at 83f6ee5ca74719916efb7257ab2d4b0f91956f11; broker squash merge as fr-meyer to dev 5e56b9aca9c0b423a8027eef7a40699a2e81ddd0 verified on GitHub, branch retained
 post_merge_expected:
   pull_request: 124
   base_branch: dev
