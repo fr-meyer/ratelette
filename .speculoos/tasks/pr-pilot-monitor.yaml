@@ -44,7 +44,7 @@ evidence:
 - Ten focused synthetic monitor cases and 508 combined GCP tests passed
 - No provider contact, journal/archive mutation, runtime entrypoint or live pilot authority
 - PR137 created as fr-meyer through the GCP broker
-- Hosted review findings on contradictory recovery and matched reports addressed with strict report shapes and negative tests
+- Hosted review findings on contradictory reports and unbound recovery prices addressed with strict report shapes, sealed before-state checks and negative tests
 post_merge_expected:
   pull_request: 137
   base_branch: dev

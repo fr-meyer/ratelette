@@ -13,6 +13,8 @@ availability. Archive and journal integrity errors return safe categories
 without private payloads or paths. A recovery candidate is shown only when the sealed verifier and recovery
 reports agree on one downstream price mismatch, contain no other blocker or
 unexpected candidate control, and match the journal scope and snapshot hashes.
+Its restoration bounds must be valid, ordered prices from the sealed original
+override snapshot.
 Apparently matched evidence also requires complete, consistent verification and
 recovery reports with safe authority flags, scope and snapshot hashes.
 Contradictory or additional fields remain blocked evidence. A candidate still requires new exact owner approval and fresh provider readback
