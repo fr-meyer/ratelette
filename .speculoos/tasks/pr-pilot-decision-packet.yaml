@@ -1,6 +1,6 @@
 id: pr-pilot-decision-packet
 title: Freeze an exact one-date pilot decision packet
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-decision-packet-20260929
 summary: Bind the approved one-date plan, exact min/max request, execution ID and short operating window for separate owner review without granting execution authority.
 scope:
@@ -32,21 +32,25 @@ validation:
   - node --check scripts/nowistay-pilot-evidence.mjs
   - git diff --check
 documentation_impact:
-  status: updated
-  paths:
-    - docs/pilot-decision-packet.md
-    - docs/pilot-operator-guide.md
+  status: none
+  rationale: This merged-PR closeout changes only Speculoos tracking; PR149 already updated the decision packet and operator guide.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 149
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: cac6eeae14c8c2aad2776441765661531e641c01
 evidence:
   - PR148 synthetic immediate/downstream rehearsal merged and tracked on dev at b1b69278db186ba8ecde98f1e05fd65ab5e74649
   - 576 GCP tests, Python compilation, Node syntax and diff checks passed
   - Hosted review found caller-controlled clock bypass; fixed by using the GCP host clock and added regression test
   - PR149 opened on dev; no provider call, live gate, journal reservation or runtime rollout
+  - 'PR #149 merged with merge commit cac6eeae14c8c2aad2776441765661531e641c01'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 149
   base_branch: dev
