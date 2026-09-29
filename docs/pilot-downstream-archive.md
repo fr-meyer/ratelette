@@ -4,7 +4,7 @@ A trusted future GCP runner can call
 `seal_supplied_pilot_downstream` after it has consumed the one-use
 [downstream read attempt marker](pilot-downstream-attempt.md) and collected two
 later read-only packets. The function makes no provider call. It checks that
-the first packet started after the marker, the two packets are sequential,
+the first packet started strictly after the marker, the two packets are sequential,
 and both match the accepted one-date journal and immediate archive. It keeps a
 blocked assessment as evidence for manual review rather than discarding it.
 

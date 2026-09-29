@@ -160,7 +160,7 @@ def seal_supplied_pilot_downstream(
                 raise PilotDownstreamArchiveError("downstream-archive-consumed")
             marker = _current_locked(
                 archive, journal, execution, saved, attempt, root_fd)
-            if _time(marker["recorded_at"]) > _time(price["collection_started_at"]):
+            if _time(marker["recorded_at"]) >= _time(price["collection_started_at"]):
                 raise PilotDownstreamArchiveError("downstream-archive-packet-blocked")
             archive._storage._write_new(root_fd, _name(execution), envelope)
     except PilotDownstreamArchiveError:
@@ -209,7 +209,7 @@ def inspect_sealed_pilot_downstream(
         later = CollectedPilotEvidence(_canonical(record["packets"]["nowistay"]))
         if (record["packet_hashes"]["pricelabs"] != price.record_hash
             or record["packet_hashes"]["nowistay"] != later.record_hash
-            or _time(marker["recorded_at"]) > _time(
+            or _time(marker["recorded_at"]) >= _time(
                 record["packets"]["pricelabs"]["collection_started_at"])
             or _time(record["packets"]["nowistay"]["collection_completed_at"])
                > _time(record["recorded_at"])
