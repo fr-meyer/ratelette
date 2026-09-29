@@ -17,6 +17,11 @@ records and the fresh pinned read-only provider observations. Obtain a
 operating window are reviewable. A source merge, a generic approval to
 continue development, or an accepted HTTP receipt is not that approval.
 
+The [private decision packet](pilot-decision-packet.md) can freeze the exact
+request and short proposed operating window for this separate decision. Its
+hash is a review reference, not proof of owner authentication or permission
+to send.
+
 The future runtime must retain one execution ID, one-use journal reservation,
 the exact before packet, the dispatch and receipt record, the after-read
 attempt marker, and the sealed archive in private GCP storage. Check the
