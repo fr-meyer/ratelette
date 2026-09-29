@@ -19,6 +19,7 @@ write_paths:
 - tests/test_pilot_downstream_attempt.py
 - docs/pilot-downstream-attempt.md
 - docs/pilot-downstream-assessment.md
+- docs/pilot-evidence-archive.md
 - .speculoos/tasks/pr-pilot-downstream-attempt.yaml
 - .speculoos/manifest.yaml
 - .speculoos/surfaces/github.yaml
@@ -35,10 +36,17 @@ documentation_impact:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 144
   issue: null
   project_item: null
 evidence:
 - PR142 downstream assessment and guarded closeout merged into dev at 87f181e7181ba2f8e57e7922a8029cbf81a6ec89
 - 539 GCP tests, Python/Node syntax and diff checks passed without provider network contact
 - No downstream packet storage, runtime entrypoint or live pilot approval
+post_merge_expected:
+  pull_request: 144
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-downstream-attempt-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
