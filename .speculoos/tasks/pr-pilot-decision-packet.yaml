@@ -1,0 +1,46 @@
+id: pr-pilot-decision-packet
+title: Freeze an exact one-date pilot decision packet
+status: review
+branch: speculoos/pr-ratelette-pilot-decision-packet-20260929
+summary: Bind the approved one-date plan, exact min/max request, execution ID and short operating window for separate owner review without granting execution authority.
+scope:
+  - Rebuild the exact approved PriceLabs min/max-only request from the frozen private package
+  - Bind plan/ledger hashes, request digest, one-use execution ID, bounded operating window and intended direct WhatsApp approval route
+  - Return a frozen private packet with a stable digest and all authority flags false
+  - Document separate owner-channel authentication and future runtime checks
+out_of_scope:
+  - Provider request, live write gate, journal reservation, scheduler/runtime rollout or live pilot
+  - Receiving or authenticating a WhatsApp message, retry, rollback, pricing/availability changes or December opening
+acceptance:
+  - Synthetic tests reject changed reason, package reference, unsafe ID, invalid window and unsafe WhatsApp route
+  - No provider access, journal reservation or live execution authority
+  - Full GCP tests, Speculoos validation and exact-head hosted review before merge
+write_paths:
+  - src/ratelette/pilot_decision_packet.py
+  - tests/test_pilot_decision_packet.py
+  - docs/pilot-decision-packet.md
+  - docs/pilot-operator-guide.md
+  - .speculoos/tasks/pr-pilot-decision-packet.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests
+  - node --check scripts/openclaw-nowistay-readonly-call.mjs
+  - node --check scripts/nowistay-pilot-evidence.mjs
+  - git diff --check
+documentation_impact:
+  status: updated
+  paths:
+    - docs/pilot-decision-packet.md
+    - docs/pilot-operator-guide.md
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+  - PR148 synthetic immediate/downstream rehearsal merged and tracked on dev at b1b69278db186ba8ecde98f1e05fd65ab5e74649
+  - No provider call, live gate, journal reservation or runtime rollout
