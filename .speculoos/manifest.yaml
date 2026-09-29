@@ -1,19 +1,19 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: null
+canonical_task: pr-pilot-downstream-assessment
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: null
+  working_branch: speculoos/pr-ratelette-pilot-downstream-assessment-20260929
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: idle
-  pret_a_coder: idle
+  phase: review
+  pret_a_coder: ready
   blocker_summary: []
 publication_policy:
   repository_visibility: private
@@ -34,8 +34,8 @@ release_policy:
 validation:
   private_data_check:
     status: passed
-    command: speculoos validate --repo . --task pr-pilot-sequence
-    result: 527 GCP tests, Python compilation, Node syntax and diff checks passed; no provider call
+    command: speculoos validate --repo . --task pr-pilot-downstream-assessment
+    result: 533 GCP tests, Python compilation, Node syntax and diff checks passed; no provider call
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
@@ -43,7 +43,7 @@ validation:
   no_write_code:
     status: passed
     command: bounded source inspection
-    result: Bounded source sequence and synthetic tests only; no provider contact or runtime rollout
+    result: Supplied downstream assessment and synthetic tests only; no provider contact or runtime rollout
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -70,11 +70,11 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: none-active
-    pull_request: 141
+    status: open
+    pull_request: 142
     base_branch: dev
     default_branch_when_published: main
-    head_branch: null
+    head_branch: speculoos/pr-ratelette-pilot-downstream-assessment-20260929
   vibe_kanban:
     enabled: planned
     status: not-created
@@ -100,7 +100,7 @@ gates:
   - safety-model-accepted
   - storage-model-accepted
   - no-real-production-data-in-repo
-current_task: null
+current_task: pr-pilot-downstream-assessment
 review_policy:
   mergeguez_review:
     policy: primary
