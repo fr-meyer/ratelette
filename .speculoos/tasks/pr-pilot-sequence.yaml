@@ -1,0 +1,51 @@
+id: pr-pilot-sequence
+title: Coordinate one reserved pilot attempt with manual outcome
+status: review
+branch: speculoos/pr-ratelette-pilot-sequence-20260929
+summary: Bind fresh reserved inputs, one journal-bound writer step, one after collection and manual monitor result.
+scope:
+- Recheck the package, before evidence, collector scope, journal and writer boundary before any transport
+- Coordinate one writer attempt and one read-only after archive for sealed outcomes
+- Return safe manual-review or unresolved categories without retry or completion authority
+out_of_scope:
+- Live provider call during development, runtime runner or owner-channel authentication
+- Retry, rollback, unattended automation, schedule changes or December opening
+acceptance:
+- Accepted synthetic send retains accepted-unverified and manual-review status
+- Preflight refusal is durably not-sent with no fake transport call
+- Input mismatch, receipt failure and after-collection failure stop without retry
+- Full GCP suite, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_sequence.py
+- tests/test_pilot_sequence.py
+- docs/pilot-sequence.md
+- .speculoos/tasks/pr-pilot-sequence.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: PR number readback only updates Speculoos tracking; pilot-sequence guidance was published in the prior source commit.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 141
+  issue: null
+  project_item: null
+evidence:
+- PR140 rehearsal and guarded closeout merged into dev at d972c592302587b51e1e23964fd7518dafcdd3e5
+- No provider network call, runtime entrypoint or live pilot approval
+- 527 GCP tests and Speculoos validation passed without provider network contact
+post_merge_expected:
+  pull_request: 141
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-sequence-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
