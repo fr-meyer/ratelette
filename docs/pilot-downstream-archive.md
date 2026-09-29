@@ -18,7 +18,7 @@ authority to collect again.
 
 The retained assessment records its pre-seal evaluation, so its
 `downstream_evidence_persisted` field is false. The verified archive
-state represents the durable pair. Neither state authenticates the caller or
+state sets `downstream_evidence_persisted` true to represent the durable pair. Neither state authenticates the caller or
 the provider origin. A trusted runner must bind collection provenance to the
 owner-approved execution and keep the private archive available for operator
 review. Matching prices are still only a manual-review candidate; provider
