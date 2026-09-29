@@ -5,7 +5,9 @@ A trusted future GCP runner can call
 [downstream read attempt marker](pilot-downstream-attempt.md) and collected two
 later read-only packets. The function makes no provider call. It checks that
 the first packet started strictly after the marker, the two packets are sequential,
-and both match the accepted one-date journal and immediate archive. It keeps a
+and both match the accepted one-date journal and immediate archive. The
+final seal checks packet completion against its recorded time and rejects a
+clock reversal before creating the file. It keeps a
 blocked assessment as evidence for manual review rather than discarding it.
 
 The archive stores both complete collector packets in one private,

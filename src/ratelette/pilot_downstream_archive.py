@@ -160,7 +160,10 @@ def seal_supplied_pilot_downstream(
                 raise PilotDownstreamArchiveError("downstream-archive-consumed")
             marker = _current_locked(
                 archive, journal, execution, saved, attempt, root_fd)
-            if _time(marker["recorded_at"]) >= _time(price["collection_started_at"]):
+            recorded_at = _time(record["recorded_at"])
+            if (_time(marker["recorded_at"]) >= _time(price["collection_started_at"])
+                or _time(later["collection_completed_at"]) > recorded_at
+                or recorded_at > datetime.now(timezone.utc)):
                 raise PilotDownstreamArchiveError("downstream-archive-packet-blocked")
             archive._storage._write_new(root_fd, _name(execution), envelope)
     except PilotDownstreamArchiveError:
