@@ -1,46 +1,52 @@
 id: pr-pilot-downstream-assessment
 title: Assess supplied later pilot evidence against sealed immediate archive
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-downstream-assessment-20260929
 summary: Bind two sequential later read-only observations to one accepted journal and immutable immediate archive, then report manual-review evidence only.
 scope:
-- Require an accepted journal, sealed immediate archive and durable initial collection marker
-- Check exact scope, pinned provider routes, packet hashes and two-packet later observation ordering
-- Reuse readback comparison and return only an unpersisted manual-review candidate
+  - Require an accepted journal, sealed immediate archive and durable initial collection marker
+  - Check exact scope, pinned provider routes, packet hashes and two-packet later observation ordering
+  - Reuse readback comparison and return only an unpersisted manual-review candidate
 out_of_scope:
-- Provider network call, downstream collection schedule or immutable downstream archive
-- Owner-channel authentication, live pilot, retry, rollback, automation or December opening
+  - Provider network call, downstream collection schedule or immutable downstream archive
+  - Owner-channel authentication, live pilot, retry, rollback, automation or December opening
 acceptance:
-- Synthetic matching changed-price and blocked observations remain manual with no completion or propagation authority
-- Missing archive, wrong provider route, premature packet and reused packet block safely
-- Full GCP suite, Speculoos validation and exact-head hosted review pass
+  - Synthetic matching changed-price and blocked observations remain manual with no completion or propagation authority
+  - Missing archive, wrong provider route, premature packet and reused packet block safely
+  - Full GCP suite, Speculoos validation and exact-head hosted review pass
 write_paths:
-- src/ratelette/pilot_downstream.py
-- tests/test_pilot_downstream.py
-- docs/pilot-downstream-assessment.md
-- .speculoos/tasks/pr-pilot-downstream-assessment.yaml
-- .speculoos/manifest.yaml
-- .speculoos/surfaces/github.yaml
-- .speculoos/surfaces/vibe-kanban.yaml
+  - src/ratelette/pilot_downstream.py
+  - tests/test_pilot_downstream.py
+  - docs/pilot-downstream-assessment.md
+  - .speculoos/tasks/pr-pilot-downstream-assessment.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
 validation:
-- PYTHONPATH=src python3 -m unittest discover -s tests
-- python3 -m compileall -q src tests
-- node --check scripts/openclaw-nowistay-readonly-call.mjs
-- node --check scripts/nowistay-pilot-evidence.mjs
-- git diff --check
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests
+  - node --check scripts/openclaw-nowistay-readonly-call.mjs
+  - node --check scripts/nowistay-pilot-evidence.mjs
+  - git diff --check
 documentation_impact:
   status: none
-  rationale: PR number readback only updates tracking; downstream guidance was published in the prior source commit.
+  rationale: Post-merge closeout only updates Speculoos tracking; published downstream guidance is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 142
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: c80a3cb4ccfe45c86b55368e90d7e32bb586374a
 evidence:
-- PR141 sequence and guarded closeout merged into dev at 2d2beda4467da73dddfbe50eb204859c734db718
-- 533 GCP tests and Speculoos validation passed without provider network contact
-- No runtime entrypoint, downstream persistence or live pilot approval
+  - PR141 sequence and guarded closeout merged into dev at 2d2beda4467da73dddfbe50eb204859c734db718
+  - 533 GCP tests and Speculoos validation passed without provider network contact
+  - No runtime entrypoint, downstream persistence or live pilot approval
+  - 'PR #142 merged with merge commit c80a3cb4ccfe45c86b55368e90d7e32bb586374a'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 142
   base_branch: dev

@@ -2,8 +2,8 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-pilot-downstream-assessment
-  status: review
+  id: null
+  status: idle
   pull_request: 142
   branch: speculoos/pr-ratelette-pilot-downstream-assessment-20260929
   vibe_task_id: null
