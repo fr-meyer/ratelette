@@ -31,16 +31,22 @@ validation:
   - node --check scripts/nowistay-pilot-evidence.mjs
   - git diff --check
 documentation_impact:
-  status: updated
-  paths:
-    - docs/pilot-decision-packet.md
-    - docs/pilot-operator-guide.md
+  status: none
+  rationale: This PR-pointer follow-up changes only Speculoos tracking; the earlier task commit updated the decision packet and operator guide.
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 149
   issue: null
   project_item: null
 evidence:
   - PR148 synthetic immediate/downstream rehearsal merged and tracked on dev at b1b69278db186ba8ecde98f1e05fd65ab5e74649
-  - No provider call, live gate, journal reservation or runtime rollout
+  - 575 GCP tests, Python compilation, Node syntax and diff checks passed
+  - PR149 opened on dev; no provider call, live gate, journal reservation or runtime rollout
+post_merge_expected:
+  pull_request: 149
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-decision-packet-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
