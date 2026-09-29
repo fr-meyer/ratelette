@@ -23,7 +23,7 @@ authentication and automation flags remain false.
 
 This source component does not collect the two later packets, persist them,
 decide a collection schedule, clear an attempt, or run in production. A future
-runner must bind the marker to two retained, authenticated, time-ordered
-read-only packets and an immutable downstream evidence record before using
-their comparison for operator review. Live provider writing, a pilot run,
+runner must bind the marker to two authenticated, time-ordered read-only
+packets. The [private downstream archive](pilot-downstream-archive.md) can
+retain the pair and its manual comparison; runner integration remains pending. Live provider writing, a pilot run,
 recovery and opening December remain separately approved actions.

@@ -1,0 +1,52 @@
+id: pr-pilot-downstream-archive
+title: Seal supplied downstream read-only packet pair
+status: local-implementation
+branch: speculoos/pr-ratelette-pilot-downstream-archive-20260929
+summary: Retain two later packets and their manual assessment in a one-use private archive after an accepted pilot and downstream attempt marker.
+scope:
+- Bind a private two-packet record to the exact accepted journal, immediate archive and one-use downstream marker
+- Refuse packets collected before the marker and keep blocked but valid assessments for manual review
+- Recompute packet, marker and assessment bindings after restart without provider contact
+out_of_scope:
+- Provider collection, live pilot, runtime scheduling or source authentication
+- Retry, rollback, automation or December opening
+acceptance:
+- Complete valid packet pair is durably sealed once in private storage
+- Duplicate, partial, missing-marker and altered records fail closed
+- Full GCP suite, Speculoos validation and later exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_downstream_archive.py
+- tests/test_pilot_downstream_archive.py
+- docs/pilot-downstream-archive.md
+- docs/pilot-downstream-assessment.md
+- docs/pilot-downstream-attempt.md
+- .speculoos/tasks/pr-pilot-downstream-archive.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: The downstream guide now documents the private pair archive and remaining trusted-runner boundary.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- Stacked locally on PR144 downstream attempt marker; do not publish until PR143 and PR144 merge
+- 546 GCP tests, Python/Node syntax and diff checks passed without provider network contact
+- No runtime entrypoint, source authentication or live pilot approval
+post_merge_expected:
+  pull_request: pending
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-downstream-archive-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
