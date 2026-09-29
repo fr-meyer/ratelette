@@ -36,15 +36,15 @@ documentation_impact:
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 146
   issue: null
   project_item: null
 evidence:
 - PR145 private downstream archive and guarded closeout merged into dev at fe65f6441db6a11c3d76db8be8a57147aa79a2c8
 - Synthetic restart tests use local provider fixtures; no live provider or runtime operation
-- No source authentication, collection schedule or live pilot approval
+- PR146 opened against dev; no source authentication, collection schedule or live pilot approval
 post_merge_expected:
-  pull_request: pending
+  pull_request: 146
   base_branch: dev
   head_branch: speculoos/pr-ratelette-pilot-downstream-restart-20260929
   head_sha: merge-plan-exact-head

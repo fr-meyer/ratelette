@@ -13,7 +13,8 @@ automation authority false.
 | `archived-downstream-evidence` | The pair is present and reverified against its marker, journal, immediate archive, packet hashes and assessment. Its matching or blocked assessment remains a manual review result, not proof of propagation or pilot completion. |
 | Assessment error | A source, marker, pair or storage identity is invalid, partial or inconsistent. Keep the original files and investigate; do not repair by overwriting or recollecting. |
 
-An orphan pair without its attempt marker and a partial pair both block
+Use the same execution handle throughout; a new execution ID cannot recover
+an uncertain read. An orphan pair without its attempt marker and a partial pair both block
 classification. The classifier exposes only a safe handle, status and
 blocking categories. Provider snapshots remain in private storage.
 
