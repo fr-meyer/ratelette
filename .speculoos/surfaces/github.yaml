@@ -17,7 +17,7 @@ project_v2:
 current_task:
   id: pr-pilot-downstream-assessment
   status: review
-  pull_request: null
+  pull_request: 142
   branch: speculoos/pr-ratelette-pilot-downstream-assessment-20260929
 notes:
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
