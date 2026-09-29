@@ -1,0 +1,54 @@
+id: pr-pilot-operator-guide
+title: Document one-date pilot stop and recovery decisions
+status: merged
+branch: speculoos/pr-ratelette-pilot-operator-guide-20260929
+summary: Give GCP operators one source-grounded decision table for journal, after evidence, monitor and recovery states.
+scope:
+  - Summarize exact owner and private evidence gates before any live pilot consideration
+  - Map sequence, restart and monitor outcomes to safe manual stop and evidence handling
+  - Link the existing read-only, monitor and recovery contracts
+out_of_scope:
+  - Runtime wiring, live provider calls, owner-channel authentication or pilot execution
+  - Retry, rollback, schedule changes, unattended automation or December opening
+acceptance:
+  - Every documented status maps to current source behavior and preserves manual review
+  - No result grants a second send, after collection, rollback or pilot completion
+  - Speculoos validation, documentation link check and hosted review pass
+write_paths:
+  - docs/pilot-operator-guide.md
+  - docs/pilot-sequence.md
+  - .speculoos/tasks/pr-pilot-operator-guide.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
+validation:
+  - git diff --check
+  - python3 -m compileall -q src tests
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+documentation_impact:
+  status: none
+  rationale: This post-merge closeout changes only Speculoos tracking metadata; the merged PR already contains the operator guide.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 143
+  issue: null
+  project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 2cf31a18197fd2b04a1c691b334e0afa544faed6
+evidence:
+  - PR141 sequence and guarded closeout merged into dev at 2d2beda4467da73dddfbe50eb204859c734db718
+  - PR142 downstream assessment merged into dev before PR143 review
+  - 533 GCP tests, Python compilation, documentation links and diff checks passed
+  - Documentation only; no provider contact, runtime rollout or live pilot
+  - 'PR #143 merged with merge commit 2cf31a18197fd2b04a1c691b334e0afa544faed6'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
+post_merge_expected:
+  pull_request: 143
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-operator-guide-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
