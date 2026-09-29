@@ -21,6 +21,7 @@ The `not-sent` fixture confirms that no downstream provider read or attempt
 marker is created for an ineligible journal.
 
 This proves the components can be called in sequence with the synthetic
-fixtures. It is not a runtime runner, owner-channel authentication, live
-provider gate or evidence of real provider propagation. A live pilot and
-reopening a closed stay still require separate exact approvals.
+fixtures. It does not exercise GCP scheduling, owner-channel authentication,
+live credentials, provider latency, production monitoring or real provider
+propagation. A live pilot and reopening a closed stay still require separate exact
+approvals.
