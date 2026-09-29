@@ -13,6 +13,7 @@ out_of_scope:
   - Receiving or authenticating a WhatsApp message, retry, rollback, pricing/availability changes or December opening
 acceptance:
   - Synthetic tests reject changed reason, package reference, unsafe ID, invalid window and unsafe WhatsApp route
+  - Caller cannot inject a clock to admit a distant or stale operating window
   - No provider access, journal reservation or live execution authority
   - Full GCP tests, Speculoos validation and exact-head hosted review before merge
 write_paths:
@@ -31,8 +32,10 @@ validation:
   - node --check scripts/nowistay-pilot-evidence.mjs
   - git diff --check
 documentation_impact:
-  status: none
-  rationale: This PR-pointer follow-up changes only Speculoos tracking; the earlier task commit updated the decision packet and operator guide.
+  status: updated
+  paths:
+    - docs/pilot-decision-packet.md
+    - docs/pilot-operator-guide.md
 delivery_policy:
   mode: inherit_branch_policy
 github:
@@ -41,7 +44,8 @@ github:
   project_item: null
 evidence:
   - PR148 synthetic immediate/downstream rehearsal merged and tracked on dev at b1b69278db186ba8ecde98f1e05fd65ab5e74649
-  - 575 GCP tests, Python compilation, Node syntax and diff checks passed
+  - 576 GCP tests, Python compilation, Node syntax and diff checks passed
+  - Hosted review found caller-controlled clock bypass; fixed by using the GCP host clock and added regression test
   - PR149 opened on dev; no provider call, live gate, journal reservation or runtime rollout
 post_merge_expected:
   pull_request: 149

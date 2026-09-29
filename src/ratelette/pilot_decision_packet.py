@@ -56,7 +56,6 @@ def prepare_pilot_decision_packet(
     window_start: datetime, window_end: datetime,
     owner_sender_e164: str, bot_receiver_e164: str,
     bot_account_id: str, agent_id: str,
-    now: datetime | None = None,
 ) -> PilotDecisionPacket:
     """Bind a frozen plan, exact wire request and short operating window.
 
@@ -66,7 +65,7 @@ def prepare_pilot_decision_packet(
     live-pilot decision; possessing the packet does not authorize execution.
     """
     try:
-        current = now if now is not None else datetime.now(timezone.utc)
+        current = datetime.now(timezone.utc)
         if (type(package) is not PilotApprovalPackage
             or type(execution_id) is not str
             or not _SAFE_ID.fullmatch(execution_id)
@@ -77,7 +76,7 @@ def prepare_pilot_decision_packet(
                    for value in (bot_account_id, agent_id))
             or any(type(value) is not datetime or value.tzinfo is None
                    or value.utcoffset() is None
-                   for value in (current, window_start, window_end))):
+                   for value in (window_start, window_end))):
             raise ValueError()
         start = window_start.astimezone(timezone.utc)
         end = window_end.astimezone(timezone.utc)

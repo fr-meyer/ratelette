@@ -28,7 +28,6 @@ class PilotDecisionPacketTests(unittest.TestCase):
             agent_id="franck",
             window_start=self.now + timedelta(minutes=1),
             window_end=self.now + timedelta(minutes=5),
-            now=self.now,
         )
 
     def prepare(self, **changed):
@@ -93,6 +92,21 @@ class PilotDecisionPacketTests(unittest.TestCase):
                     PilotDecisionPacketError,
                     "^pilot-decision-packet-blocked$"):
                 self.prepare(**changed)
+
+    def test_caller_cannot_inject_clock_to_admit_distant_or_stale_window(self):
+        for shifted in (self.now + timedelta(days=30),
+                        self.now - timedelta(days=30)):
+            with self.subTest(shifted=shifted), self.assertRaises(TypeError):
+                self.prepare(
+                    now=shifted,
+                    window_start=shifted + timedelta(minutes=1),
+                    window_end=shifted + timedelta(minutes=5),
+                )
+            with self.subTest(shifted=shifted), self.assertRaises(PilotDecisionPacketError):
+                self.prepare(
+                    window_start=shifted + timedelta(minutes=1),
+                    window_end=shifted + timedelta(minutes=5),
+                )
 
     def test_future_dated_plan_approval_blocks_review_packet(self):
         row = self.fixture.package.approval_entry().as_dict()

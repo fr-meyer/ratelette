@@ -6,7 +6,8 @@ short proposed operating window and the intended direct WhatsApp approval
 route into one private review object. The packet hash changes if the reason,
 bounds, listing, PMS, date, request destination, execution ID, window or
 WhatsApp sender/receiver route changes. The requested window must start within 24 hours
-and last no more than 10 minutes.
+and last no more than 10 minutes, measured against the GCP host clock.
+The caller cannot supply a clock value.
 
 This source step makes no provider call, journal reservation, live write gate,
 scheduler change or approval. Every authority flag is false and the decision
