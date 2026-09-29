@@ -71,8 +71,10 @@ with the owner; do not expose raw provider data or private paths in the summary.
 
 The [source-only downstream assessment](pilot-downstream-assessment.md)
 checks two sequential later read-only packets and returns only a manual-review
-candidate. The caller still needs trusted collection and immutable binding
-before either packet can count as durable evidence. If the observations disagree, establish the current provider state
+candidate. The [private downstream archive](pilot-downstream-archive.md) can
+retain that pair, and the [restart assessment](pilot-downstream-restart.md)
+classifies its durable state without provider access. The caller still needs
+trusted collection and owner-channel authentication. If the observations disagree, establish the current provider state
 through fresh, scoped reads and seek a new exact owner decision. The original
 pilot approval cannot authorize retry, rollback, another date, or opening
 the restricted period. Any separate recovery action must meet the
@@ -80,5 +82,5 @@ the restricted period. Any separate recovery action must meet the
 its own exact approval and write gate.
 
 The current implementation stops at source and synthetic tests. Runtime
-wiring, owner-channel authentication, durable later downstream evidence,
+wiring, owner-channel authentication, bounded downstream collection,
 operator monitoring and a live pilot remain separate work.
