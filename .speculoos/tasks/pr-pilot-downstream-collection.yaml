@@ -1,6 +1,6 @@
 id: pr-pilot-downstream-collection
 title: Bind one bounded downstream read attempt to private evidence
-status: implementation
+status: review
 branch: speculoos/pr-ratelette-pilot-downstream-collection-20260929
 summary: Compose the one-use downstream marker, two sequential read-only packets and immutable pair archive inside a short caller-supplied window.
 scope:
@@ -31,15 +31,23 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Describe the bounded source step and its manual stop limits in the operator guide and downstream docs.
+  status: none
+  rationale: This review-state commit changes only tracking metadata; the prior commit updated the operator guide and downstream docs.
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 147
   issue: null
   project_item: null
 evidence:
 - PR146 downstream restart classification and guarded closeout merged to dev at 0cce894408cee5aa4d9ec0285b0b7b81f3f3dec4
 - Synthetic collector fixtures only; no live provider or runtime operation
 - Full GCP suite and Speculoos validation passed with local synthetic provider fixtures
+- PR147 opened on dev; ProjectV2 sync unavailable because the separate project token returned HTTP 401
+post_merge_expected:
+  pull_request: 147
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-downstream-collection-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
