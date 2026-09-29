@@ -21,6 +21,6 @@ completion, retry or rollback authority, or readiness for automation.
 Synthetic tests cover a matching changed-price candidate, a blocked later
 observation, missing immediate archive, wrong provider route and a packet
 collected too early. They use local provider fixtures only. A future GCP runner must add a bounded collection schedule,
-one-use downstream attempt marker, immutable archive binding and restart
-reconciliation. Live provider writing and the reopening a closed stay remain
+wiring of the [one-use downstream attempt marker](pilot-downstream-attempt.md),
+immutable packet archive binding and restart reconciliation. Live provider writing and the reopening a closed stay remain
 separate exact-approval actions.

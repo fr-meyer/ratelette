@@ -109,3 +109,5 @@ paths/files, tampering, interrupted fsync, partial records, concurrent writers
 and capacity. No real provider request is part of this validation.
 
 Directory enumeration failures return only the `storage-error` category and create no evidence packet. The archive explicitly enforces this boundary in addition to the underlying private storage lock.
+
+Later two-packet read attempts use the separate [one-use downstream marker](pilot-downstream-attempt.md). Its source is not yet wired into a runtime collector.
