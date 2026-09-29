@@ -186,4 +186,4 @@ notes:
   - "2026-09-28 PR #123 private pilot archive merged into dev at cf31739c0f05e84de578abf32a86fdc12522eda0 as fr-meyer through user_api; PR #124 collector remains the active canonical task."
   - "2026-09-28 PR #124 read-only collector merged into dev at 5e56b9aca9c0b423a8027eef7a40699a2e81ddd0 as fr-meyer through user_api; PR #125 journal approval reference is the active canonical task."
   - "2026-09-28 PR #125 pilot approval-reference repair merged into dev at 77e5d8b0869eece667abf61ef759b2bf5dcef392 as fr-meyer through user_api; evidence binding is the active local task."
-pull_request: null
+pull_request: 148

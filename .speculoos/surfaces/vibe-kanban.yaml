@@ -3,8 +3,8 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-downstream-rehearsal
-  status: local-implementation
-  pull_request: null
+  status: review
+  pull_request: 148
   branch: speculoos/pr-ratelette-pilot-downstream-rehearsal-20260929
   vibe_task_id: pr-pilot-downstream-rehearsal
 notes:
