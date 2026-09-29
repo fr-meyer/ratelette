@@ -1,0 +1,43 @@
+id: pr-pilot-downstream-assessment
+title: Assess supplied later pilot evidence against sealed immediate archive
+status: review
+branch: speculoos/pr-ratelette-pilot-downstream-assessment-20260929
+summary: Bind a later read-only observation to one accepted journal and immutable immediate archive, then report manual-review evidence only.
+scope:
+- Require an accepted journal, sealed immediate archive and durable initial collection marker
+- Check exact scope, pinned provider routes, packet hashes and later observation ordering
+- Reuse readback comparison and return only an unpersisted manual-review candidate
+out_of_scope:
+- Provider network call, downstream collection schedule or immutable downstream archive
+- Owner-channel authentication, live pilot, retry, rollback, automation or December opening
+acceptance:
+- Synthetic later packet remains manual and grants no completion or propagation authority
+- Missing archive, wrong provider route and premature packet block safely
+- Full GCP suite, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_downstream.py
+- tests/test_pilot_downstream.py
+- docs/pilot-downstream-assessment.md
+- .speculoos/tasks/pr-pilot-downstream-assessment.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: Tracking follows the downstream assessment guidance published in the prior source commit.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR141 sequence and guarded closeout merged into dev at 2d2beda4467da73dddfbe50eb204859c734db718
+- 531 GCP tests and Speculoos validation passed without provider network contact
+- No runtime entrypoint, downstream persistence or live pilot approval
