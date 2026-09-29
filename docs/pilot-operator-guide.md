@@ -73,8 +73,11 @@ The [source-only downstream assessment](pilot-downstream-assessment.md)
 checks two sequential later read-only packets and returns only a manual-review
 candidate. The [private downstream archive](pilot-downstream-archive.md) can
 retain that pair, and the [restart assessment](pilot-downstream-restart.md)
-classifies its durable state without provider access. The caller still needs
-trusted collection and owner-channel authentication. If the observations disagree, establish the current provider state
+classifies its durable state without provider access. The [bounded downstream
+collection source step](pilot-downstream-collection.md) can wire the marker,
+two reads and archive in one attempt. The caller still needs an authenticated
+schedule, trusted collection and owner-channel approval. If observations
+disagree, establish the current provider state
 through fresh, scoped reads and seek a new exact owner decision. The original
 pilot approval cannot authorize retry, rollback, another date, or opening
 the restricted period. Any separate recovery action must meet the
