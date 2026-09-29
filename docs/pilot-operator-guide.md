@@ -69,9 +69,10 @@ storage. Preserve the original sealed records and follow the
 [evidence archive checks](pilot-evidence-archive.md). Share a safe summary
 with the owner; do not expose raw provider data or private paths in the summary.
 
-A later downstream observation requires its own trusted collection,
-time-ordered readback and immutable binding before it can count as durable
-evidence. If the observations disagree, establish the current provider state
+The [source-only downstream assessment](pilot-downstream-assessment.md)
+checks two sequential later read-only packets and returns only a manual-review
+candidate. The caller still needs trusted collection and immutable binding
+before either packet can count as durable evidence. If the observations disagree, establish the current provider state
 through fresh, scoped reads and seek a new exact owner decision. The original
 pilot approval cannot authorize retry, rollback, another date, or opening
 the restricted period. Any separate recovery action must meet the
