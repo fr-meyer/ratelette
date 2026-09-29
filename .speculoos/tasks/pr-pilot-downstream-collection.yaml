@@ -1,0 +1,45 @@
+id: pr-pilot-downstream-collection
+title: Bind one bounded downstream read attempt to private evidence
+status: implementation
+branch: speculoos/pr-ratelette-pilot-downstream-collection-20260929
+summary: Compose the one-use downstream marker, two sequential read-only packets and immutable pair archive inside a short caller-supplied window.
+scope:
+- Check accepted one-date journal and immediate archive, collector scope and a ten-minute maximum window before reservation
+- Reserve the durable downstream attempt before either provider read, then collect two packets in order and seal them once
+- Keep provider, window and archive failures consumed and expose safe manual categories
+out_of_scope:
+- Runtime entrypoint, scheduler, owner-channel authentication or live pilot approval
+- Live provider calls during development, writer changes, retry, rollback, automation or December opening
+acceptance:
+- Synthetic success seals one pair with no authority flags and duplicate invocation reads no provider
+- Wrong scope, expired window, unaccepted source, first/second read failures and archive failure fail closed
+- Full GCP suite, Speculoos validation and exact-head hosted review pass before merge
+write_paths:
+- src/ratelette/pilot_downstream_collection.py
+- tests/test_pilot_downstream_collection.py
+- docs/pilot-downstream-collection.md
+- docs/pilot-downstream-assessment.md
+- docs/pilot-operator-guide.md
+- .speculoos/tasks/pr-pilot-downstream-collection.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: Describe the bounded source step and its manual stop limits in the operator guide and downstream docs.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+- PR146 downstream restart classification and guarded closeout merged to dev at 0cce894408cee5aa4d9ec0285b0b7b81f3f3dec4
+- Synthetic collector fixtures only; no live provider or runtime operation
+- Full GCP suite and Speculoos validation passed with local synthetic provider fixtures
