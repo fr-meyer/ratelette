@@ -26,8 +26,8 @@ validation:
 - python3 -m compileall -q src tests
 - PYTHONPATH=src python3 -m unittest discover -s tests
 documentation_impact:
-  status: none
-  rationale: PR number tracking only; operator guidance was published in the prior source commit.
+  status: updated
+  rationale: This PR publishes the operator guide and links it from the pilot sequence documentation.
 delivery_policy:
   mode: inherit_branch_policy
 github:

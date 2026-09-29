@@ -65,8 +65,9 @@ investigation. Every monitor result remains manual.
 Record the exact plan and approval-entry hashes, execution ID, journal phase,
 before and after collection hashes, archive handle, verified report status,
 read provenance, observation times, and any mismatch category in private GCP
-storage. Preserve the original sealed records. Share a safe summary with the
-owner; do not expose raw provider data or private paths in the summary.
+storage. Preserve the original sealed records and follow the
+[evidence archive checks](pilot-evidence-archive.md). Share a safe summary
+with the owner; do not expose raw provider data or private paths in the summary.
 
 A later downstream observation requires its own trusted collection,
 time-ordered readback and immutable binding before it can count as durable
