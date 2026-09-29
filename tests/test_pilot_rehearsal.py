@@ -2,7 +2,8 @@
 import copy
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import test_live_writer_preflight as live_fixtures
 import test_pilot_binding as binding_fixtures
@@ -12,6 +13,10 @@ from ratelette.pilot_after import (
     assess_pilot_after_restart, collect_and_archive_pilot_after,
 )
 from ratelette.pilot_dispatch import JournalBoundPriceLabsTransport
+from ratelette.pilot_downstream_collection import (
+    PilotDownstreamCollectionError, collect_and_archive_pilot_downstream,
+)
+from ratelette.pilot_downstream_restart import assess_pilot_downstream_restart
 from ratelette.pilot_gate_assembly import PreparedPilotGateReport
 from ratelette.pilot_monitor import assess_pilot_monitor
 from ratelette.pilot_reservation import PilotReservedIntent
@@ -144,6 +149,84 @@ class PilotRehearsalTests(unittest.TestCase):
         self.assertEqual(assessment.status, "transport-not-accepted")
         self.assertTrue(assessment.manual_review_required)
         self.assertFalse(assessment.automatic_retry_allowed)
+
+    def test_accepted_attempt_rehearses_later_readback_without_second_send(self):
+        f = self.fixture
+        self.assertEqual(self.write_once().phase, "accepted-unverified")
+        immediate = self.collect_after()
+        self.assertFalse(immediate.recovered_existing)
+        reads_before_downstream = len(f.fixture.opener.calls)
+        started = datetime.now(timezone.utc)
+        original = f.fixture.collector.collect
+        reads = []
+
+        def read_with_marker(*, stay_date, phase):
+            state = assess_pilot_downstream_restart(
+                archive=f.archive, journal=f.journal, execution=f.handle)
+            self.assertEqual(state.status, "attempt-unresolved")
+            reads.append((stay_date, phase))
+            return original(stay_date=stay_date, phase=phase)
+
+        with patch.object(f.fixture.collector, "collect",
+                          side_effect=read_with_marker):
+            downstream = collect_and_archive_pilot_downstream(
+                archive=f.archive, journal=f.journal, execution=f.handle,
+                collector=f.fixture.collector, window_start=started,
+                window_end=started + timedelta(minutes=5))
+        self.assertEqual(reads, [(f.batch.dates()[0], "after")] * 2)
+        self.assertEqual(len(f.fixture.opener.calls), reads_before_downstream + 6)
+        self.assertEqual(len(self.probe.calls), 1)
+        restart = assess_pilot_downstream_restart(
+            archive=f.archive, journal=f.journal, execution=f.handle)
+        self.assertEqual(restart.status, "archived-downstream-evidence")
+        self.assertEqual(downstream.evidence_handle, restart.evidence_handle)
+        self.assertTrue(downstream.manual_review_required)
+        for key in ("writes_enabled", "provider_writes_enabled",
+                    "source_authentication_proven", "automatic_retry_allowed",
+                    "rollback_authorized", "live_pilot_complete",
+                    "automation_ready", "changed_price_propagation_proven"):
+            self.assertIs(getattr(downstream, key), False)
+        with patch.object(f.fixture.collector, "collect",
+                          side_effect=AssertionError("unexpected provider read")):
+            with self.assertRaisesRegex(
+                PilotDownstreamCollectionError,
+                "^downstream-collection-consumed$",
+            ):
+                collect_and_archive_pilot_downstream(
+                    archive=f.archive, journal=f.journal, execution=f.handle,
+                    collector=f.fixture.collector, window_start=started,
+                    window_end=started + timedelta(minutes=5))
+        self.assertEqual(len(self.probe.calls), 1)
+
+    def test_not_sent_rehearsal_never_starts_downstream_reads(self):
+        f = self.fixture
+        blocked = copy.deepcopy(self.report)
+        blocked["live_apply_ready"] = False
+        reserved = PilotReservedIntent(
+            f.handle, f.batch,
+            PreparedPilotGateReport(
+                json.dumps(blocked).encode(), f.handle.plan_hash,
+                f.before.record_hash))
+        with self.assertRaisesRegex(PilotWriterStepError, "^writer-not-sent$"):
+            self.write_once(reserved=reserved)
+        self.collect_after()
+        started = datetime.now(timezone.utc)
+        with patch.object(f.fixture.collector, "collect",
+                          side_effect=AssertionError("unexpected provider read")):
+            with self.assertRaisesRegex(
+                PilotDownstreamCollectionError,
+                "^downstream-collection-source-blocked$",
+            ):
+                collect_and_archive_pilot_downstream(
+                    archive=f.archive, journal=f.journal, execution=f.handle,
+                    collector=f.fixture.collector, window_start=started,
+                    window_end=started + timedelta(minutes=5))
+        self.assertEqual(self.probe.calls, [])
+        marker = f.archive.root / (
+            "downstream_attempt_" + f.handle.execution_id + ".json")
+        self.assertFalse(marker.exists())
+
+
 
 
 if __name__ == "__main__":
