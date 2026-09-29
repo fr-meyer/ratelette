@@ -215,6 +215,7 @@ class PilotDownstreamCollectionTests(unittest.TestCase):
             side_effect=[
                 self.start + timedelta(microseconds=1),
                 self.start + timedelta(microseconds=2),
+                self.start + timedelta(microseconds=3),
                 self.end,
             ],
         ), patch.object(self.collector, "collect", side_effect=observed):
@@ -224,6 +225,56 @@ class PilotDownstreamCollectionTests(unittest.TestCase):
             ):
                 self.run_collection()
         self.assertEqual(len(calls), 1)
+        self.assertEqual(self.restart().status, "attempt-unresolved")
+
+    def test_first_read_overruns_window_without_second_read(self):
+        original = self.collector.collect
+        calls = []
+
+        def observed(*, stay_date, phase):
+            calls.append(1)
+            return original(stay_date=stay_date, phase=phase)
+
+        with patch(
+            "ratelette.pilot_downstream_collection._now",
+            side_effect=[
+                self.start + timedelta(microseconds=1),
+                self.start + timedelta(microseconds=2),
+                self.end,
+            ],
+        ), patch.object(self.collector, "collect", side_effect=observed):
+            with self.assertRaisesRegex(
+                PilotDownstreamCollectionError,
+                "^downstream-collection-window-closed$",
+            ):
+                self.run_collection()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.restart().status, "attempt-unresolved")
+
+    def test_second_read_overruns_window_without_sealing_pair(self):
+        original = self.collector.collect
+        calls = []
+
+        def observed(*, stay_date, phase):
+            calls.append(1)
+            return original(stay_date=stay_date, phase=phase)
+
+        with patch(
+            "ratelette.pilot_downstream_collection._now",
+            side_effect=[
+                self.start + timedelta(microseconds=1),
+                self.start + timedelta(microseconds=2),
+                self.start + timedelta(microseconds=3),
+                self.start + timedelta(microseconds=4),
+                self.end,
+            ],
+        ), patch.object(self.collector, "collect", side_effect=observed):
+            with self.assertRaisesRegex(
+                PilotDownstreamCollectionError,
+                "^downstream-collection-window-closed$",
+            ):
+                self.run_collection()
+        self.assertEqual(len(calls), 2)
         self.assertEqual(self.restart().status, "attempt-unresolved")
 
     def test_archive_failure_after_two_reads_never_recollects(self):

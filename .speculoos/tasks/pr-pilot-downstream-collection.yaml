@@ -12,7 +12,7 @@ out_of_scope:
 - Live provider calls during development, writer changes, retry, rollback, automation or December opening
 acceptance:
 - Synthetic success seals one pair with no authority flags and duplicate invocation reads no provider
-- Wrong scope, expired window, unaccepted source, first/second read failures and archive failure fail closed
+- Wrong scope, expired or overrun window, unaccepted source, first/second read failures and archive failure fail closed
 - Full GCP suite, Speculoos validation and exact-head hosted review pass before merge
 write_paths:
 - src/ratelette/pilot_archive.py
@@ -34,7 +34,7 @@ validation:
 - git diff --check
 documentation_impact:
   status: updated
-  rationale: The downstream attempt guide now documents atomic refusal of an orphaned pair before provider reads.
+  rationale: The downstream guide documents orphan-pair refusal and completion checks for both reads within the approved window.
 delivery_policy:
   mode: inherit_branch_policy
 github:
@@ -46,7 +46,7 @@ evidence:
 - Synthetic collector fixtures only; no live provider or runtime operation
 - Full GCP suite and Speculoos validation passed with local synthetic provider fixtures
 - PR147 opened on dev; ProjectV2 sync unavailable because the separate project token returned HTTP 401
-- Atomic orphan-pair race check added after review request; ten focused synthetic tests pass
+- Atomic orphan-pair race check and both-read window completion checks added; 12 focused synthetic tests and 568 full GCP tests pass
 post_merge_expected:
   pull_request: 147
   base_branch: dev

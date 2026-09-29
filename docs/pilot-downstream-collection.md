@@ -15,9 +15,9 @@ existing, partial or foreign downstream record before any provider read.
 Reservation is durable and happens before the first read. The same collector
 then makes two sequential `after` packets: the first contributes the later
 PriceLabs state, and the second contributes the subsequent Nowistay state.
-The existing archive rechecks route, packet hashes, chronology, marker and
-journal binding before sealing the pair. The function returns only the
-archive's manual-review state.
+Each collection must finish within the window. The existing archive rechecks
+route, packet hashes, chronology, marker and journal binding before sealing the
+pair. The function returns only the archive's manual-review state.
 
 A provider error, closed window, process crash or archive failure after
 reservation leaves the attempt consumed. Use the read-only
