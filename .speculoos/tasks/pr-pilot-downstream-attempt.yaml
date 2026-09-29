@@ -1,48 +1,54 @@
 id: pr-pilot-downstream-attempt
 title: Reserve one downstream read attempt before later collection
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-downstream-attempt-20260929
 summary: Durably consume one later two-packet read attempt after an accepted journal and sealed immediate archive.
 scope:
-- Bind a private one-use marker to the exact accepted journal and immediate archive
-- Inspect missing, valid, partial and mismatched markers safely after restart
-- Keep every returned state manual with all execution authority false
+  - Bind a private one-use marker to the exact accepted journal and immediate archive
+  - Inspect missing, valid, partial and mismatched markers safely after restart
+  - Keep every returned state manual with all execution authority false
 out_of_scope:
-- Provider collection, downstream packet persistence or runtime scheduling
-- Live pilot, retry, rollback, owner-channel authentication, automation or December opening
+  - Provider collection, downstream packet persistence or runtime scheduling
+  - Live pilot, retry, rollback, owner-channel authentication, automation or December opening
 acceptance:
-- Marker is durable before a future caller makes either downstream read
-- Duplicate, partial, mismatched and unaccepted attempts fail closed
-- Full GCP suite, Speculoos validation and exact-head hosted review pass
+  - Marker is durable before a future caller makes either downstream read
+  - Duplicate, partial, mismatched and unaccepted attempts fail closed
+  - Full GCP suite, Speculoos validation and exact-head hosted review pass
 write_paths:
-- src/ratelette/pilot_archive.py
-- tests/test_pilot_downstream_attempt.py
-- docs/pilot-downstream-attempt.md
-- docs/pilot-downstream-assessment.md
-- docs/pilot-evidence-archive.md
-- .speculoos/tasks/pr-pilot-downstream-attempt.yaml
-- .speculoos/manifest.yaml
-- .speculoos/surfaces/github.yaml
-- .speculoos/surfaces/vibe-kanban.yaml
+  - src/ratelette/pilot_archive.py
+  - tests/test_pilot_downstream_attempt.py
+  - docs/pilot-downstream-attempt.md
+  - docs/pilot-downstream-assessment.md
+  - docs/pilot-evidence-archive.md
+  - .speculoos/tasks/pr-pilot-downstream-attempt.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
 validation:
-- PYTHONPATH=src python3 -m unittest discover -s tests
-- python3 -m compileall -q src tests
-- node --check scripts/openclaw-nowistay-readonly-call.mjs
-- node --check scripts/nowistay-pilot-evidence.mjs
-- git diff --check
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests
+  - node --check scripts/openclaw-nowistay-readonly-call.mjs
+  - node --check scripts/nowistay-pilot-evidence.mjs
+  - git diff --check
 documentation_impact:
-  status: updated
-  rationale: The downstream guide now documents the one-use marker and its remaining runtime boundary.
+  status: none
+  rationale: This post-merge closeout changes only Speculoos tracking metadata; the merged PR already documents the downstream attempt marker.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 144
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: ca32f590a8a6ee7e97c4fcfedea1e589d517dfb4
 evidence:
-- PR142 downstream assessment and guarded closeout merged into dev at 87f181e7181ba2f8e57e7922a8029cbf81a6ec89
-- 539 GCP tests, Python/Node syntax and diff checks passed without provider network contact
-- No downstream packet storage, runtime entrypoint or live pilot approval
+  - PR142 downstream assessment and guarded closeout merged into dev at 87f181e7181ba2f8e57e7922a8029cbf81a6ec89
+  - 539 GCP tests, Python/Node syntax and diff checks passed without provider network contact
+  - No downstream packet storage, runtime entrypoint or live pilot approval
+  - 'PR #144 merged with merge commit ca32f590a8a6ee7e97c4fcfedea1e589d517dfb4'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 144
   base_branch: dev
