@@ -586,6 +586,10 @@ class PilotEvidenceArchive:
             with self._storage._locked() as root_fd:
                 if self._storage._read(root_fd, name, optional=True) is not None:
                     raise PilotArchiveError("downstream-attempt-consumed")
+                if self._storage._read(
+                    root_fd, "downstream_pair_" + execution.execution_id + ".json",
+                    optional=True) is not None:
+                    raise PilotArchiveError("downstream-source-unresolved")
                 _, current_archive = self._read_record(
                     root_fd, "archive_" + execution.execution_id + ".json")
                 if (current_archive != immediate
