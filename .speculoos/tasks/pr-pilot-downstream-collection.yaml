@@ -1,52 +1,58 @@
 id: pr-pilot-downstream-collection
 title: Bind one bounded downstream read attempt to private evidence
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-downstream-collection-20260929
 summary: Compose the one-use downstream marker, two sequential read-only packets and immutable pair archive inside a short caller-supplied window.
 scope:
-- Check accepted one-date journal and immediate archive, collector scope and a ten-minute maximum window before reservation
-- Reserve the durable downstream attempt before either provider read, then collect two packets in order and seal them once
-- Keep provider, window and archive failures consumed and expose safe manual categories
+  - Check accepted one-date journal and immediate archive, collector scope and a ten-minute maximum window before reservation
+  - Reserve the durable downstream attempt before either provider read, then collect two packets in order and seal them once
+  - Keep provider, window and archive failures consumed and expose safe manual categories
 out_of_scope:
-- Runtime entrypoint, scheduler, owner-channel authentication or live pilot approval
-- Live provider calls during development, writer changes, retry, rollback, automation or December opening
+  - Runtime entrypoint, scheduler, owner-channel authentication or live pilot approval
+  - Live provider calls during development, writer changes, retry, rollback, automation or December opening
 acceptance:
-- Synthetic success seals one pair with no authority flags and duplicate invocation reads no provider
-- Wrong scope, expired or overrun window, unaccepted source, first/second read failures and archive failure fail closed
-- Full GCP suite, Speculoos validation and exact-head hosted review pass before merge
+  - Synthetic success seals one pair with no authority flags and duplicate invocation reads no provider
+  - Wrong scope, expired or overrun window, unaccepted source, first/second read failures and archive failure fail closed
+  - Full GCP suite, Speculoos validation and exact-head hosted review pass before merge
 write_paths:
-- src/ratelette/pilot_archive.py
-- src/ratelette/pilot_downstream_collection.py
-- tests/test_pilot_downstream_collection.py
-- docs/pilot-downstream-collection.md
-- docs/pilot-downstream-attempt.md
-- docs/pilot-downstream-assessment.md
-- docs/pilot-operator-guide.md
-- .speculoos/tasks/pr-pilot-downstream-collection.yaml
-- .speculoos/manifest.yaml
-- .speculoos/surfaces/github.yaml
-- .speculoos/surfaces/vibe-kanban.yaml
+  - src/ratelette/pilot_archive.py
+  - src/ratelette/pilot_downstream_collection.py
+  - tests/test_pilot_downstream_collection.py
+  - docs/pilot-downstream-collection.md
+  - docs/pilot-downstream-attempt.md
+  - docs/pilot-downstream-assessment.md
+  - docs/pilot-operator-guide.md
+  - .speculoos/tasks/pr-pilot-downstream-collection.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
 validation:
-- PYTHONPATH=src python3 -m unittest discover -s tests
-- python3 -m compileall -q src tests
-- node --check scripts/openclaw-nowistay-readonly-call.mjs
-- node --check scripts/nowistay-pilot-evidence.mjs
-- git diff --check
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests
+  - node --check scripts/openclaw-nowistay-readonly-call.mjs
+  - node --check scripts/nowistay-pilot-evidence.mjs
+  - git diff --check
 documentation_impact:
-  status: updated
-  rationale: The downstream guide documents orphan-pair refusal and completion checks for both reads within the approved window.
+  status: none
+  rationale: Post-merge closeout updates only Speculoos tracking; published downstream guidance is unchanged.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 147
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 6d1716958f6e66ab96aef7232dbcbe364761757b
 evidence:
-- PR146 downstream restart classification and guarded closeout merged to dev at 0cce894408cee5aa4d9ec0285b0b7b81f3f3dec4
-- Synthetic collector fixtures only; no live provider or runtime operation
-- Full GCP suite and Speculoos validation passed with local synthetic provider fixtures
-- PR147 opened on dev; ProjectV2 sync unavailable because the separate project token returned HTTP 401
-- Atomic orphan-pair race check and both-read window completion checks added; 12 focused synthetic tests and 568 full GCP tests pass
+  - PR146 downstream restart classification and guarded closeout merged to dev at 0cce894408cee5aa4d9ec0285b0b7b81f3f3dec4
+  - Synthetic collector fixtures only; no live provider or runtime operation
+  - Full GCP suite and Speculoos validation passed with local synthetic provider fixtures
+  - PR147 opened on dev; ProjectV2 sync unavailable because the separate project token returned HTTP 401
+  - Atomic orphan-pair race check and both-read window completion checks added; 12 focused synthetic tests and 568 full GCP tests pass
+  - 'PR #147 merged with merge commit 6d1716958f6e66ab96aef7232dbcbe364761757b'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 147
   base_branch: dev

@@ -1,19 +1,19 @@
 schema_version: 0.1
 project: Ratelette
 workflow: speculoos-v1
-canonical_task: pr-pilot-downstream-collection
+canonical_task: null
 repository:
   upstream: https://github.com/fr-meyer/ratelette.git
   fork: null
   local_path: /home/node/.openclaw/repos/ratelette
   base_branch: dev
-  working_branch: speculoos/pr-ratelette-pilot-downstream-collection-20260929
+  working_branch: null
   local_branches:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: review
-  pret_a_coder: ready
+  phase: idle
+  pret_a_coder: idle
   blocker_summary: []
 publication_policy:
   repository_visibility: private
@@ -70,11 +70,11 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: open
+    status: none-active
     pull_request: 147
     base_branch: dev
     default_branch_when_published: main
-    head_branch: speculoos/pr-ratelette-pilot-downstream-collection-20260929
+    head_branch: null
   vibe_kanban:
     enabled: planned
     status: not-created
@@ -100,7 +100,7 @@ gates:
   - safety-model-accepted
   - storage-model-accepted
   - no-real-production-data-in-repo
-current_task: pr-pilot-downstream-collection
+current_task: null
 review_policy:
   mergeguez_review:
     policy: primary
