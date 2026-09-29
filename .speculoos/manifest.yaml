@@ -35,7 +35,7 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task pr-pilot-operator-guide
-    result: 527 GCP tests, Python compilation, documentation links and diff checks passed; no provider call
+    result: 533 GCP tests, Python compilation, documentation links and diff checks passed; no provider call
   preflight:
     status: pending-refresh
     command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
