@@ -71,6 +71,24 @@ class PilotDownstreamArchiveTests(unittest.TestCase):
             self.assertIs(getattr(recovered, key), False)
             self.assertIs(stored[key], False)
 
+    def test_matching_changed_price_stays_manual_after_seal(self):
+        provider = self.execution.fixture
+        provider.opener.responses["/listing_prices"]["data"][0]["prices"][0]["price"] = "180"
+        self.execution.before = provider.collect("before")
+        provider.opener.responses["/listing_prices"]["data"][0]["prices"][0]["price"] = "190"
+        helper = provider.root / "scripts/openclaw-nowistay-readonly-call.mjs"
+        original = helper.read_text()
+        self.assertIn('"price":"180"', original)
+        helper.write_text(original.replace('"price":"180"', '"price":"190"', 1))
+        self.prepare()
+        sealed = self.seal(self.collect(), self.collect())
+        self.assertEqual(sealed.assessment_status, "matched-candidate-manual-review")
+        self.assertEqual(sealed.blocking_codes, ())
+        self.assertEqual(self.inspect(), sealed)
+        self.assertTrue(sealed.manual_review_required)
+        self.assertFalse(sealed.changed_price_propagation_proven)
+        self.assertFalse(sealed.live_pilot_complete)
+
     def test_second_pair_is_refused_and_first_remains_unchanged(self):
         self.prepare()
         first = self.seal(self.collect(), self.collect())

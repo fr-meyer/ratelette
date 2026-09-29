@@ -1,6 +1,6 @@
 id: pr-pilot-downstream-archive
 title: Seal supplied downstream read-only packet pair
-status: local-implementation
+status: review
 branch: speculoos/pr-ratelette-pilot-downstream-archive-20260929
 summary: Retain two later packets and their manual assessment in a one-use private archive after an accepted pilot and downstream attempt marker.
 scope:
@@ -40,8 +40,8 @@ github:
   issue: null
   project_item: null
 evidence:
-- PR143 operator guide merged into dev at a052c9563ef4fa286280ecd06066b521390ef246; PR144 downstream attempt marker reviewed at 643404ada7ca470cd274c809b7890227dd47bdc4 and awaits exact merge approval; do not publish this stacked branch until PR144 merges
-- 546 GCP tests, Python/Node syntax and diff checks passed without provider network contact
+- PR143 operator guide and PR144 attempt marker merged into dev; PR144 guarded closeout at 8c1346c2470e59977087cca8df1adb67e4d6227d
+- 547 GCP tests, Python/Node syntax and diff checks passed without provider network contact
 - No runtime entrypoint, source authentication or live pilot approval
 post_merge_expected:
   pull_request: pending

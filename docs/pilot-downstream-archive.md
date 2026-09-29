@@ -25,5 +25,6 @@ review. Matching prices are still only a manual-review candidate; provider
 causality, successful pilot completion, retry, rollback, automation and
 December opening are not established.
 
-The synthetic tests use local provider fixtures. This source boundary is not
+The synthetic tests use local provider fixtures and cover both a matching
+changed-price candidate and blocked evidence. This source boundary is not
 wired into a production schedule or live pilot.

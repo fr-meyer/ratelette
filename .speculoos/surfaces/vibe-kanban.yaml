@@ -3,7 +3,7 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-downstream-archive
-  status: local-implementation
+  status: review
   pull_request: null
   branch: speculoos/pr-ratelette-pilot-downstream-archive-20260929
   vibe_task_id: null
