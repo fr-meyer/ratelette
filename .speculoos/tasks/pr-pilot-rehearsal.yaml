@@ -1,0 +1,49 @@
+id: pr-pilot-rehearsal
+title: Prove one-date pilot components together with synthetic inputs
+status: review
+branch: speculoos/pr-ratelette-pilot-rehearsal-20260928
+summary: Exercise the reserved intent, writer boundary, after archive and monitor in one synthetic sequence.
+scope:
+- Assert durable dispatch before fake send and accepted-unverified outcome
+- Assert read-only after collection, immutable archive and manual monitor result
+- Assert preflight refusal stays not-sent and never invokes fake transport
+out_of_scope:
+- Real provider calls, runtime runner, owner-channel authentication or live pilot
+- Retry, rollback, schedule changes, unattended automation or December opening
+acceptance:
+- Two cross-component synthetic scenarios pass without provider network access
+- No synthetic outcome grants completion, retry, rollback or automation authority
+- Full GCP suite, Speculoos validation and exact-head hosted review pass
+write_paths:
+- tests/test_pilot_rehearsal.py
+- docs/pilot-rehearsal.md
+- .speculoos/tasks/pr-pilot-rehearsal.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: none
+  rationale: PR number readback only updates Speculoos tracking; the rehearsal document was published in the prior commit.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 140
+  issue: null
+  project_item: null
+evidence:
+- PR139 writer step and guarded closeout merged into dev at 98ef8aa260fa401da8aa1c3388c732fce3f73f44
+- 522 GCP tests and Speculoos validation passed without provider network contact
+- No runtime runner or live pilot approval
+post_merge_expected:
+  pull_request: 140
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-rehearsal-20260928
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
