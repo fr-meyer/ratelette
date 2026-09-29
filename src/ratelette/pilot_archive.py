@@ -199,6 +199,22 @@ class PilotArchiveError(ValueError):
 
 
 @dataclass(frozen=True)
+class PilotDownstreamAttemptState:
+    execution_id: str
+    status: str
+    immediate_archive_hash: str
+    marker_hash: str | None = None
+    manual_review_required: bool = True
+    writes_enabled: bool = False
+    provider_writes_enabled: bool = False
+    source_authentication_proven: bool = False
+    automatic_retry_allowed: bool = False
+    rollback_authorized: bool = False
+    live_pilot_complete: bool = False
+    automation_ready: bool = False
+
+
+@dataclass(frozen=True)
 class PilotEvidenceHandle:
     execution_id: str
     plan_hash: str
@@ -520,6 +536,124 @@ class PilotEvidenceArchive:
                 return evidence, marker is not None
         except PilotJournalError as exc:
             raise PilotArchiveError(exc.code) from None
+
+    def _downstream_source(
+        self, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
+    ) -> tuple[dict[str, Any], PilotEvidenceHandle, datetime]:
+        """Resolve one accepted, sealed immediate archive before a later read."""
+        try:
+            saved = self._journal(journal, execution)
+            self._separate_root(journal)
+            if saved["phase"] != "accepted-unverified":
+                raise ValueError()
+            evidence, attempted = self.read_after_attempt_state(
+                journal=journal, execution=execution)
+            if evidence is None or attempted is not True:
+                raise ValueError()
+            record = self.inspect(journal=journal, handle=evidence)
+            completed = _collection_time(
+                record["collection_records"]["after"]["collection_completed_at"])
+            return saved, evidence, completed
+        except Exception:
+            raise PilotArchiveError("downstream-source-unresolved") from None
+
+    def reserve_downstream_collection_attempt(
+        self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
+    ) -> PilotDownstreamAttemptState:
+        """Consume one later two-packet read attempt before either provider call.
+
+        A partial marker or interrupted read remains consumed. This method
+        performs no provider operation and grants no retry or write authority.
+        """
+        saved, immediate, completed = self._downstream_source(journal, execution)
+        recorded = datetime.now(timezone.utc)
+        if recorded < completed:
+            raise PilotArchiveError("downstream-source-unresolved")
+        marker = {
+            "schema_version": SCHEMA, "kind": "downstream-collection-attempt",
+            "execution_id": execution.execution_id,
+            "plan_hash": execution.plan_hash,
+            "intent_hash": execution.intent_hash,
+            "journal_records_hash": _digest(saved),
+            "journal_storage_identity": list(journal._root_identity),
+            "archive_storage_identity": list(self._storage._root_identity),
+            "immediate_archive_hash": immediate.record_hash,
+            "immediate_after_completed_at": completed.isoformat(),
+            "recorded_at": recorded.isoformat(),
+        }
+        name = "downstream_attempt_" + execution.execution_id + ".json"
+        try:
+            with self._storage._locked() as root_fd:
+                if self._storage._read(root_fd, name, optional=True) is not None:
+                    raise PilotArchiveError("downstream-attempt-consumed")
+                _, current_archive = self._read_record(
+                    root_fd, "archive_" + execution.execution_id + ".json")
+                if (current_archive != immediate
+                    or self._storage._read(
+                        root_fd, "after_attempt_" + execution.execution_id + ".json",
+                        optional=True) is None):
+                    raise PilotArchiveError("downstream-source-unresolved")
+                with journal._locked() as journal_fd:
+                    current = journal._records(journal_fd, execution)
+                    if current != (saved["intent"], saved["dispatch"], saved["receipt"]):
+                        raise PilotArchiveError("downstream-source-unresolved")
+                    self._storage._write_new(root_fd, name, marker)
+        except PilotArchiveError:
+            raise
+        except PilotJournalError:
+            raise PilotArchiveError("downstream-attempt-unresolved") from None
+        return PilotDownstreamAttemptState(
+            execution.execution_id, "attempt-recorded",
+            immediate.record_hash, _digest(marker))
+
+    def read_downstream_attempt_state(
+        self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
+    ) -> PilotDownstreamAttemptState:
+        """Classify a later read marker after restart without replay authority."""
+        saved, immediate, completed = self._downstream_source(journal, execution)
+        name = "downstream_attempt_" + execution.execution_id + ".json"
+        try:
+            with self._storage._locked() as root_fd:
+                _, current_archive = self._read_record(
+                    root_fd, "archive_" + execution.execution_id + ".json")
+                if current_archive != immediate:
+                    raise PilotArchiveError("downstream-source-unresolved")
+                marker = self._storage._read(root_fd, name, optional=True)
+                if marker is None:
+                    return PilotDownstreamAttemptState(
+                        execution.execution_id, "no-local-downstream-attempt",
+                        immediate.record_hash)
+                expected = {
+                    "schema_version": SCHEMA, "kind": "downstream-collection-attempt",
+                    "execution_id": execution.execution_id,
+                    "plan_hash": execution.plan_hash,
+                    "intent_hash": execution.intent_hash,
+                    "journal_records_hash": _digest(saved),
+                    "journal_storage_identity": list(journal._root_identity),
+                    "archive_storage_identity": list(self._storage._root_identity),
+                    "immediate_archive_hash": immediate.record_hash,
+                    "immediate_after_completed_at": completed.isoformat(),
+                }
+                try:
+                    stamp = _collection_time(marker["recorded_at"])
+                    if (set(marker) != set(expected) | {"recorded_at"}
+                        or _canonical(marker) != _canonical({
+                            **expected, "recorded_at": marker["recorded_at"]})
+                        or not completed <= stamp <= datetime.now(timezone.utc)):
+                        raise ValueError()
+                except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+                    raise PilotArchiveError("downstream-attempt-invalid") from None
+                with journal._locked() as journal_fd:
+                    current = journal._records(journal_fd, execution)
+                    if current != (saved["intent"], saved["dispatch"], saved["receipt"]):
+                        raise PilotArchiveError("downstream-source-unresolved")
+                return PilotDownstreamAttemptState(
+                    execution.execution_id, "attempt-recorded",
+                    immediate.record_hash, _digest(marker))
+        except PilotArchiveError:
+            raise
+        except PilotJournalError:
+            raise PilotArchiveError("downstream-attempt-invalid") from None
 
     def find_sealed_handle(
         self, *, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
