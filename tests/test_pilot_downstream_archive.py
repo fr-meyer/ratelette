@@ -155,6 +155,29 @@ class PilotDownstreamArchiveTests(unittest.TestCase):
         ):
             self.inspect()
 
+    def test_clock_rollback_before_seal_cannot_create_unreadable_archive(self):
+        from datetime import datetime, timedelta, timezone
+        self.prepare()
+        price, later = self.collect(), self.collect()
+        completed = datetime.fromisoformat(
+            later.as_dict()["collection_completed_at"])
+        with patch("ratelette.pilot_downstream_archive.datetime") as clock:
+            clock.now.return_value = completed - timedelta(seconds=1)
+            with self.assertRaisesRegex(
+                PilotDownstreamArchiveError, "^downstream-archive-packet-blocked$"
+            ):
+                self.seal(price, later)
+        with patch("ratelette.pilot_downstream_archive.datetime") as clock:
+            clock.now.side_effect = [
+                datetime.now(timezone.utc) + timedelta(minutes=1),
+                datetime.now(timezone.utc),
+            ]
+            with self.assertRaisesRegex(
+                PilotDownstreamArchiveError, "^downstream-archive-packet-blocked$"
+            ):
+                self.seal(price, later)
+        self.assertFalse(self.file().exists())
+
     def test_partial_pair_remains_consumed(self):
         self.prepare()
         self.file().write_text("{")
