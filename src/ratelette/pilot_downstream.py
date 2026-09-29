@@ -29,7 +29,8 @@ class PilotDownstreamAssessment:
     verification_status: str
     blocking_codes: tuple[str, ...]
     immediate_archive_hash: str
-    downstream_record_hash: str
+    pricelabs_record_hash: str
+    nowistay_record_hash: str
     manual_review_required: bool = True
     downstream_evidence_persisted: bool = False
     changed_price_propagation_proven: bool = False
@@ -44,18 +45,20 @@ class PilotDownstreamAssessment:
 
 def assess_supplied_pilot_downstream(
     *, archive: PilotEvidenceArchive, journal: PilotExecutionJournal,
-    handle: PilotExecutionHandle, downstream: CollectedPilotEvidence,
+    handle: PilotExecutionHandle, pricelabs_followup: CollectedPilotEvidence,
+    nowistay_followup: CollectedPilotEvidence,
 ) -> PilotDownstreamAssessment:
-    """Check one later read-only packet without collection or persistence.
+    """Check two sequential later read-only packets without collection or persistence.
 
-    The caller must authenticate the collector and retain the downstream
-    packet separately. Even a matched candidate grants no execution,
+    The caller must authenticate the collector and retain both packets
+    separately. Even a matched candidate grants no execution,
     propagation, retry, rollback or pilot-completion authority.
     """
     if (type(archive) is not PilotEvidenceArchive
         or type(journal) is not PilotExecutionJournal
         or type(handle) is not PilotExecutionHandle
-        or type(downstream) is not CollectedPilotEvidence):
+        or type(pricelabs_followup) is not CollectedPilotEvidence
+        or type(nowistay_followup) is not CollectedPilotEvidence):
         raise PilotDownstreamError("downstream-input-invalid")
     try:
         immediate = assess_pilot_after_restart(
@@ -81,16 +84,23 @@ def assess_supplied_pilot_downstream(
             "property_id": property_id, "currency": currency,
             "stay_date": date,
         }
-        observed, started, completed = _packet(
-            downstream, phase="after", expected_scope=expected)
+        price_packet, price_start, price_end = _packet(
+            pricelabs_followup, phase="after", expected_scope=expected)
+        nowistay_packet, ns_start, ns_end = _packet(
+            nowistay_followup, phase="after", expected_scope=expected)
         previous_end = _time(
             packet["collection_records"]["after"]["collection_completed_at"])
-        if not previous_end < started <= completed <= datetime.now(timezone.utc):
+        if not (previous_end < price_start <= price_end < ns_start <= ns_end
+                <= datetime.now(timezone.utc)):
             raise ValueError()
-        _route(
-            observed, listing=scope["listing_id"], pms=scope["pms"],
-            property_id=property_id, day=date,
-            started=started, completed=completed)
+        for observed, started, completed in (
+            (price_packet, price_start, price_end),
+            (nowistay_packet, ns_start, ns_end),
+        ):
+            _route(
+                observed, listing=scope["listing_id"], pms=scope["pms"],
+                property_id=property_id, day=date,
+                started=started, completed=completed)
     except Exception:
         raise PilotDownstreamError("downstream-packet-blocked") from None
     try:
@@ -99,9 +109,9 @@ def assess_supplied_pilot_downstream(
             journal=journal, handle=handle, approved_plan=plan,
             pricelabs_before=snapshots["pricelabs_before"],
             nowistay_before=snapshots["nowistay_before"],
-            pricelabs_after=observed["pricelabs_state"],
-            nowistay_after=observed["nowistay_state"],
-            override_after=observed["override_state"])
+            pricelabs_after=price_packet["pricelabs_state"],
+            nowistay_after=nowistay_packet["nowistay_state"],
+            override_after=price_packet["override_state"])
         codes = report["blocking_codes"]
         if (report["schema_version"] != VERIFICATION_SCHEMA
             or report["mode"] != "evidence-only"
@@ -124,4 +134,5 @@ def assess_supplied_pilot_downstream(
         verification_status=report["status"],
         blocking_codes=tuple(codes),
         immediate_archive_hash=immediate.evidence_handle.record_hash,
-        downstream_record_hash=downstream.record_hash)
+        pricelabs_record_hash=pricelabs_followup.record_hash,
+        nowistay_record_hash=nowistay_followup.record_hash)
