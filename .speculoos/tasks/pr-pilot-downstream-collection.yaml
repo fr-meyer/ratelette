@@ -15,9 +15,11 @@ acceptance:
 - Wrong scope, expired window, unaccepted source, first/second read failures and archive failure fail closed
 - Full GCP suite, Speculoos validation and exact-head hosted review pass before merge
 write_paths:
+- src/ratelette/pilot_archive.py
 - src/ratelette/pilot_downstream_collection.py
 - tests/test_pilot_downstream_collection.py
 - docs/pilot-downstream-collection.md
+- docs/pilot-downstream-attempt.md
 - docs/pilot-downstream-assessment.md
 - docs/pilot-operator-guide.md
 - .speculoos/tasks/pr-pilot-downstream-collection.yaml
@@ -31,8 +33,8 @@ validation:
 - node --check scripts/nowistay-pilot-evidence.mjs
 - git diff --check
 documentation_impact:
-  status: none
-  rationale: This review-state commit changes only tracking metadata; the prior commit updated the operator guide and downstream docs.
+  status: updated
+  rationale: The downstream attempt guide now documents atomic refusal of an orphaned pair before provider reads.
 delivery_policy:
   mode: inherit_branch_policy
 github:
@@ -44,6 +46,7 @@ evidence:
 - Synthetic collector fixtures only; no live provider or runtime operation
 - Full GCP suite and Speculoos validation passed with local synthetic provider fixtures
 - PR147 opened on dev; ProjectV2 sync unavailable because the separate project token returned HTTP 401
+- Atomic orphan-pair race check added after review request; ten focused synthetic tests pass
 post_merge_expected:
   pull_request: 147
   base_branch: dev

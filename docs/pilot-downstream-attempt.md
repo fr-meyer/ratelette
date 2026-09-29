@@ -11,7 +11,9 @@ The private marker binds the execution, plan and intent hashes, current journal
 and archive storage identities, immediate archive hash, and the immediate after
 collection time. It uses the archive's exclusive private file creation, lock
 and fsync boundary. A second reservation is refused, including after a process
-restart. A failed or partial marker remains a manual stop.
+restart. Reservation also refuses an orphaned or partial downstream pair
+under the same lock, before any provider read. A failed or partial marker
+remains a manual stop.
 
 `read_downstream_attempt_state` inspects that marker without provider contact.
 It reports `attempt-recorded` or `no-local-downstream-attempt` only after

@@ -116,6 +116,36 @@ class PilotDownstreamCollectionTests(unittest.TestCase):
                     execution=other.fixture.handle,
                     collector=other.collector)
 
+    def test_pair_appearing_between_preflight_and_reservation_blocks_read(self):
+        from ratelette.pilot_downstream_restart import (
+            assess_pilot_downstream_restart as original_assessment,
+        )
+        pair = self.archive.root / (
+            "downstream_pair_" + self.execution.execution_id + ".json")
+
+        def inject_orphan(**kwargs):
+            state = original_assessment(**kwargs)
+            pair.write_text("{")
+            pair.chmod(0o600)
+            return state
+
+        with patch(
+            "ratelette.pilot_downstream_collection.assess_pilot_downstream_restart",
+            side_effect=inject_orphan,
+        ), patch.object(
+            self.collector, "collect",
+            side_effect=AssertionError("unexpected read"),
+        ):
+            with self.assertRaisesRegex(
+                PilotDownstreamCollectionError,
+                "^downstream-collection-consumed$",
+            ):
+                self.run_collection()
+        marker = self.archive.root / (
+            "downstream_attempt_" + self.execution.execution_id + ".json")
+        self.assertFalse(marker.exists())
+        self.assertEqual(pair.read_text(), "{")
+
     def test_naive_or_overlong_window_rejected_before_marker(self):
         with patch.object(self.collector, "collect",
                           side_effect=AssertionError("unexpected read")):
