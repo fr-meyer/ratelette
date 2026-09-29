@@ -27,6 +27,10 @@ review. Matching prices are still only a manual-review candidate; provider
 causality, successful pilot completion, retry, rollback, automation and
 reopening a closed stay are not established.
 
+The [read-only restart assessment](pilot-downstream-restart.md) classifies
+missing, unfinished and verified pairs after a process restart. It never
+recollects provider evidence.
+
 The synthetic tests use local provider fixtures and cover both a matching
 changed-price candidate and blocked evidence. This source boundary is not
 wired into a production schedule or live pilot.
