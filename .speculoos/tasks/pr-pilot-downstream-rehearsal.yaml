@@ -1,6 +1,6 @@
 id: pr-pilot-downstream-rehearsal
 title: Rehearse one-date pilot through downstream archive
-status: review
+status: merged
 branch: speculoos/pr-ratelette-pilot-downstream-rehearsal-20260929
 summary: Exercise the synthetic reserved pilot through immediate and later downstream evidence without provider network access.
 scope:
@@ -37,11 +37,17 @@ github:
   pull_request: 148
   issue: null
   project_item: null
+  pull_request_project_item: null
+  project_status: Done
+  merge_commit: 82450c813d5b63e7ebb2e5aaba8567f3cc22cd37
 evidence:
   - PR147 bounded downstream collector merged and tracked on dev at 8603ac99d1b2672000ff7767ef40a99271d3dd94
   - 570 GCP tests and Python compilation, Node syntax and diff checks passed with local synthetic providers
   - No live provider call or runtime rollout
   - PR148 opened on dev; ProjectV2 sync unavailable because the separate project token returned HTTP 401
+  - 'PR #148 merged with merge commit 82450c813d5b63e7ebb2e5aaba8567f3cc22cd37'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
 post_merge_expected:
   pull_request: 148
   base_branch: dev
