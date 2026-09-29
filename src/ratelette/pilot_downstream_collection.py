@@ -101,9 +101,12 @@ def collect_and_archive_pilot_downstream(
                 collector.currency) != expected):
             raise PilotDownstreamCollectionError("downstream-collection-window-closed")
         try:
-            return collector.collect(stay_date=stay_date, phase="after")
+            packet = collector.collect(stay_date=stay_date, phase="after")
         except Exception:
             raise PilotDownstreamCollectionError("downstream-collection-unavailable") from None
+        if not start <= _now() < end:
+            raise PilotDownstreamCollectionError("downstream-collection-window-closed")
+        return packet
 
     first = read_once()
     second = read_once()
