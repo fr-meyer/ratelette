@@ -26,12 +26,12 @@ validation:
 - python3 -m compileall -q src tests
 - PYTHONPATH=src python3 -m unittest discover -s tests
 documentation_impact:
-  status: updated
-  rationale: New operator guide links the already merged source outcomes without changing runtime behavior.
+  status: none
+  rationale: PR number tracking only; operator guidance was published in the prior source commit.
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 143
   issue: null
   project_item: null
 evidence:
@@ -39,3 +39,10 @@ evidence:
 - PR142 downstream assessment is separately pending exact merge approval
 - 527 GCP tests, Python compilation, documentation links and diff checks passed
 - Documentation only; no provider contact, runtime rollout or live pilot
+post_merge_expected:
+  pull_request: 143
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-operator-guide-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
