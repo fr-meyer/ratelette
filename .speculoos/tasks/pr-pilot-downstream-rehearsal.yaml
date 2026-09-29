@@ -1,0 +1,43 @@
+id: pr-pilot-downstream-rehearsal
+title: Rehearse one-date pilot through downstream archive
+status: local-implementation
+branch: speculoos/pr-ratelette-pilot-downstream-rehearsal-20260929
+summary: Exercise the synthetic reserved pilot through immediate and later downstream evidence without provider network access.
+scope:
+  - Check a fake accepted send is journaled once and its immediate read-only evidence is archived
+  - Check the one-use downstream marker precedes two later synthetic reads and a sealed private pair
+  - Check restart and duplicate invocation preserve manual review and no second provider read
+  - Check a preflight not-sent result never starts downstream collection
+out_of_scope:
+  - Real provider calls, runtime entrypoint, scheduling, owner-channel authentication or live pilot
+  - Retry, rollback, pricing or availability changes, unattended automation or December opening
+acceptance:
+  - Accepted and not-sent cross-component fixtures pass with synthetic local providers
+  - Duplicate downstream invocation cannot read again and no result grants execution or completion authority
+  - Full GCP suite, Speculoos validation and exact-head hosted review pass before merge
+write_paths:
+  - tests/test_pilot_rehearsal.py
+  - docs/pilot-rehearsal.md
+  - .speculoos/tasks/pr-pilot-downstream-rehearsal.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests
+  - node --check scripts/openclaw-nowistay-readonly-call.mjs
+  - node --check scripts/nowistay-pilot-evidence.mjs
+  - git diff --check
+documentation_impact:
+  status: updated
+  rationale: The rehearsal guide now describes the synthetic later readback, restart, duplicate and not-sent stop scenarios.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: null
+  issue: null
+  project_item: null
+evidence:
+  - PR147 bounded downstream collector merged and tracked on dev at 8603ac99d1b2672000ff7767ef40a99271d3dd94
+  - 570 GCP tests and Python compilation, Node syntax and diff checks passed with local synthetic providers
+  - No live provider call or runtime rollout
