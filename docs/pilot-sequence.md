@@ -31,3 +31,5 @@ failure. They make no provider network request. Production wiring, later
 downstream readback, owner-channel authentication, live pilot approval,
 provider writes, rollback and December opening require separate work and
 authorization.
+
+Operator stop and restart decisions are summarized in [the one-date pilot operator guide](pilot-operator-guide.md).
