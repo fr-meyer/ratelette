@@ -121,6 +121,40 @@ class PilotDownstreamArchiveTests(unittest.TestCase):
             self.seal(price, later)
         self.assertFalse(self.file().exists())
 
+    def test_packet_start_equal_to_marker_is_refused(self):
+        from ratelette.pilot_collection import CollectedPilotEvidence, _canonical
+        self.prepare()
+        price = self.collect().as_dict()
+        marker = json.loads((self.archive.root / (
+            "downstream_attempt_" + self.handle.execution_id + ".json")).read_text())
+        price["collection_started_at"] = marker["recorded_at"]
+        with self.assertRaisesRegex(
+            PilotDownstreamArchiveError, "^downstream-archive-packet-blocked$"
+        ):
+            self.seal(CollectedPilotEvidence(_canonical(price)), self.collect())
+        self.assertFalse(self.file().exists())
+
+    def test_inspection_rejects_equal_marker_time_even_with_rehashed_record(self):
+        from ratelette.pilot_archive import _digest
+        from ratelette.pilot_collection import CollectedPilotEvidence, _canonical
+        self.prepare()
+        self.seal(self.collect(), self.collect())
+        marker = json.loads((self.archive.root / (
+            "downstream_attempt_" + self.handle.execution_id + ".json")).read_text())
+        envelope = json.loads(self.file().read_text())
+        record = envelope["record"]
+        price = record["packets"]["pricelabs"]
+        price["collection_started_at"] = marker["recorded_at"]
+        price_hash = CollectedPilotEvidence(_canonical(price)).record_hash
+        record["packet_hashes"]["pricelabs"] = price_hash
+        record["assessment"]["pricelabs_record_hash"] = price_hash
+        envelope["record_hash"] = _digest(record)
+        self.file().write_text(json.dumps(envelope))
+        with self.assertRaisesRegex(
+            PilotDownstreamArchiveError, "^downstream-archive-invalid$"
+        ):
+            self.inspect()
+
     def test_partial_pair_remains_consumed(self):
         self.prepare()
         self.file().write_text("{")
