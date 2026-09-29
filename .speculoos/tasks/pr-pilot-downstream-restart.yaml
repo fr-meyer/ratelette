@@ -1,0 +1,52 @@
+id: pr-pilot-downstream-restart
+title: Classify sealed downstream pilot evidence after restart
+status: review
+branch: speculoos/pr-ratelette-pilot-downstream-restart-20260929
+summary: Distinguish absent, unfinished and verified downstream pair evidence without a provider read or retry authority.
+scope:
+- Read the accepted one-date downstream attempt marker and optional private pair for the same execution
+- Block partial, orphan or inconsistent evidence; expose only a safe handle and manual status
+- Document operator stop actions for each restart state
+out_of_scope:
+- Provider collection, live pilot, runtime scheduling or source authentication
+- Automatic retry, rollback, automation or December opening
+acceptance:
+- Missing marker, unresolved attempt and verified pair classify without a provider call
+- Partial, orphan and unaccepted sources fail closed
+- Full GCP suite, Speculoos validation and exact-head hosted review pass
+write_paths:
+- src/ratelette/pilot_downstream_restart.py
+- tests/test_pilot_downstream_restart.py
+- docs/pilot-downstream-restart.md
+- docs/pilot-downstream-archive.md
+- docs/pilot-operator-guide.md
+- .speculoos/tasks/pr-pilot-downstream-restart.yaml
+- .speculoos/manifest.yaml
+- .speculoos/surfaces/github.yaml
+- .speculoos/surfaces/vibe-kanban.yaml
+validation:
+- PYTHONPATH=src python3 -m unittest discover -s tests
+- python3 -m compileall -q src tests
+- node --check scripts/openclaw-nowistay-readonly-call.mjs
+- node --check scripts/nowistay-pilot-evidence.mjs
+- git diff --check
+documentation_impact:
+  status: updated
+  rationale: The operator guide and downstream archive now link to restart states and safe actions.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 146
+  issue: null
+  project_item: null
+evidence:
+- PR145 private downstream archive and guarded closeout merged into dev at fe65f6441db6a11c3d76db8be8a57147aa79a2c8
+- Synthetic restart tests use local provider fixtures; no live provider or runtime operation
+- PR146 opened against dev; no source authentication, collection schedule or live pilot approval
+post_merge_expected:
+  pull_request: 146
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-downstream-restart-20260929
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
