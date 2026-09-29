@@ -4,7 +4,7 @@ status: planned
 current_task:
   id: pr-pilot-downstream-archive
   status: review
-  pull_request: null
+  pull_request: 145
   branch: speculoos/pr-ratelette-pilot-downstream-archive-20260929
   vibe_task_id: null
 notes:
