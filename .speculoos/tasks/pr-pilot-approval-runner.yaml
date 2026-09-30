@@ -1,6 +1,6 @@
 id: pr-pilot-approval-runner
 title: Bind exact owner messages to a guarded one-date pilot runner
-status: local-before-retention-fix
+status: merged
 branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
 summary: Consume one packet-bound trusted direct owner message and coordinate the existing one-use journal and pinned writer with dispatch-window rechecks.
 scope:
@@ -64,16 +64,17 @@ validation:
   - node --check scripts/nowistay-pilot-evidence.mjs
   - git diff --check
 documentation_impact:
-  status: updated
-  rationale: Document the trusted ingress contract, durable one-use decision, guarded runner source, exact request renderer and remaining host integration boundary.
+  status: none
+  rationale: This post-merge closeout changes only Speculoos tracking metadata; PR150 already contains the approved application source and operator documentation. Native ingress, shared-root restart acceptance, deployment and live pilot remain pending.
 delivery_policy:
   mode: inherit_branch_policy
 github:
   pull_request: 150
-  issue: null
-  project_item: null
-  pull_request_project_item: null
-  project_status: null
+  issue:
+  project_item:
+  pull_request_project_item:
+  project_status: Done
+  merge_commit: 13e3133b31cf72145ba57fbfe967ad5432e831d1
 post_merge_expected:
   pull_request: 150
   base_branch: dev
@@ -91,3 +92,13 @@ evidence:
   - Historicale57f7d8 receipts passed624tests and complete18file scan; those receipts do not attest this revision
   - Continuing human approval covers bounded normal fixes and exact-head re-reviews; no duplicate or unbounded identical retry
   - Native authenticated GCP ingress, shared-root restart/replay proof, deployment and exact live packet/date/window command remain pending; runner remains disabled
+  - 'PR #150 merged with merge commit 13e3133b31cf72145ba57fbfe967ad5432e831d1'
+  - Project item unavailable; closeout recorded without ProjectV2 mutation
+  - surface-sync --close-merged-task cleared repo-local active task metadata
+  - Exact-head raw review and complete 18-file coverage verified before user_api merge; all625 GCP offline tests and49 acceptance tests remain source-equivalent to the merge tree
+post_merge_readback:
+  status: verified
+  merge_commit: 13e3133b31cf72145ba57fbfe967ad5432e831d1
+  merged_by: fr-meyer
+  branch_deleted: false
+  head_sha: 9eeb9c15e9bff66310f4743e7d6a440a8443a530

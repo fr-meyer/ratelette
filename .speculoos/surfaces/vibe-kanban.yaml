@@ -2,8 +2,8 @@ schema_version: 0.1
 project: Ratelette
 status: planned
 current_task:
-  id: pr-pilot-approval-runner
-  status: local-before-retention-fix
+  id: null
+  status: idle
   pull_request: 150
   branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
   vibe_task_id: null
