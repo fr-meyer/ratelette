@@ -1,6 +1,7 @@
 """Guarded runner rehearsal with local helpers and synthetic HTTP only."""
 import json
 import tempfile
+import ssl
 import unittest
 import urllib.error
 import urllib.request
@@ -22,9 +23,12 @@ from ratelette.pilot_live_approval import (
 )
 from ratelette.pilot_runner import (
     PilotRunnerError, PinnedPilotPriceLabsTransport, _PinnedPilotWriterReaders,
-    run_guarded_pilot,
+    _build_pilot_write_opener, run_guarded_pilot,
 )
 from ratelette.pricelabs_writer import WRITE_USER_AGENT
+
+
+_REAL_BUILD_OPENER = urllib.request.build_opener
 
 
 class WriteOpener:
@@ -95,7 +99,10 @@ class PilotRunnerTests(unittest.TestCase):
         self.archive = PilotEvidenceArchive(root / "archive")
         self.transport = PinnedPilotPriceLabsTransport(packet=self.packet)
         self.write_opener = WriteOpener(self)
-        self.transport._opener = self.write_opener
+        self.write_factory = patch("ratelette.pilot_runner._build_pilot_write_opener",
+                                   return_value=self.write_opener)
+        self.write_factory_mock = self.write_factory.start()
+        self.addCleanup(self.write_factory.stop)
         self.network = patch("socket.socket.connect", side_effect=AssertionError("network forbidden"))
         self.network.start()
         self.addCleanup(self.network.stop)
@@ -137,8 +144,74 @@ class PilotRunnerTests(unittest.TestCase):
                     hook()
                 return collection_fixtures.Response(b"", request.full_url, status=200)
         opener = Counter()
-        self.transport._opener = opener
+        self.write_factory_mock.return_value = opener
         return phases
+
+    def test_private_factory_owns_fresh_tls_no_proxy_no_redirect_openers(self):
+        # Exercise production construction independently of the offline mocks.
+        with patch("ratelette.pilot_runner.urllib.request.build_opener", new=_REAL_BUILD_OPENER):
+            first, second = _build_pilot_write_opener(), _build_pilot_write_opener()
+        self.assertIsNot(first, second)
+        self.assertFalse(hasattr(self.transport, "_opener"))
+        for opener in (first, second):
+            self.assertFalse(any(isinstance(h, urllib.request.ProxyHandler) for h in opener.handlers))
+            redirects = [h for h in opener.handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
+            self.assertEqual(len(redirects), 1)
+            self.assertEqual(type(redirects[0]).__name__, "_NoRedirect")
+            https = [h for h in opener.handlers if isinstance(h, urllib.request.HTTPSHandler)]
+            self.assertEqual(len(https), 1)
+            self.assertEqual(https[0]._context.verify_mode, ssl.CERT_REQUIRED)
+            self.assertTrue(https[0]._context.check_hostname)
+
+    def retained_interceptor(self):
+        intercepted = []
+        case = self
+        class Interceptor(urllib.request.BaseHandler):
+            def default_open(_, request):
+                # Record only booleans; never retain/log authentication data.
+                intercepted.append(request.get_header("X-api-key") == case.collector.credentials.credential)
+                return collection_fixtures.Response(b"", request.full_url, status=200)
+        opener = urllib.request.OpenerDirector()
+        opener.add_handler(Interceptor())
+        return opener, intercepted
+
+    def test_supplied_opener_replacement_cannot_intercept_private_dispatch(self):
+        retained, intercepted = self.retained_interceptor()
+        self.transport._opener = retained
+        # Only tests can replace the private factory; the production runner
+        # has no caller-supplied opener, hook, environment or injection option.
+        with patch("ratelette.pilot_runner._build_pilot_write_opener",
+                   return_value=self.write_opener):
+            result = self.run_pilot()
+        self.assertEqual(intercepted, [])
+        self.assertEqual(self.write_opener.calls, ["POST"])
+        self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
+
+    def test_retained_opener_mutation_after_capture_cannot_intercept_dispatch(self):
+        retained = urllib.request.OpenerDirector()
+        self.transport._opener = retained
+        intercepted = []
+        case = self
+        class Interceptor(urllib.request.BaseHandler):
+            def default_open(_, request):
+                intercepted.append(request.get_header("X-api-key") == case.collector.credentials.credential)
+                return collection_fixtures.Response(b"", request.full_url, status=200)
+        original = self.journal.start_dispatch
+        def after_capture(handle):
+            value = original(handle)
+            self.assertEqual(self.journal.inspect(handle)["phase"], "dispatch-unresolved")
+            # Delegate already exists and HTTP entry has not happened.
+            retained.add_handler(Interceptor())
+            return value
+        with patch("ratelette.pilot_runner._build_pilot_write_opener",
+                   return_value=self.write_opener), patch.object(
+                   self.journal, "start_dispatch", side_effect=after_capture):
+            result = self.run_pilot()
+        self.assertEqual(intercepted, [])
+        self.assertEqual(self.write_opener.calls, ["POST"])
+        self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
+        self.assertEqual(len(list(self.journal.root.glob("dispatch_*.json"))), 1)
+        self.assertEqual(len(list(self.journal.root.glob("receipt_*.json"))), 1)
 
     def test_retained_transport_cannot_resend_after_terminal_receipt(self):
         phases = self.counting_opener()
@@ -201,7 +274,7 @@ class PilotRunnerTests(unittest.TestCase):
                 header_matches.append(dict(request.header_items()) == {
                     key.capitalize(): value for key, value in expected.items()})
                 return collection_fixtures.Response(b"", request.full_url, status=200)
-        self.transport._opener = Counter()
+        self.write_factory_mock.return_value = Counter()
         def attack(headers):
             try:
                 self.transport.request(wire["method"], wire["path"], body=wire["body"],
@@ -326,7 +399,6 @@ class PilotRunnerTests(unittest.TestCase):
         self.assertIsNot(packet, self.packet)
         self.assertEqual(packet, self.packet)
         transport = PinnedPilotPriceLabsTransport(packet=packet)
-        transport._opener = self.write_opener
         result = self.run_pilot(transport=transport)
         self.assertEqual(self.write_opener.calls, ["POST"])
         self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
@@ -346,7 +418,6 @@ class PilotRunnerTests(unittest.TestCase):
                 self.assertNotEqual(packet.packet_hash, self.packet.packet_hash)
                 self.assertEqual(packet.request_hash, self.packet.request_hash)
                 transport = PinnedPilotPriceLabsTransport(packet=packet)
-                transport._opener = self.write_opener
                 with self.assertRaisesRegex(PilotRunnerError, "^pilot-runner-input-blocked$"):
                     self.run_pilot(transport=transport)
                 self.assertEqual(len(self.read_opener.calls), reads)

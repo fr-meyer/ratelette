@@ -46,7 +46,7 @@ class PilotRunnerError(ValueError):
 
 
 class PinnedPilotPriceLabsTransport:
-    """Pinned packet/opener configuration without independent write authority.
+    """Pinned packet configuration without independent write authority.
 
     The runner creates an unshared dispatch delegate from this configuration.
     A caller retaining this object cannot enter HTTP through its public API.
@@ -65,9 +65,6 @@ class PinnedPilotPriceLabsTransport:
             self._request = _canonical(request)
             self.request_hash = _digest(request)
             self.assert_packet(packet)
-            self._opener = urllib.request.build_opener(
-                urllib.request.ProxyHandler({}), _NoRedirect(),
-                urllib.request.HTTPSHandler(context=ssl.create_default_context()))
         except Exception:
             raise PilotRunnerError("pilot-transport-input-blocked") from None
 
@@ -98,11 +95,22 @@ class PinnedPilotPriceLabsTransport:
         raise PilotRunnerError("pilot-transport-direct-blocked")
 
 
+def _build_pilot_write_opener():
+    """Create HTTP state exclusive to one private dispatch capability.
+
+    No supplied transport, argument, configuration or environment hook can
+    inject an opener. Offline tests replace this private function with mocks.
+    """
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirect(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+
+
 class _BoundPilotPriceLabsTransport:
     """Private one-attempt capability, retained only by the runner boundary."""
 
     def __init__(self, *, packet: PilotDecisionPacket, credentials: PriceLabsCredentials,
-                 before_open: Callable[[], None], opener):
+                 before_open: Callable[[], None]):
         if (type(credentials) is not PriceLabsCredentials
             or type(credentials.credential) is not str or not credentials.credential
             or not callable(before_open)):
@@ -113,7 +121,8 @@ class _BoundPilotPriceLabsTransport:
         self._end = _approval_clock._time(data["window_end"])
         self._headers = {"Accept": "application/json", "Content-Type": "application/json",
                          "User-Agent": WRITE_USER_AGENT, "X-API-Key": credentials.credential}
-        self._before_open, self._opener = before_open, opener
+        self._before_open = before_open
+        self._opener = _build_pilot_write_opener()
         self._lock = threading.Lock()
         self._attempted = False
 
@@ -285,7 +294,7 @@ def run_guarded_pilot(
         # Only the journal boundary receives it; credentials/headers are pinned
         # independently of the incoming writer request.
         delegate = _BoundPilotPriceLabsTransport(
-            packet=packet, credentials=credentials, before_open=assert_http_open, opener=transport._opener)
+            packet=packet, credentials=credentials, before_open=assert_http_open)
         boundary = JournalBoundPriceLabsTransport(
             journal=journal, handle=reserved.handle, delegate=delegate,
             before_dispatch=assert_live_decision)

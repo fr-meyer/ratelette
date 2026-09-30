@@ -44,6 +44,10 @@ regression races retained references before the intended delegate enters,
 including one with identical credentials/headers. Only the runner's unshared
 capability may enter HTTP, and it rejects different authentication or additional
 headers. The private credential value is neither printed nor journaled.
+The supplied reference also owns no HTTP opener. Offline regressions prove that
+replacing its opener before capture or mutating a retained opener after capture
+cannot intercept the request. Production constructs a fresh opener exclusively
+inside the private delegate; injection exists only through test mocks.
 
 ## Exact-head validation receipt
 
