@@ -39,22 +39,22 @@
     "local_validation": {
       "kind": "local_validation",
       "status": "passed",
-      "summary": "Current source snapshot passed 45 offline acceptance tests, including the reproduced pre-delegate/header race. Current exact-head GCP/Speculoos/full-diff attestation is recorded externally after commit; historical receipts alone do not satisfy it.",
+      "summary": "Current source snapshot passed 48 offline acceptance tests, including both reproduced retained-opener interceptions and production opener construction. Current exact-head GCP/Speculoos/full-diff attestation is recorded externally after commit; historical receipts alone do not satisfy it.",
       "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150",
       "updated_at": "2026-09-30"
     },
     "github_checks": {
       "kind": "github_checks",
       "status": "failed",
-      "summary": "Preserved failed exact-head check for the reviewed 562d35a snapshot; fresh exact-head live broker review/check evidence is required before merge.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109789836795",
+      "summary": "Preserved failed exact-head check for reviewed 4c16ef2; fresh exact-head live broker review/check evidence is required before merge.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109803537664",
       "updated_at": "2026-09-30"
     },
     "mergeguez_review": {
       "kind": "mergeguez_review",
       "status": "changes_requested",
-      "summary": "Reviewed snapshot 562d35a received one High pre-delegate authority/header finding. The local revision needs exact-head validation and a fresh hosted review. No failed check is overridden.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363072119",
+      "summary": "Reviewed snapshot 4c16ef2 received one High shared mutable opener finding. The local revision needs exact-head validation and a fresh hosted review. No failed check is overridden.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363559491",
       "updated_at": "2026-09-30"
     },
     "self_managed": {

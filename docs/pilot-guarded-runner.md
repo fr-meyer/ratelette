@@ -22,6 +22,11 @@ HTTP. The runner creates a private dispatch capability and passes it only to
 the journal boundary. That capability is neither stored on the supplied object
 nor returned with the result. A retained reference cannot claim it in the
 interval between the dispatch marker and the intended delegate call.
+The supplied object holds no HTTP opener. The private delegate constructs a
+fresh opener for its own exclusive use; changing or attaching opener state to
+a retained supplied reference cannot affect that delegate. No production
+argument, runtime configuration or environment option injects a write opener.
+Synthetic tests replace a private factory using test-only mocks.
 
 The runner performs these bounded steps:
 
@@ -81,6 +86,11 @@ The pre-delegate regression pauses after the durable marker and races retained
 references with both matching and changed headers before the legitimate call.
 All are refused while one legitimate request succeeds. Separate regressions
 require changed authentication or extra Host headers to open no HTTP.
+Opener regressions replace the supplied reference before delegate construction
+and add an intercepting handler to its retained opener after construction.
+Neither receives authentication data or opens HTTP; the private attempt alone
+succeeds once. Production construction is checked for independent opener
+instances, verified TLS, disabled proxies and blocked redirects.
 None of those tests contacts PriceLabs, Nowistay or WhatsApp.
 
 ## Host handoff and exact live decision

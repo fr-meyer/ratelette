@@ -16,7 +16,7 @@ project_v2:
   repository_linked: true
 current_task: pr-pilot-approval-runner
 notes:
-  - "2026-09-30 preparation snapshot: PR150 was draft at reviewed562d35a; https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363072119 has one High pre-delegate authority/header finding. Refresh live state through the broker; no Issue/Project mutation is claimed."
+  - "2026-09-30 preparation snapshot: PR150 was draft at reviewed4c16ef2; https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363559491 has one High shared mutable opener finding. Refresh live state through the broker; no Issue/Project mutation is claimed."
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."
