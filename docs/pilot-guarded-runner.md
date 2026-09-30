@@ -23,6 +23,9 @@ The runner performs these bounded steps:
 1. Rebuild the exact packet/request from the frozen approved package and
    verify the direct route, one date, currency, execution ID and open window.
 2. Validate and durably consume one exact owner message before provider reads.
+   Refresh the admission timestamp under the approval-store lock after record
+   scanning. Recheck the saved approval and window after storage returns and
+   again before the first collection begins.
 3. Collect fresh before evidence using the existing pinned GCP collector.
    Recheck the window and retain the exact before packet in private storage.
 4. Assemble the existing safety/evidence gate and reserve the shared one-use
@@ -35,7 +38,11 @@ The runner performs these bounded steps:
    marker. The HTTP transport binds that exact live guard once and invokes it
    after constructing the HTTP request, immediately before opening it. It then
    checks the pinned packet's window with the host clock once more. An unbound
-   transport cannot open a request.
+   transport cannot open a request. The pinned delegate has its own atomic,
+   permanent one-attempt claim, so retained references and concurrent calls
+   cannot resend, including after an unsealed receipt. Its final guard requires
+   the bound journal handle to be in `dispatch-unresolved` with the exact request;
+   a direct call while reserved or after a receipt cannot open HTTP.
 6. Attempt the exact request once at the fixed PriceLabs HTTPS origin, with
    proxies disabled, certificate validation and redirects disabled. No raw
    response body is read or retained. A sealed receipt permits the existing

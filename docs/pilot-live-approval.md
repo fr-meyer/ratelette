@@ -44,6 +44,12 @@ a different message or execution ID cannot revive a consumed plan. Partial
 or corrupt records stay in place and block further admission. All workers
 must use the same durable private root, not per-process temporary roots.
 
+Consumption refreshes `consumed_at` under the private storage lock after scanning
+existing decisions and revalidates the complete timestamp interval before writing.
+Real lock contention fails immediately; slow storage entry or scans cannot admit
+a stale pre-lock timestamp. A write/fsync that finishes after expiry retains the
+decision but the runner rechecks its record and window before the first read.
+
 The decision remains consumed if before collection, reservation, dispatch or
 archiving fails. Preserve it and reconcile manually. Neither a recorded
 decision nor a no-send result authorizes an automatic retry or rollback.
