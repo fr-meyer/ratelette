@@ -1,19 +1,123 @@
 {
-  "schema_version": "0.1",
+  "schema_version": "0.2",
   "task": "pr-pilot-approval-runner",
   "repository": "fr-meyer/ratelette",
   "pull_request": 150,
-  "tested_source": {
-    "head_sha": "38a7179343b869cbf3b79633d627a79fa0f83919",
-    "tree_sha": "c3c1c6bd654757e51c49991904b7dcec22aad96a",
+  "evidence_contract": {
+    "current_identity": "source manifest plus mandatory external post-commit exact-head attestation",
+    "self_reference_boundary": "A Git commit cannot contain its own commit SHA. Historical heads below do not attest the current head.",
+    "source_manifest_format": "git ls-tree -r HEAD lines excluding .speculoos/ paths; LF joined with final LF; SHA256",
+    "current_attestation_location": "PR #150 current-head validation receipt in body or evidence comment; raw receipts retained privately",
+    "before_review_or_merge": "Verify attestation head/base/full-tree against live broker state, source manifest against current_source, complete base-to-head inventory and all receipt hashes. A new commit requires a fresh exact-head attestation."
+  },
+  "current_source": {
+    "source_manifest_sha256": "708d1e7ef799a8e2f0d468c55b4cc06c9609a03b622816f215aeb9a3efada209",
+    "non_speculoos_blobs": 334,
     "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
     "base_branch": "dev",
     "head_branch": "speculoos/pr-ratelette-pilot-approval-runner-revision-20260930",
-    "binary_diff_sha256": "ca66268eec7cb4b7cb3ad72dd70e9793c73a97521fd5cfc57567895fe9e7757d"
+    "changed_pr_files": 18
   },
+  "current_local_acceptance": {
+    "status": "passed",
+    "tests": 42,
+    "mode": "offline synthetic; socket connects blocked",
+    "receipt_sha256": "91e3dcb67f719749767aed265390be2fe09c36ba143263f9b0adb2fefaaad393"
+  },
+  "current_exact_head_attestation": {
+    "required": true,
+    "recorded_after_final_commit": true,
+    "required_fields": [
+      "head_sha",
+      "base_sha",
+      "tree_sha",
+      "source_manifest_sha256",
+      "changed_file_inventory",
+      "receipt_sha256",
+      "full_suite",
+      "speculoos_validation",
+      "changed_file_scan"
+    ],
+    "source_equivalence_alone_satisfies_gate": false
+  },
+  "historical_validations": [
+    {
+      "historical_only": true,
+      "head_sha": "38a7179343b869cbf3b79633d627a79fa0f83919",
+      "tree_sha": "c3c1c6bd654757e51c49991904b7dcec22aad96a",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "25628816c97019ba018a1a4748b8416329abb25a0493cf279d57d8b93f930a30",
+      "full_suite": {
+        "status": "passed",
+        "tests": 609,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "acceptance_tests": 33,
+      "speculoos_validation": {
+        "status": "ok",
+        "identity_history_commits_checked": 1
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 16
+      },
+      "receipt_sha256": {
+        "gcp-full-result.json": "4dbdfd9ab7852da5f7eb95287a950a912c2de2a1d022ab0539e4807c8d60eff4",
+        "gcp-full-suite-final.log": "c93619844a1a7fbbca43be72f7c162e1678b8f1f2dc1d00e4c52aada6f15534b",
+        "speculoos-validation-final.json": "c3fb60dc155ebbc3d0f0cfa9f8b9374a12344898f4fba715781a7b281189968d",
+        "speculoos-committed-diff-safety.json": "901a74bc5e5b721e1bf925d2d56b0b54545f37a56871c0c9151968f8f88b89a4",
+        "review-run-receipt.txt": "d82d09181ac28523c06604dad5f36b67f547ee3d4631d7cbef3af8f19fda1b45"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109749431137"
+      },
+      "original_record_preserved_in_commit": "1379567f8e0034c3decf440aa1e070d8b98e98a3"
+    },
+    {
+      "historical_only": true,
+      "head_sha": "1379567f8e0034c3decf440aa1e070d8b98e98a3",
+      "tree_sha": "61702834c523c71ae8be8548fcafd20d4f8452c0",
+      "source_manifest_sha256": "25628816c97019ba018a1a4748b8416329abb25a0493cf279d57d8b93f930a30",
+      "full_suite": {
+        "tests": 609,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": true,
+        "head": "1379567f8e0034c3decf440aa1e070d8b98e98a3"
+      },
+      "acceptance_tests": 33,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "identity_history_commits_checked": 2
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18
+      },
+      "receipt_sha256": {
+        "gcp-full-result.json": "db1327c12059c487172cfa686e0d57b5bcad1d531c63e32f92d2d6d9169fb1a4",
+        "gcp-full-suite-final.log": "4fde4390f19cffb9f226cff70171c4d7fefd80c3c2ed7491780be1d93d3ab33e",
+        "speculoos-validation.json": "eec4b284e3d50176c3b0c617435c021280d89a4ac8ecda4ef68c7b1148fb1e7d",
+        "all-changes-private-scan.json": "0864a75eb12744096d4e42cc7097f2d3d547197a5c207b4ecf7f6d1c9d209bae"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 3,
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5362130844",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109764069166",
+        "receipt_sha256": "2356d1db9894aba3065b391b6135ca46d9d326e6a4c8607810e97616b9f25359"
+      }
+    }
+  ],
   "validation_scope": {
-    "environment": "isolated GCP checkout in existing gateway container",
-    "mode": "offline synthetic with socket connects blocked",
+    "offline_synthetic_only": true,
     "native_authenticated_ingress_verified": false,
     "native_shared_root_restart_verified": false,
     "deployed": false,
@@ -21,58 +125,11 @@
     "runner_enabled": false,
     "whatsapp_or_provider_contact": false
   },
-  "full_suite": {
-    "status": "passed",
-    "tests": 609,
-    "failures": 0,
-    "errors": 0,
-    "skipped": 0
-  },
-  "approval_runner_acceptance": {
-    "status": "passed",
-    "tests": 33
-  },
-  "speculoos_validation": {
-    "status": "ok",
-    "blockers": [],
-    "checks": 16,
-    "validation_commands": 6,
-    "validation_source": "explicit nonrecursive overrides",
-    "identity_history_commits_checked": 1,
-    "changed_file_scan": "separate disposable checkout"
-  },
-  "changed_file_scan": {
-    "status": "ok",
-    "blockers": [],
-    "changed_files": 16,
-    "documentation_sync": "public=13 docs=7",
-    "private_data_scan": "changed files scanned"
-  },
-  "receipt_integrity": {
-    "verified": true,
-    "raw_receipts_retained_privately": true,
-    "sha256": {
-      "gcp-full-result.json": "4dbdfd9ab7852da5f7eb95287a950a912c2de2a1d022ab0539e4807c8d60eff4",
-      "gcp-full-suite-final.log": "c93619844a1a7fbbca43be72f7c162e1678b8f1f2dc1d00e4c52aada6f15534b",
-      "speculoos-validation-final.json": "c3fb60dc155ebbc3d0f0cfa9f8b9374a12344898f4fba715781a7b281189968d",
-      "speculoos-committed-diff-safety.json": "901a74bc5e5b721e1bf925d2d56b0b54545f37a56871c0c9151968f8f88b89a4",
-      "review-run-receipt.txt": "d82d09181ac28523c06604dad5f36b67f547ee3d4631d7cbef3af8f19fda1b45"
-    }
-  },
-  "hosted_review": {
-    "head_sha": "38a7179343b869cbf3b79633d627a79fa0f83919",
-    "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
-    "status": "changes_requested",
-    "blocking_findings": 1,
-    "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794",
-    "check_url": "https://github.com/fr-meyer/ratelette/runs/109749431137",
-    "finding": "Record required exact-head GCP and Speculoos validation in task/manifest metadata.",
-    "resolution": "metadata candidate only; failed hosted gate has not been overridden"
-  },
   "remaining_gates": [
-    "Validate metadata candidate and refresh exact-head hosted review before merge.",
-    "Native authenticated ingress and real shared-root restart/replay proof.",
-    "Deployment and fresh exact one-date packet/window/message approval before live pilot."
+    "Current exact-head offline GCP/Speculoos/all-changed-file attestation before publication/review.",
+    "Clean exact-head hosted review and separate merge authorization.",
+    "Native authenticated ingress, real shared-root restart/replay proof and deployment.",
+    "Fresh exact one-date packet/window/message approval before any live pilot."
   ],
   "privacy": "Only allowlisted identities, counts, hashes and GitHub links; no raw receipts, host paths, credentials or provider data."
 }

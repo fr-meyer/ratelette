@@ -1,6 +1,6 @@
 id: pr-pilot-approval-runner
 title: Bind exact owner messages to a guarded one-date pilot runner
-status: draft-review-changes-requested
+status: local-review-fixes
 branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
 summary: Consume one packet-bound trusted direct owner message and coordinate the existing one-use journal and pinned writer with dispatch-window rechecks.
 scope:
@@ -9,6 +9,8 @@ scope:
   - Add a disabled-by-default supervised runner using existing reservation, preflight, journal, after archive and manual monitor
   - Pin the PriceLabs writer origin and disable redirects, proxies and raw response body retention
   - Pin the complete transport packet identity and reject mismatched execution, route or window before consuming approval
+  - Claim the pinned transport once atomically and require its exact journal handle/request in dispatch-unresolved at HTTP opening
+  - Refresh admission time after locked scans and recheck saved approval/window before the first provider collection
   - Recheck live decision before and after the durable dispatch marker and after request construction immediately before HTTP opening
   - Render a reviewable exact one-date owner request without sending or granting authority
   - Rehearse success, route/scope failures, expiry, restart/concurrent replay and uncertain outcomes offline
@@ -23,6 +25,9 @@ acceptance:
   - Window expiry during before/preflight/dispatch storage prevents transport and never frees the original decision
   - Same HTTP request from a different packet is rejected before reads or consumption; request-construction expiry or record tampering prevents HTTP opening
   - Before/binding or receipt failures stop without retry, private error disclosure or unexpected provider access
+  - Retained or concurrent transport calls cannot resend, including after receipt failure; direct reserved-phase calls open no HTTP
+  - Slow storage entry/scan past expiry admits no message; expiry after consumption or record reads begins no provider collection
+  - Current source identity and external post-commit exact-head attestation must match; historical receipts alone do not satisfy the current gate
   - Synthetic tests forbid socket connects and preserve December closure
   - Full GCP offline suite and Speculoos validation must be recorded for the candidate; clean hosted exact-head review remains required before merge
 write_paths:
@@ -70,13 +75,12 @@ post_merge_expected:
   merge_actor: user_api
   delete_branch_after_merge: false
 evidence:
-  - Approved implementation and draft publication; no merge, deployment or live pilot authorization
-  - Tested source head 38a7179343b869cbf3b79633d627a79fa0f83919; sanitized receipt identities and hashes are bound in .speculoos/evidence/pr-pilot-approval-runner-validation.json
-  - Exact-head GCP offline suite passed all 609 tests with socket connects blocked, zero failures/errors/skips; 33 approval/runner acceptance tests also passed
-  - Exact-head GCP Speculoos validation passed; a separate disposable checkout scanned all 16 changed files and passed the private-data/documentation checks
-  - Mac suite had two verified pre-existing Bash 3.2 failures and one platform skip; these did not occur on GCP
-  - Independent local re-review passed the full packet/window transport fix and all 147 scoped tests including 33 acceptance tests
-  - Hosted exact-head Mergeguez review requested changes because this task and manifest still claimed required GCP validation was pending; original finding preserved at https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794
-  - This metadata follow-up records completed offline receipts; the hosted failed review/check remains unsatisfied until a clean exact-head review
-  - Native authenticated GCP ingress adapter, real shared-root restart proof, deployment and the exact one-date live pilot remain pending and are not established by synthetic tests
-  - No WhatsApp/provider action or credential mutation; runner remains disabled by default
+  - PR #150 remains draft at published head 1379567f8e0034c3decf440aa1e070d8b98e98a3; no new publication or hosted review is authorized in this local-fix phase
+  - Hosted review has one High transport-reuse finding and two Medium window/evidence findings; failed receipt preserved at https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5362130844
+  - Offline reproduction at the published head made four fake POSTs with one dispatch marker/receipt; a separate direct call posted while reserved
+  - Storage-entry delay admitted a stale approval and expiry after consumption initiated three synthetic reads; real LOCK_NB contention fails immediately
+  - Nine regression tests were added; eight failed on the reviewed implementation, and all 42 approval/runner acceptance tests now pass offline
+  - Current non-Speculoos source identity is 708d1e7ef799a8e2f0d468c55b4cc06c9609a03b622816f215aeb9a3efada209; current exact-head validation uses the mandatory post-commit attestation contract in .speculoos/evidence/pr-pilot-approval-runner-validation.json
+  - Historical GCP receipts for 38a717 and 1379567f8e0034c3decf440aa1e070d8b98e98a3 are explicitly separated; the latter passed 609 tests and the complete 18-file scan
+  - Historical receipts and application equivalence do not establish the revised candidate gate; final frozen head needs its own GCP/Speculoos/diff-scan attestation before publication/review
+  - Native authenticated GCP ingress, real shared-root restart/replay proof, deployment and exact one-date live approval remain pending; runner remains disabled

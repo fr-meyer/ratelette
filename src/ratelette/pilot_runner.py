@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import ssl
+import threading
 from typing import Callable
 import urllib.error
 import urllib.request
@@ -64,6 +65,8 @@ class PinnedPilotPriceLabsTransport:
             self._request = _canonical(request)
             self.request_hash = _digest(request)
             self._before_open: Callable[[], None] | None = None
+            self._lock = threading.Lock()
+            self._attempted = False
             self.assert_packet(packet)
             self._opener = urllib.request.build_opener(
                 urllib.request.ProxyHandler({}), _NoRedirect(),
@@ -96,39 +99,52 @@ class PinnedPilotPriceLabsTransport:
                            before_open: Callable[[], None]) -> None:
         """Bind once to the runner's exact approval and execution records."""
         self.assert_packet(packet)
-        if self._before_open is not None or not callable(before_open):
+        if not self._lock.acquire(blocking=False):
             raise PilotRunnerError("pilot-transport-guard-blocked")
-        self._before_open = before_open
+        try:
+            if self._before_open is not None or self._attempted or not callable(before_open):
+                raise PilotRunnerError("pilot-transport-guard-blocked")
+            self._before_open = before_open
+        finally:
+            self._lock.release()
 
     def request(self, method, path, *, body, headers, timeout):
+        if not self._lock.acquire(blocking=False):
+            raise PilotRunnerError("pilot-transport-already-attempted")
         try:
-            if (_canonical({"method": method, "path": path, "body": body}) != self._request
-                or self._before_open is None
-                or type(timeout) not in (int, float) or not math.isfinite(timeout)
-                or not 0 < timeout <= 30):
-                raise ValueError()
-            url = PL_ORIGIN + path
-            request = urllib.request.Request(url, data=_canonical(body), headers=headers, method=method)
-            # Request construction may cross the deadline or run slow code.
-            # Validate the approved packet and retained execution binding at
-            # the last boundary, then check that exact packet's host-clock window.
-            self._before_open()
-            if not self._start <= _approval_clock._utc_now() < self._end:
-                raise ValueError()
-            with self._opener.open(request, timeout=timeout) as response:
-                if response.geturl() != url or type(response.status) is not int:
+            if self._attempted:
+                raise PilotRunnerError("pilot-transport-already-attempted")
+            # This claim is never released, including a late refusal or an
+            # unsealed receipt. A retained delegate cannot open another POST.
+            self._attempted = True
+            try:
+                if (_canonical({"method": method, "path": path, "body": body}) != self._request
+                    or self._before_open is None
+                    or type(timeout) not in (int, float) or not math.isfinite(timeout)
+                    or not 0 < timeout <= 30):
                     raise ValueError()
-                return response.status, None
-        except urllib.error.HTTPError as error:
-            # Even an accepted status remains unverified. Never retain a raw
-            # error body; foreign origins and redirects stay uncertain.
-            status, origin = error.code, error.geturl()
-            error.close()
-            if origin == url and type(status) is int and 400 <= status <= 599:
-                return status, None
-            raise PilotRunnerError("pilot-transport-unresolved") from None
-        except Exception:
-            raise PilotRunnerError("pilot-transport-unresolved") from None
+                url = PL_ORIGIN + path
+                request = urllib.request.Request(url, data=_canonical(body), headers=headers, method=method)
+                # Recheck the exact approval, handle and unresolved dispatch
+                # phase after construction, immediately before HTTP opening.
+                self._before_open()
+                if not self._start <= _approval_clock._utc_now() < self._end:
+                    raise ValueError()
+                with self._opener.open(request, timeout=timeout) as response:
+                    if response.geturl() != url or type(response.status) is not int:
+                        raise ValueError()
+                    return response.status, None
+            except urllib.error.HTTPError as error:
+                # Never retain a raw body or release this one-attempt claim.
+                status, origin = error.code, error.geturl()
+                error.close()
+                if origin == url and type(status) is int and 400 <= status <= 599:
+                    return status, None
+                raise PilotRunnerError("pilot-transport-unresolved") from None
+            except Exception:
+                raise PilotRunnerError("pilot-transport-unresolved") from None
+        finally:
+            self._lock.release()
 
 
 class _PinnedPilotWriterReaders:
@@ -219,6 +235,11 @@ def run_guarded_pilot(
     # observation. Shared roots enforce replay protection across processes.
     approval = approvals.consume(packet=packet, package=package, reason=reason, route=route, message=message)
     try:
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+        approvals.assert_consumed(approval)
+        # Both durable consumption and its retained-record read can outlast
+        # the window. Check again before starting the first provider read.
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         before = collector.collect(stay_date=scope["stay_date"], phase="before")
         check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         approvals.retain_before(approval=approval, before=before)
@@ -243,7 +264,15 @@ def run_guarded_pilot(
             check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
 
         assert_live_decision()
-        transport.bind_live_decision(packet=packet, before_open=assert_live_decision)
+
+        def assert_http_open() -> None:
+            assert_live_decision()
+            saved = journal.inspect(reserved.handle)
+            if (saved["phase"] != "dispatch-unresolved"
+                or _digest(saved["intent"]["request"]) != packet.request_hash):
+                raise PilotRunnerError("pilot-dispatch-record-blocked")
+
+        transport.bind_live_decision(packet=packet, before_open=assert_http_open)
         boundary = JournalBoundPriceLabsTransport(
             journal=journal, handle=reserved.handle, delegate=transport,
             before_dispatch=assert_live_decision)

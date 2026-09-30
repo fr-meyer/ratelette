@@ -16,7 +16,7 @@ project_v2:
   repository_linked: true
 current_task: pr-pilot-approval-runner
 notes:
-  - "2026-09-30 PR #150 is draft at 38a7179343b869cbf3b79633d627a79fa0f83919; GCP offline validation receipts are bound in .speculoos/evidence/pr-pilot-approval-runner-validation.json. Hosted review requests validation metadata correction; no merge, deployment or live pilot. No Issue/Project mutation is claimed."
+  - "2026-09-30 PR #150 remains draft at 1379567f8e0034c3decf440aa1e070d8b98e98a3; hosted review https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5362130844 has three blocking findings. Local fixes and exact-head attestation are pending publication; no Issue/Project mutation is claimed."
   - "2026-06-27 PR #93 opened for PR-044: https://github.com/fr-meyer/ratelette/pull/93."
   - Private GitHub repository has been created.
   - "Remote `main` is the default branch at `82365f82e8f7c07dda0697b331c439a14fab8a1c`."

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -109,6 +110,115 @@ class PilotRunnerTests(unittest.TestCase):
     def assert_no_execution(self):
         self.assertEqual(self.write_opener.calls, [])
         self.assertEqual(list(self.journal.root.glob("execution_*.json")), [])
+
+    def direct_transport_request(self):
+        wire = self.packet.as_dict()["request"]
+        return self.transport.request(wire["method"], wire["path"], body=wire["body"],
+                                      headers={"X-API-Key": "SYNTHETIC"}, timeout=5)
+
+    def counting_opener(self, on_open=None):
+        # Deliberately do not reject late phases in the fake HTTP endpoint:
+        # the production transport must enforce the journal boundary itself.
+        case = self
+        phases = []
+        class Counter:
+            def __init__(self):
+                self.hook = on_open
+            def open(self, request, timeout):
+                from ratelette.pilot_journal import PilotExecutionHandle
+                index = json.loads((case.journal.root / (
+                    "execution_" + case.packet.execution_id + ".json")).read_bytes())
+                handle = PilotExecutionHandle(index["execution_id"], index["plan_hash"], index["intent_hash"])
+                phases.append(case.journal.inspect(handle)["phase"])
+                hook, self.hook = self.hook, None
+                if hook is not None:
+                    hook()
+                return collection_fixtures.Response(b"", request.full_url, status=200)
+        opener = Counter()
+        self.transport._opener = opener
+        return phases
+
+    def test_retained_transport_cannot_resend_after_terminal_receipt(self):
+        phases = self.counting_opener()
+        result = self.run_pilot()
+        self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
+        with self.assertRaises(PilotRunnerError):
+            self.direct_transport_request()
+        self.assertEqual(phases, ["dispatch-unresolved"])
+        self.assertEqual(len(list(self.journal.root.glob("dispatch_*.json"))), 1)
+        self.assertEqual(len(list(self.journal.root.glob("receipt_*.json"))), 1)
+
+    def test_retained_transport_cannot_resend_if_receipt_remains_unsealed(self):
+        phases = self.counting_opener()
+        with patch.object(self.journal, "record_receipt", side_effect=OSError("PRIVATE_DETAIL")):
+            result = self.run_pilot()
+        self.assertEqual(self.journal.inspect(result.handle)["phase"], "dispatch-unresolved")
+        with self.assertRaises(PilotRunnerError):
+            self.direct_transport_request()
+        self.assertEqual(phases, ["dispatch-unresolved"])
+
+    def test_transport_cannot_open_before_its_durable_dispatch_marker(self):
+        phases = self.counting_opener()
+        original = _PinnedPilotWriterReaders.read_current_state
+        def premature(reader, **args):
+            with self.assertRaises(PilotRunnerError):
+                self.direct_transport_request()
+            return original(reader, **args)
+        with patch.object(_PinnedPilotWriterReaders, "read_current_state", new=premature):
+            result = self.run_pilot()
+        self.assertEqual(phases, [])
+        self.assertEqual(result.sequence.journal_phase, "unknown")
+        self.assertFalse(result.automatic_retry_allowed)
+
+    def test_transport_rejects_reentry_from_other_threads_during_http_open(self):
+        outcomes = []
+        def attack():
+            try:
+                self.direct_transport_request()
+                return "sent"
+            except PilotRunnerError:
+                return "blocked"
+        def reenter():
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                # Each other thread overlaps the original in-flight request.
+                outcomes.extend(pool.submit(attack).result(timeout=5) for _ in range(2))
+        phases = self.counting_opener(on_open=reenter)
+        result = self.run_pilot()
+        self.assertEqual(outcomes, ["blocked", "blocked"])
+        self.assertEqual(phases, ["dispatch-unresolved"])
+        self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
+
+    def test_expiry_after_consumption_never_begins_first_collection(self):
+        original = self.approvals.consume
+        reads = len(self.read_opener.calls)
+        def expire(**args):
+            approval = original(**args)
+            self.clock_mock.return_value = self.end
+            return approval
+        with patch.object(self.approvals, "consume", side_effect=expire), patch.object(
+                self.collector, "collect", wraps=self.collector.collect) as collect:
+            with self.assertRaises(PilotRunnerError):
+                self.run_pilot()
+        collect.assert_not_called()
+        self.assertEqual(len(self.read_opener.calls), reads)
+        self.assertEqual(len(list(self.approvals.root.glob("approval_*.json"))), 1)
+        self.assert_no_execution()
+
+    def test_expiry_during_saved_approval_check_never_begins_first_collection(self):
+        original = self.approvals.assert_consumed
+        reads = len(self.read_opener.calls)
+        def expire(approval):
+            result = original(approval)
+            self.clock_mock.return_value = self.end
+            return result
+        with patch.object(self.approvals, "assert_consumed", side_effect=expire), patch.object(
+                self.collector, "collect", wraps=self.collector.collect) as collect:
+            with self.assertRaises(PilotRunnerError):
+                self.run_pilot()
+        collect.assert_not_called()
+        self.assertEqual(len(self.read_opener.calls), reads)
+        self.assertEqual(len(list(self.approvals.root.glob("approval_*.json"))), 1)
+        self.assert_no_execution()
 
     def test_valid_attempt_consumes_before_reads_sends_once_and_stays_manual(self):
         reads = len(self.read_opener.calls)

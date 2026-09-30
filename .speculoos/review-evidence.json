@@ -28,22 +28,22 @@
     "local_validation": {
       "kind": "local_validation",
       "status": "passed",
-      "summary": "Published source head 38a7179343b869cbf3b79633d627a79fa0f83919 passed 609 GCP offline tests, 33 acceptance tests and Speculoos validation. Native ingress/shared-root/live pilot remain pending.",
-      "evidence_ref": ".speculoos/evidence/pr-pilot-approval-runner-validation.json",
+      "summary": "Current source snapshot passed 42 offline acceptance tests. Final GCP and all-changed-file validation must be attested after commit for the exact live PR head; historical receipts do not satisfy it.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150",
       "updated_at": "2026-09-30"
     },
     "github_checks": {
       "kind": "github_checks",
       "status": "failed",
-      "summary": "Hosted exact-head Mergeguez check failed on validation metadata; no manual override. Refresh live state through the broker before any merge.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109749431137",
+      "summary": "Latest exact-head hosted check failed with transport/window/evidence findings. Preserve the failed check and refresh live state before merge.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109764069166",
       "updated_at": "2026-09-30"
     },
     "mergeguez_review": {
       "kind": "mergeguez_review",
       "status": "changes_requested",
-      "summary": "Exact-head hosted review requested recording the completed GCP validation in task/manifest metadata. Original finding is preserved; clean hosted review of a revised exact head remains required.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794",
+      "summary": "Published head1379567 received one High transport-reuse and two Medium window/evidence findings. Local fixes need current exact-head validation and a fresh clean hosted review; no manual override.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5362130844",
       "updated_at": "2026-09-30"
     },
     "self_managed": {

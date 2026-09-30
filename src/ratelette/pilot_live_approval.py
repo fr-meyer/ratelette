@@ -290,6 +290,11 @@ class PilotLiveApprovalStore:
                     if any(prior[k] == record[k] for k in (
                             "message_key", "packet_hash", "plan_hash", "execution_id")):
                         raise ValueError()
+                # Directory entry, locking and scans can be slow even though
+                # lock contention fails immediately. Admit and timestamp the
+                # decision using a fresh clock while holding the storage lock.
+                record["consumed_at"] = _utc_now().isoformat()
+                self._check_record(record)
                 self._storage._write_new(root_fd, "approval_" + record["message_key"] + ".json", record)
             return PilotLiveApproval(_canonical(record), _digest(record), record["message_key"])
         except Exception:

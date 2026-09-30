@@ -12,10 +12,10 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: draft-review-changes-requested
+  phase: local-review-fixes
   pret_a_coder: implementation-complete
   blocker_summary:
-  - Hosted review requests validation metadata correction; clean exact-head review remains required
+  - Local fixes address hosted transport/window findings; current exact-head validation attestation and clean hosted review remain required
   - Native authenticated GCP ingress adapter, real shared-root restart proof and fresh private live packet remain pending
 publication_policy:
   repository_visibility: private
@@ -37,11 +37,11 @@ validation:
   private_data_check:
     status: passed
     command: speculoos validate --repo . --task pr-pilot-approval-runner --base dev
-    result: Exact-head GCP offline validation and separate all-changed-file private-data scan passed; receipts bound in .speculoos/evidence/pr-pilot-approval-runner-validation.json
+    result: Historical GCP receipts and current source identity are separated in .speculoos/evidence/pr-pilot-approval-runner-validation.json; current post-commit exact-head attestation is required before publication/review
   preflight:
     status: pending-refresh
     command: speculoos merge-plan --repo . --task pr-pilot-approval-runner --base dev --pr 150 --actor user_api --dry-run --live-check
-    result: Draft PR and hosted changes-requested review block merge; native ingress/shared-root proof and live pilot remain pending
+    result: PR #150 is draft at the published reviewed head; local candidate needs current exact-head receipt and clean hosted review. Native ingress/shared-root proof and live pilot remain pending
   no_write_code:
     status: passed
     command: bounded source inspection

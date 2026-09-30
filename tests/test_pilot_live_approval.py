@@ -1,7 +1,9 @@
 """Synthetic direct ingress, private storage and replay checks; no network."""
 import copy
+import os
 import tempfile
 import unittest
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import timedelta
@@ -67,6 +69,37 @@ class PilotLiveApprovalTests(unittest.TestCase):
         self.assertEqual((self.root / ("approval_" + approval.message_key + ".json")).stat().st_mode & 0o777, 0o600)
         saved["packet_hash"] = "0" * 64
         self.assertEqual(self.store.assert_consumed(approval)["packet_hash"], self.packet.packet_hash)
+
+    def test_storage_entry_delay_past_window_never_consumes(self):
+        original = self.store._storage._locked
+        with patch("ratelette.pilot_live_approval._utc_now", return_value=self.now) as clock:
+            @contextmanager
+            def delayed_entry():
+                with original() as root_fd:
+                    clock.return_value = self.fixture.args["window_end"]
+                    yield root_fd
+            with patch.object(self.store._storage, "_locked", new=delayed_entry):
+                with self.assertRaises(PilotLiveApprovalError):
+                    self.consume()
+        self.assertEqual(list(self.root.glob("approval_*.json")), [])
+
+    def test_record_scan_delay_past_window_never_consumes(self):
+        original = os.listdir
+        with patch("ratelette.pilot_live_approval._utc_now", return_value=self.now) as clock:
+            def delayed_scan(fd):
+                names = original(fd)
+                clock.return_value = self.fixture.args["window_end"]
+                return names
+            with patch("ratelette.pilot_live_approval.os.listdir", side_effect=delayed_scan):
+                with self.assertRaises(PilotLiveApprovalError):
+                    self.consume()
+        self.assertEqual(list(self.root.glob("approval_*.json")), [])
+
+    def test_real_lock_contention_fails_without_waiting_or_consumption(self):
+        with self.store._storage._locked():
+            with self.assertRaises(PilotLiveApprovalError):
+                self.consume()
+        self.assertEqual(list(self.root.glob("approval_*.json")), [])
 
     def test_exact_review_request_is_ready_before_window_without_consumption(self):
         calls = len(self.fixture.fixture.fixture.opener.calls)
