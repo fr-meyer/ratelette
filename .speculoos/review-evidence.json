@@ -1,8 +1,15 @@
 {
   "schema_version": "0.1",
   "requirements": {
-    "required_sources": ["local_validation", "github_checks"],
-    "optional_sources": ["self_managed", "mergeguez_review", "pullfrog"],
+    "required_sources": [
+      "local_validation",
+      "github_checks"
+    ],
+    "optional_sources": [
+      "self_managed",
+      "mergeguez_review",
+      "pullfrog"
+    ],
     "reviewers": {
       "self_managed": {
         "policy": "optional"
@@ -17,8 +24,12 @@
     "reviewer_groups": {
       "required_pr_review": {
         "policy": "required",
-        "primary": ["mergeguez_review"],
-        "fallback_any_of": ["self_managed"],
+        "primary": [
+          "mergeguez_review"
+        ],
+        "fallback_any_of": [
+          "self_managed"
+        ],
         "summary": "Hosted Mergeguez review evidence is the primary required PR-review source.",
         "fallback_summary": "Self-managed evidence is accepted only as an emergency fallback when hosted Mergeguez review is unavailable."
       }
@@ -28,23 +39,23 @@
     "local_validation": {
       "kind": "local_validation",
       "status": "passed",
-      "summary": "Ratelette PR-098 documents the hosted Mergeguez review loop boundary.",
-      "evidence_ref": ".speculoos/tasks/pr-098-hosted-review-loop-docs.yaml",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "summary": "Current source snapshot passed 49 offline acceptance tests, including reproduced collection-time evidence loss, exact retention/restart refusal and retention-time expiry. Current exact-head GCP/Speculoos/full-diff attestation is recorded externally after commit; historical receipts alone do not satisfy it.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150",
+      "updated_at": "2026-09-30"
     },
     "github_checks": {
       "kind": "github_checks",
-      "status": "pending-live-read",
-      "summary": "Live GitHub checks must be read through the broker before user_api merge execution.",
-      "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "status": "failed",
+      "summary": "Preserved failed exact-head check for reviewed e57f7d8; fresh exact-head live broker review/check evidence is required before merge.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109816771312",
+      "updated_at": "2026-09-30"
     },
     "mergeguez_review": {
       "kind": "mergeguez_review",
-      "status": "pending-live-read",
-      "summary": "Live @mergeguez review evidence is the primary required reviewer source when exact-head and clean.",
-      "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "status": "changes_requested",
+      "summary": "Reviewed snapshot e57f7d8 received one Medium completed before-evidence retention finding. Raw payload matches the published finding. The local revision needs fresh exact-head validation/review; no failed check is overridden.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5364019274",
+      "updated_at": "2026-09-30"
     },
     "self_managed": {
       "kind": "self_managed",

@@ -1,0 +1,93 @@
+id: pr-pilot-approval-runner
+title: Bind exact owner messages to a guarded one-date pilot runner
+status: local-before-retention-fix
+branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
+summary: Consume one packet-bound trusted direct owner message and coordinate the existing one-use journal and pinned writer with dispatch-window rechecks.
+scope:
+  - Validate exact packet, plan, ledger entry, request, date, execution ID, configured direct route and host-clock window
+  - Persist one-use message decisions before reads and retain before evidence and execution binding in shared private storage
+  - Add a disabled-by-default supervised runner using existing reservation, preflight, journal, after archive and manual monitor
+  - Pin the PriceLabs writer origin and disable redirects, proxies and raw response body retention
+  - Pin the complete transport packet identity and reject mismatched execution, route or window before consuming approval
+  - Create an unshared internal dispatch capability; supplied transport references have no public HTTP authority
+  - Construct a fresh HTTP opener exclusively inside the private delegate; accept no supplied opener or production injection hook
+  - Pin authentication and all writer headers, reject additional headers, and use the pinned copy for HTTP
+  - Claim the private delegate once atomically and require its exact journal handle/request in dispatch-unresolved at HTTP opening
+  - Durably retain a completed before observation even after expiry; recheck the window after retention before any reservation
+  - Refresh admission time after locked scans and recheck saved approval/window before the first provider collection
+  - Recheck live decision before and after the durable dispatch marker and after request construction immediately before HTTP opening
+  - Render a reviewable exact one-date owner request without sending or granting authority
+  - Rehearse success, route/scope failures, expiry, restart/concurrent replay and uncertain outcomes offline
+out_of_scope:
+  - Native GCP channel registration, runtime rollout, deployment, merge or scheduler activation
+  - WhatsApp send, live provider read/write, credential/OAuth/security configuration change
+  - Retry, rollback, another date, December opening or unattended automation
+acceptance:
+  - Only exact direct trusted inbound metadata and exact packet/date/execution command are admitted in the open window
+  - Consumption precedes reads and survives partial failure, restart and concurrent duplicate delivery
+  - One exact fake send is journaled before transport and all results remain manual with authority flags false
+  - Window expiry during before/preflight/dispatch storage prevents transport and never frees the original decision
+  - Same HTTP request from a different packet is rejected before reads or consumption; request-construction expiry or record tampering prevents HTTP opening
+  - Before/binding or receipt failures stop without retry, private error disclosure or unexpected provider access
+  - Retained or concurrent supplied-reference calls open no HTTP, including between the marker and intended delegate; the legitimate attempt remains available
+  - Changed authentication or additional Host headers open no HTTP; internal capability is not exposed on supplied objects or results
+  - Supplied opener replacement before delegate creation and retained handler mutation after capture cannot intercept authentication or affect the private HTTP attempt
+  - Collection-time expiry retains exact before evidence, reserves no execution, and remains consumed after restart; retention-time expiry also blocks reservation
+  - Slow storage entry/scan past expiry admits no message; expiry after consumption or record reads begins no provider collection
+  - Current source identity and external post-commit exact-head attestation must match; historical receipts alone do not satisfy the current gate
+  - Synthetic tests forbid socket connects and preserve December closure
+  - Full GCP offline suite and Speculoos validation must be recorded for the candidate; clean hosted exact-head review remains required before merge
+write_paths:
+  - src/ratelette/pilot_live_approval.py
+  - src/ratelette/pilot_runner.py
+  - src/ratelette/pilot_dispatch.py
+  - tests/test_pilot_live_approval.py
+  - tests/test_pilot_runner.py
+  - README.md
+  - docs/pilot-live-approval.md
+  - docs/pilot-guarded-runner.md
+  - docs/pilot-decision-packet.md
+  - docs/pilot-operator-guide.md
+  - docs/pilot-sequence.md
+  - docs/pilot-rehearsal.md
+  - .speculoos/tasks/pr-pilot-approval-runner.yaml
+  - .speculoos/manifest.yaml
+  - .speculoos/surfaces/github.yaml
+  - .speculoos/surfaces/vibe-kanban.yaml
+  - .speculoos/review-evidence.json
+  - .speculoos/evidence/pr-pilot-approval-runner-validation.json
+validation:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - PYTHONPATH=src:tests python3 -m unittest test_pilot_live_approval test_pilot_runner -v
+  - python3 -m compileall -q src tests
+  - node --check scripts/openclaw-nowistay-readonly-call.mjs
+  - node --check scripts/nowistay-pilot-evidence.mjs
+  - git diff --check
+documentation_impact:
+  status: updated
+  rationale: Document the trusted ingress contract, durable one-use decision, guarded runner source, exact request renderer and remaining host integration boundary.
+delivery_policy:
+  mode: inherit_branch_policy
+github:
+  pull_request: 150
+  issue: null
+  project_item: null
+  pull_request_project_item: null
+  project_status: null
+post_merge_expected:
+  pull_request: 150
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
+evidence:
+  - Preparation snapshot - PR150 was verified draft at reviewed heade57f7d8, base dev dfc598a; live state must always be refreshed through the broker
+  - One exact-head GPT-5.6 review covered all18files; one Medium completed before-evidence retention finding is preserved at https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5364019274
+  - Expiry-during-collection retention regression failed on reviewede57f7d8; retention now precedes window refusal and expiry during retention is also rehearsed
+  - Supplied transport now has no public HTTP authority; the runner holds an unshared one-attempt delegate with trusted header pinning
+  - All49 approval/runner acceptance tests now pass with socket connects blocked; current frozen-head full validation must be attested externally after commit
+  - Current source identity bb3195eb8814053c2790f16c02ca59f26898bfb273ba994bec05e8f6e08e3656 is recorded in .speculoos/evidence/pr-pilot-approval-runner-validation.json; no commit embeds its own SHA
+  - Historicale57f7d8 receipts passed624tests and complete18file scan; those receipts do not attest this revision
+  - Continuing human approval covers bounded normal fixes and exact-head re-reviews; no duplicate or unbounded identical retry
+  - Native authenticated GCP ingress, shared-root restart/replay proof, deployment and exact live packet/date/window command remain pending; runner remains disabled

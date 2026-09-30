@@ -1,0 +1,302 @@
+{
+  "schema_version": "0.2",
+  "task": "pr-pilot-approval-runner",
+  "repository": "fr-meyer/ratelette",
+  "pull_request": 150,
+  "evidence_contract": {
+    "current_identity": "source manifest plus mandatory external post-commit exact-head attestation",
+    "self_reference_boundary": "A Git commit cannot contain its own commit SHA. Historical heads below do not attest the current head.",
+    "source_manifest_format": "git ls-tree -r HEAD lines excluding .speculoos/ paths; LF joined with final LF; SHA256",
+    "current_attestation_location": "PR #150 current-head validation receipt in body or evidence comment; raw receipts retained privately",
+    "before_review_or_merge": "Verify attestation head/base/full-tree against live broker state, source manifest against current_source, complete base-to-head inventory and all receipt hashes. A new commit requires a fresh exact-head attestation."
+  },
+  "current_source": {
+    "source_manifest_sha256": "bb3195eb8814053c2790f16c02ca59f26898bfb273ba994bec05e8f6e08e3656",
+    "non_speculoos_blobs": 334,
+    "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+    "base_branch": "dev",
+    "head_branch": "speculoos/pr-ratelette-pilot-approval-runner-revision-20260930",
+    "changed_pr_files": 18
+  },
+  "current_local_acceptance": {
+    "status": "passed",
+    "tests": 49,
+    "mode": "offline synthetic; socket connects blocked",
+    "receipt_sha256": "69edd3ca97441dbebc43ad0e498e766323cca33a8e93606581c524664cab1b24"
+  },
+  "current_exact_head_attestation": {
+    "required": true,
+    "recorded_after_final_commit": true,
+    "required_fields": [
+      "head_sha",
+      "base_sha",
+      "tree_sha",
+      "source_manifest_sha256",
+      "changed_file_inventory",
+      "receipt_sha256",
+      "full_suite",
+      "speculoos_validation",
+      "changed_file_scan"
+    ],
+    "source_equivalence_alone_satisfies_gate": false
+  },
+  "historical_validations": [
+    {
+      "historical_only": true,
+      "head_sha": "38a7179343b869cbf3b79633d627a79fa0f83919",
+      "tree_sha": "c3c1c6bd654757e51c49991904b7dcec22aad96a",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "25628816c97019ba018a1a4748b8416329abb25a0493cf279d57d8b93f930a30",
+      "full_suite": {
+        "status": "passed",
+        "tests": 609,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "acceptance_tests": 33,
+      "speculoos_validation": {
+        "status": "ok",
+        "identity_history_commits_checked": 1
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 16
+      },
+      "receipt_sha256": {
+        "gcp-full-result.json": "4dbdfd9ab7852da5f7eb95287a950a912c2de2a1d022ab0539e4807c8d60eff4",
+        "gcp-full-suite-final.log": "c93619844a1a7fbbca43be72f7c162e1678b8f1f2dc1d00e4c52aada6f15534b",
+        "speculoos-validation-final.json": "c3fb60dc155ebbc3d0f0cfa9f8b9374a12344898f4fba715781a7b281189968d",
+        "speculoos-committed-diff-safety.json": "901a74bc5e5b721e1bf925d2d56b0b54545f37a56871c0c9151968f8f88b89a4",
+        "review-run-receipt.txt": "d82d09181ac28523c06604dad5f36b67f547ee3d4631d7cbef3af8f19fda1b45"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109749431137"
+      },
+      "original_record_preserved_in_commit": "1379567f8e0034c3decf440aa1e070d8b98e98a3"
+    },
+    {
+      "historical_only": true,
+      "head_sha": "1379567f8e0034c3decf440aa1e070d8b98e98a3",
+      "tree_sha": "61702834c523c71ae8be8548fcafd20d4f8452c0",
+      "source_manifest_sha256": "25628816c97019ba018a1a4748b8416329abb25a0493cf279d57d8b93f930a30",
+      "full_suite": {
+        "tests": 609,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": true,
+        "head": "1379567f8e0034c3decf440aa1e070d8b98e98a3"
+      },
+      "acceptance_tests": 33,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "identity_history_commits_checked": 2
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18
+      },
+      "receipt_sha256": {
+        "gcp-full-result.json": "db1327c12059c487172cfa686e0d57b5bcad1d531c63e32f92d2d6d9169fb1a4",
+        "gcp-full-suite-final.log": "4fde4390f19cffb9f226cff70171c4d7fefd80c3c2ed7491780be1d93d3ab33e",
+        "speculoos-validation.json": "eec4b284e3d50176c3b0c617435c021280d89a4ac8ecda4ef68c7b1148fb1e7d",
+        "all-changes-private-scan.json": "0864a75eb12744096d4e42cc7097f2d3d547197a5c207b4ecf7f6d1c9d209bae"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 3,
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5362130844",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109764069166",
+        "receipt_sha256": "2356d1db9894aba3065b391b6135ca46d9d326e6a4c8607810e97616b9f25359"
+      }
+    },
+    {
+      "historical_only": true,
+      "head_sha": "562d35a7df3db4daddea32cb7854508e8df96096",
+      "tree_sha": "34197a49ee3b5d0761330abcfa1e430f8f3603da",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "708d1e7ef799a8e2f0d468c55b4cc06c9609a03b622816f215aeb9a3efada209",
+      "full_suite": {
+        "status": "passed",
+        "tests": 618,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "acceptance_tests": 42,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "validation_commands": 6,
+        "identity_history_commits_checked": 3
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18
+      },
+      "receipt_sha256": {
+        "gcp-full-result.json": "bafecdf59d1f5b71beac2fa676a63c23d3215058118a1a16b9276a2faab9c51e",
+        "gcp-full-suite-final.log": "f549fe92cf5f7b5f3d033a54563523d4d7c11093ff1094c4ed55af61688445e4",
+        "speculoos-validation.json": "7b028a7df9294260579e69199b610ef2a0e68030b8668099d366998664eb37a1",
+        "all-changes-private-scan.json": "1f47b235f9ec6c80bd60b9b12249cc2eba59d517e3e21c66a61e57184fa42ea2"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "severity": "High",
+        "finding": "Retained transport can hijack the interval after the durable marker and before the intended delegate, using caller-controlled headers.",
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363072119",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109789836795",
+        "receipt_sha256": "32572f7f4b14bfc5ea57fe0a2c8e0fa18e36c54875cd4d13e0b12af5afb96aab"
+      }
+    },
+    {
+      "historical_only": true,
+      "head_sha": "4c16ef257a2b85764dd05c64f23142cd2569b027",
+      "tree_sha": "b14d6bf5a34a76a820cb9c00d704679eb79767b5",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "6ea4fb173a1efbcd9a5cf2a12518a4a6f1957b9915f00cb0bf992e561cbdbb00",
+      "full_suite": {
+        "status": "passed",
+        "tests": 621,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "socket_connects_blocked": true,
+        "clean_after": true
+      },
+      "acceptance_tests": 45,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "validation_commands": 6,
+        "identity_history_commits_checked": 4
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18,
+        "private_data_scan": "changed files scanned",
+        "documentation_sync": "public=13 docs=7",
+        "exact_base_to_head_diff_applied": true
+      },
+      "receipt_sha256": {
+        "all-changes-private-scan.json": "afe49eba86add1d55ab4dffb27ec26ad402934a052276bb966a5af989ca7c698",
+        "candidate-merge-plan.json": "25aca588e99270565ea028bb092afe27748e2383b5ca72d772b8418543fae1e1",
+        "close-plan.json": "93f5b7d3af2fe13eba039cec2c22ce8e2f3bf72581166674e8bc2425726f6d54",
+        "frozen-identity-attribution.json": "1f76eac04652cad10910d58b5f4d392caabc4f32438f77e466df57c50a717fdb",
+        "full-suite-command.json": "57f018395f56adcd82cae7635d38abdb8c55cc6345cf42d09e23d95e55f57eff",
+        "full-suite-command.json.stderr": "ca1380052568514dfee67d7dafb5a454213778d402b4c2c486675593f9f6a1f3",
+        "gcp-acceptance.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "gcp-acceptance.txt.stderr": "08abd1531f072cbb24107ed102b4a28ad8c9a8f22d667dd055bcfc958d0654b5",
+        "gcp-full-result.json": "b990a4e6af1fe504952180f5a98e2a3ed5d74333cf2bd2b08286e0b42fbec1c4",
+        "gcp-full-suite-final.log": "10f081901d86b8ceadbd63fd790c70fc1d28f241d363fb03720ae7441af26c58",
+        "published-draft-state.json": "beca2a524318347cb17382460eca9c97f0d27d70d2d998ed5a5837161cc426cf",
+        "speculoos-validation.json": "71dc61d82e451b8863b00ea1790cc1f5addcda932537ce35a04bffe45530a5f9"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "severity": "High",
+        "finding": "Private dispatch delegate reuses supplied mutable opener, allowing retained-reference interception before or after delegate creation.",
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363559491",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109803537664",
+        "receipt_sha256": "596c2f05d0d32fb9949e7e66198ee6780eee7980fec942edc7e7c34d471a5461"
+      }
+    },
+    {
+      "historical_only": true,
+      "head_sha": "e57f7d836357a0531b5caf63d0a5dfa7abf683b7",
+      "tree_sha": "690d4c0498a7af3d0c1653a8d089187a3d8e7788",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "eaf06454cbdafc3213c7e4b51e76f562811fe87168b91be44b4e61edecac6096",
+      "full_suite": {
+        "status": "passed",
+        "tests": 624,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "socket_connects_blocked": true,
+        "clean_after": true
+      },
+      "acceptance_tests": 48,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "validation_commands": 6,
+        "identity_history_commits_checked": 5
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18,
+        "private_data_scan": "changed files scanned",
+        "documentation_sync": "public=13 docs=7",
+        "exact_base_to_head_diff_applied": true
+      },
+      "receipt_sha256": {
+        "all-changes-private-scan.json": "e73732bdb26287efb046436e0ddac9e9f8b033ed0838b86e810b9740dc103eb6",
+        "candidate-merge-plan.json": "402f8b3fd8ce737357efdd0d1a0661b9fd4bfbda99bc689f4b60af83b946386c",
+        "close-plan.json": "9c1901128b9620f78155f39498eb3244aafe0ce683db2eb069e004b51b886f69",
+        "frozen-identity-attribution.json": "a51e5c7e990f13017430ed150f7eb82c0531906864f81012b654b822977532e6",
+        "full-suite-command.json": "37dcf88045a68503d9d3e40bb40ec885119b53d8a57eff9da5137e1dc4e6c543",
+        "full-suite-command.json.stderr": "ca1380052568514dfee67d7dafb5a454213778d402b4c2c486675593f9f6a1f3",
+        "gcp-acceptance.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "gcp-acceptance.txt.stderr": "b518b24cada9a36bc85ccd107aea0a9e78a8edb4417f5b3a37e949ecdbbc6753",
+        "gcp-full-result.json": "ebc78ac615c7391d6b3eefd4d3531e67c5ba22576806cd7f51a2ec538b474bc5",
+        "gcp-full-suite-final.log": "5f5169ae1bc98d4fe6309d544f7c69ac7c6eca1dc806c5d8601ed213f639a761",
+        "published-draft-state.json": "b05602d8fb07aae91dc161f0e3e7c62b0b05a5ed9c7d416b25430306bc0f9e91",
+        "speculoos-validation.json": "199877318729cace50f97665c8ac81257e767a272b2b18f06f5a651fed26f976"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "severity": "Medium",
+        "finding": "Completed before observation was discarded if collection outlasted the window, despite permanent approval consumption.",
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5364019274",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109816771312",
+        "receipt_sha256": "12a64512b37c6d8f1db6889a9494240c156579a663c7a6a1102083319cc63468"
+      }
+    }
+  ],
+  "validation_scope": {
+    "offline_synthetic_only": true,
+    "native_authenticated_ingress_verified": false,
+    "native_shared_root_restart_verified": false,
+    "deployed": false,
+    "live_pilot_executed": false,
+    "runner_enabled": false,
+    "whatsapp_or_provider_contact": false
+  },
+  "remaining_gates": [
+    "Current exact-head offline GCP/Speculoos/all-changed-file attestation before publication/review.",
+    "Clean exact-head hosted review and separate merge authorization.",
+    "Native authenticated ingress, real shared-root restart/replay proof and deployment.",
+    "Fresh exact one-date packet/window/message approval before any live pilot."
+  ],
+  "privacy": "Only allowlisted identities, counts, hashes and GitHub links; no raw receipts, host paths, credentials or provider data.",
+  "current_dispatch_authority": {
+    "supplied_reference_can_open_http": false,
+    "runner_creates_unshared_delegate": true,
+    "delegate_stored_on_supplied_reference": false,
+    "delegate_returned_with_result": false,
+    "headers_pinned_to_trusted_credentials_and_writer_constants": true,
+    "new_pre_delegate_and_header_regressions": 3,
+    "supplied_reference_has_opener": false,
+    "private_delegate_constructs_exclusive_opener": true,
+    "caller_supplied_opener_accepted": false,
+    "production_opener_injection_hook": false,
+    "new_retained_opener_regressions": 2,
+    "production_opener_construction_test": true
+  },
+  "current_before_evidence_retention": {
+    "retain_completed_collection_before_window_refusal": true,
+    "window_rechecked_after_retention_before_reservation": true,
+    "expiry_grants_reservation_or_dispatch": false,
+    "retention_releases_consumed_decision": false,
+    "exact_observation_hash_and_restart_replay_regression": true
+  }
+}
