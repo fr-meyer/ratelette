@@ -11,7 +11,7 @@
     "before_review_or_merge": "Verify attestation head/base/full-tree against live broker state, source manifest against current_source, complete base-to-head inventory and all receipt hashes. A new commit requires a fresh exact-head attestation."
   },
   "current_source": {
-    "source_manifest_sha256": "708d1e7ef799a8e2f0d468c55b4cc06c9609a03b622816f215aeb9a3efada209",
+    "source_manifest_sha256": "6ea4fb173a1efbcd9a5cf2a12518a4a6f1957b9915f00cb0bf992e561cbdbb00",
     "non_speculoos_blobs": 334,
     "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
     "base_branch": "dev",
@@ -20,9 +20,9 @@
   },
   "current_local_acceptance": {
     "status": "passed",
-    "tests": 42,
+    "tests": 45,
     "mode": "offline synthetic; socket connects blocked",
-    "receipt_sha256": "91e3dcb67f719749767aed265390be2fe09c36ba143263f9b0adb2fefaaad393"
+    "receipt_sha256": "3fb60b1e4c05f275d7e9953b32b6a943e8cb884ab40ed0ac75154942d0137cbc"
   },
   "current_exact_head_attestation": {
     "required": true,
@@ -114,6 +114,46 @@
         "check_url": "https://github.com/fr-meyer/ratelette/runs/109764069166",
         "receipt_sha256": "2356d1db9894aba3065b391b6135ca46d9d326e6a4c8607810e97616b9f25359"
       }
+    },
+    {
+      "historical_only": true,
+      "head_sha": "562d35a7df3db4daddea32cb7854508e8df96096",
+      "tree_sha": "34197a49ee3b5d0761330abcfa1e430f8f3603da",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "708d1e7ef799a8e2f0d468c55b4cc06c9609a03b622816f215aeb9a3efada209",
+      "full_suite": {
+        "status": "passed",
+        "tests": 618,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "acceptance_tests": 42,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "validation_commands": 6,
+        "identity_history_commits_checked": 3
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18
+      },
+      "receipt_sha256": {
+        "gcp-full-result.json": "bafecdf59d1f5b71beac2fa676a63c23d3215058118a1a16b9276a2faab9c51e",
+        "gcp-full-suite-final.log": "f549fe92cf5f7b5f3d033a54563523d4d7c11093ff1094c4ed55af61688445e4",
+        "speculoos-validation.json": "7b028a7df9294260579e69199b610ef2a0e68030b8668099d366998664eb37a1",
+        "all-changes-private-scan.json": "1f47b235f9ec6c80bd60b9b12249cc2eba59d517e3e21c66a61e57184fa42ea2"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "severity": "High",
+        "finding": "Retained transport can hijack the interval after the durable marker and before the intended delegate, using caller-controlled headers.",
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363072119",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109789836795",
+        "receipt_sha256": "32572f7f4b14bfc5ea57fe0a2c8e0fa18e36c54875cd4d13e0b12af5afb96aab"
+      }
     }
   ],
   "validation_scope": {
@@ -131,5 +171,13 @@
     "Native authenticated ingress, real shared-root restart/replay proof and deployment.",
     "Fresh exact one-date packet/window/message approval before any live pilot."
   ],
-  "privacy": "Only allowlisted identities, counts, hashes and GitHub links; no raw receipts, host paths, credentials or provider data."
+  "privacy": "Only allowlisted identities, counts, hashes and GitHub links; no raw receipts, host paths, credentials or provider data.",
+  "current_dispatch_authority": {
+    "supplied_reference_can_open_http": false,
+    "runner_creates_unshared_delegate": true,
+    "delegate_stored_on_supplied_reference": false,
+    "delegate_returned_with_result": false,
+    "headers_pinned_to_trusted_credentials_and_writer_constants": true,
+    "new_pre_delegate_and_header_regressions": 3
+  }
 }

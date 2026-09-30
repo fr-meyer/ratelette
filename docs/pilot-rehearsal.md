@@ -39,6 +39,11 @@ while HTTP is in flight. They require one fake POST at most and an unresolved
 dispatch marker for its exact handle/request. Storage entry or scan delay past
 the approval deadline must create no decision; expiry after durable consumption
 or while reading its record must begin no provider collection.
+The supplied transport reference has no public HTTP authority. A paused-marker
+regression races retained references before the intended delegate enters,
+including one with identical credentials/headers. Only the runner's unshared
+capability may enter HTTP, and it rejects different authentication or additional
+headers. The private credential value is neither printed nor journaled.
 
 ## Exact-head validation receipt
 

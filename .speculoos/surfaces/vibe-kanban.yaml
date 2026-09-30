@@ -3,7 +3,7 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-approval-runner
-  status: local-review-fixes
+  status: local-dispatch-ownership-fix
   pull_request: 150
   branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
   vibe_task_id: null

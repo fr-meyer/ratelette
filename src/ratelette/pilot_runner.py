@@ -34,7 +34,7 @@ from ratelette.pilot_reservation import reserve_pilot_prepared_intent
 from ratelette.pilot_safety_reader import PrivatePilotSafetyReport
 from ratelette.pilot_sequence import PilotSequenceAssessment, run_reserved_pilot_sequence
 from ratelette.pilot_exact_batch import build_pilot_exact_minmax_batch
-from ratelette.pricelabs_writer import PriceLabsLiveWriteGate, PriceLabsOverrideWriter
+from ratelette.pricelabs_writer import PriceLabsLiveWriteGate, PriceLabsOverrideWriter, WRITE_USER_AGENT
 
 
 class PilotRunnerError(ValueError):
@@ -46,11 +46,11 @@ class PilotRunnerError(ValueError):
 
 
 class PinnedPilotPriceLabsTransport:
-    """One exact wire request at the fixed HTTPS origin, without redirects.
+    """Pinned packet/opener configuration without independent write authority.
 
-    Pin the complete packet, including execution identity and window, rather
-    than only its wire request. The runner must bind its live decision guard
-    before use; that guard runs again at HTTP opening. No bodies are retained.
+    The runner creates an unshared dispatch delegate from this configuration.
+    A caller retaining this object cannot enter HTTP through its public API.
+    Pin the complete packet, including execution identity and window.
     """
 
     def __init__(self, *, packet: PilotDecisionPacket):
@@ -64,9 +64,6 @@ class PinnedPilotPriceLabsTransport:
             self._end = _approval_clock._time(data["window_end"])
             self._request = _canonical(request)
             self.request_hash = _digest(request)
-            self._before_open: Callable[[], None] | None = None
-            self._lock = threading.Lock()
-            self._attempted = False
             self.assert_packet(packet)
             self._opener = urllib.request.build_opener(
                 urllib.request.ProxyHandler({}), _NoRedirect(),
@@ -95,18 +92,30 @@ class PinnedPilotPriceLabsTransport:
         except Exception:
             raise PilotRunnerError("pilot-transport-packet-blocked") from None
 
-    def bind_live_decision(self, *, packet: PilotDecisionPacket,
-                           before_open: Callable[[], None]) -> None:
-        """Bind once to the runner's exact approval and execution records."""
-        self.assert_packet(packet)
-        if not self._lock.acquire(blocking=False):
+    def request(self, method, path, *, body, headers, timeout):
+        # Never expose the runner's dispatch capability on a supplied object.
+        # This also blocks the interval after journaling but before delegation.
+        raise PilotRunnerError("pilot-transport-direct-blocked")
+
+
+class _BoundPilotPriceLabsTransport:
+    """Private one-attempt capability, retained only by the runner boundary."""
+
+    def __init__(self, *, packet: PilotDecisionPacket, credentials: PriceLabsCredentials,
+                 before_open: Callable[[], None], opener):
+        if (type(credentials) is not PriceLabsCredentials
+            or type(credentials.credential) is not str or not credentials.credential
+            or not callable(before_open)):
             raise PilotRunnerError("pilot-transport-guard-blocked")
-        try:
-            if self._before_open is not None or self._attempted or not callable(before_open):
-                raise PilotRunnerError("pilot-transport-guard-blocked")
-            self._before_open = before_open
-        finally:
-            self._lock.release()
+        data = packet.as_dict()
+        self._request = _canonical(data["request"])
+        self._start = _approval_clock._time(data["window_start"])
+        self._end = _approval_clock._time(data["window_end"])
+        self._headers = {"Accept": "application/json", "Content-Type": "application/json",
+                         "User-Agent": WRITE_USER_AGENT, "X-API-Key": credentials.credential}
+        self._before_open, self._opener = before_open, opener
+        self._lock = threading.Lock()
+        self._attempted = False
 
     def request(self, method, path, *, body, headers, timeout):
         if not self._lock.acquire(blocking=False):
@@ -119,12 +128,12 @@ class PinnedPilotPriceLabsTransport:
             self._attempted = True
             try:
                 if (_canonical({"method": method, "path": path, "body": body}) != self._request
-                    or self._before_open is None
+                    or type(headers) is not dict or headers != self._headers
                     or type(timeout) not in (int, float) or not math.isfinite(timeout)
                     or not 0 < timeout <= 30):
                     raise ValueError()
                 url = PL_ORIGIN + path
-                request = urllib.request.Request(url, data=_canonical(body), headers=headers, method=method)
+                request = urllib.request.Request(url, data=_canonical(body), headers=self._headers, method=method)
                 # Recheck the exact approval, handle and unresolved dispatch
                 # phase after construction, immediately before HTTP opening.
                 self._before_open()
@@ -272,9 +281,13 @@ def run_guarded_pilot(
                 or _digest(saved["intent"]["request"]) != packet.request_hash):
                 raise PilotRunnerError("pilot-dispatch-record-blocked")
 
-        transport.bind_live_decision(packet=packet, before_open=assert_http_open)
+        # Do not store or return this capability on the caller-supplied object.
+        # Only the journal boundary receives it; credentials/headers are pinned
+        # independently of the incoming writer request.
+        delegate = _BoundPilotPriceLabsTransport(
+            packet=packet, credentials=credentials, before_open=assert_http_open, opener=transport._opener)
         boundary = JournalBoundPriceLabsTransport(
-            journal=journal, handle=reserved.handle, delegate=transport,
+            journal=journal, handle=reserved.handle, delegate=delegate,
             before_dispatch=assert_live_decision)
         readers = _PinnedPilotWriterReaders(collector=collector, package=package, reason=reason)
         writer = PriceLabsOverrideWriter(

@@ -12,10 +12,10 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: local-review-fixes
+  phase: local-dispatch-ownership-fix
   pret_a_coder: implementation-complete
   blocker_summary:
-  - Local fixes address hosted transport/window findings; current exact-head validation attestation and clean hosted review remain required
+  - Local private dispatch capability addresses the reproduced retained-reference/header race; current exact-head attestation and clean hosted review remain required
   - Native authenticated GCP ingress adapter, real shared-root restart proof and fresh private live packet remain pending
 publication_policy:
   repository_visibility: private
@@ -41,7 +41,7 @@ validation:
   preflight:
     status: pending-refresh
     command: speculoos merge-plan --repo . --task pr-pilot-approval-runner --base dev --pr 150 --actor user_api --dry-run --live-check
-    result: PR #150 is draft at the published reviewed head; local candidate needs current exact-head receipt and clean hosted review. Native ingress/shared-root proof and live pilot remain pending
+    result: "Preparation snapshot: PR150 was draft at reviewed562d35a; local revision needs fresh exact-head receipt/review. Live state must be refreshed through the broker; native ingress/shared-root/live pilot remain pending"
   no_write_code:
     status: passed
     command: bounded source inspection
