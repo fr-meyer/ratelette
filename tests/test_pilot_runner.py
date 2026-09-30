@@ -506,16 +506,43 @@ class PilotRunnerTests(unittest.TestCase):
         with self.assertRaises(PilotLiveApprovalError):
             self.run_pilot(message=replace(self.message, message_id="ANOTHER01"))
 
-    def test_expiry_during_before_collection_blocks_reservation(self):
+    def test_expiry_during_before_collection_retains_observation_without_reservation(self):
         original = self.collector.collect
+        collected = []
         def expire(**args):
             result = original(**args)
+            collected.append(result)
             self.clock_mock.return_value = self.end
             return result
         with patch.object(self.collector, "collect", side_effect=expire), self.assertRaises(PilotRunnerError):
             self.run_pilot()
         self.assert_no_execution()
         self.assertEqual(len(list(self.approvals.root.glob("approval_*.json"))), 1)
+        records = list(self.approvals.root.glob("before_*.json"))
+        self.assertEqual(len(records), 1)
+        retained = json.loads(records[0].read_bytes())
+        self.assertEqual(retained["collection_hash"], collected[0].record_hash)
+        self.assertEqual(retained["collection"], collected[0].as_dict())
+        self.assertEqual(list(self.approvals.root.glob("binding_*.json")), [])
+        # Restart and restore the clock to an open window; evidence retention
+        # never releases the consumed decision or grants another attempt.
+        self.approvals = PilotLiveApprovalStore(self.approvals.root)
+        self.clock_mock.return_value = self.start + timedelta(seconds=3)
+        with self.assertRaises(PilotLiveApprovalError):
+            self.run_pilot()
+        self.assert_no_execution()
+
+    def test_expiry_during_before_retention_blocks_reservation(self):
+        original = self.approvals.retain_before
+        def expire(**args):
+            result = original(**args)
+            self.clock_mock.return_value = self.end
+            return result
+        with patch.object(self.approvals, "retain_before", side_effect=expire), self.assertRaises(PilotRunnerError):
+            self.run_pilot()
+        self.assert_no_execution()
+        self.assertEqual(len(list(self.approvals.root.glob("before_*.json"))), 1)
+        self.assertEqual(list(self.approvals.root.glob("binding_*.json")), [])
 
     def test_retention_or_binding_failure_cannot_enter_transport(self):
         with patch.object(self.approvals, "retain_before", side_effect=OSError("PRIVATE_DETAIL")):

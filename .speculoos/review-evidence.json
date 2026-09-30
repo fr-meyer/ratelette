@@ -39,22 +39,22 @@
     "local_validation": {
       "kind": "local_validation",
       "status": "passed",
-      "summary": "Current source snapshot passed 48 offline acceptance tests, including both reproduced retained-opener interceptions and production opener construction. Current exact-head GCP/Speculoos/full-diff attestation is recorded externally after commit; historical receipts alone do not satisfy it.",
+      "summary": "Current source snapshot passed 49 offline acceptance tests, including reproduced collection-time evidence loss, exact retention/restart refusal and retention-time expiry. Current exact-head GCP/Speculoos/full-diff attestation is recorded externally after commit; historical receipts alone do not satisfy it.",
       "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150",
       "updated_at": "2026-09-30"
     },
     "github_checks": {
       "kind": "github_checks",
       "status": "failed",
-      "summary": "Preserved failed exact-head check for reviewed 4c16ef2; fresh exact-head live broker review/check evidence is required before merge.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109803537664",
+      "summary": "Preserved failed exact-head check for reviewed e57f7d8; fresh exact-head live broker review/check evidence is required before merge.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109816771312",
       "updated_at": "2026-09-30"
     },
     "mergeguez_review": {
       "kind": "mergeguez_review",
       "status": "changes_requested",
-      "summary": "Reviewed snapshot 4c16ef2 received one High shared mutable opener finding. The local revision needs exact-head validation and a fresh hosted review. No failed check is overridden.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5363559491",
+      "summary": "Reviewed snapshot e57f7d8 received one Medium completed before-evidence retention finding. Raw payload matches the published finding. The local revision needs fresh exact-head validation/review; no failed check is overridden.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5364019274",
       "updated_at": "2026-09-30"
     },
     "self_managed": {

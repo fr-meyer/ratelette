@@ -259,8 +259,11 @@ def run_guarded_pilot(
         # the window. Check again before starting the first provider read.
         check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         before = collector.collect(stay_date=scope["stay_date"], phase="before")
-        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+        # A completed observation belongs to this consumed attempt even if
+        # collection or retention outlasts dispatch permission. Keep it for
+        # reconciliation, then refuse expiry before reserving any execution.
         approvals.retain_before(approval=approval, before=before)
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         plan, entry = package.plan(), package.approval_entry()
         # The existing gate retains the plan ledger identity. The separate live
         # owner decision is enforced by this runner and the dispatch callback.

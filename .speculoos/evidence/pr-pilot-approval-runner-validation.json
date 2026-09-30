@@ -11,7 +11,7 @@
     "before_review_or_merge": "Verify attestation head/base/full-tree against live broker state, source manifest against current_source, complete base-to-head inventory and all receipt hashes. A new commit requires a fresh exact-head attestation."
   },
   "current_source": {
-    "source_manifest_sha256": "eaf06454cbdafc3213c7e4b51e76f562811fe87168b91be44b4e61edecac6096",
+    "source_manifest_sha256": "bb3195eb8814053c2790f16c02ca59f26898bfb273ba994bec05e8f6e08e3656",
     "non_speculoos_blobs": 334,
     "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
     "base_branch": "dev",
@@ -20,9 +20,9 @@
   },
   "current_local_acceptance": {
     "status": "passed",
-    "tests": 48,
+    "tests": 49,
     "mode": "offline synthetic; socket connects blocked",
-    "receipt_sha256": "041bf33ecf00125f92ad70825fab8898c59c7b3dd03320b4686202ac609655e3"
+    "receipt_sha256": "69edd3ca97441dbebc43ad0e498e766323cca33a8e93606581c524664cab1b24"
   },
   "current_exact_head_attestation": {
     "required": true,
@@ -207,6 +207,59 @@
         "check_url": "https://github.com/fr-meyer/ratelette/runs/109803537664",
         "receipt_sha256": "596c2f05d0d32fb9949e7e66198ee6780eee7980fec942edc7e7c34d471a5461"
       }
+    },
+    {
+      "historical_only": true,
+      "head_sha": "e57f7d836357a0531b5caf63d0a5dfa7abf683b7",
+      "tree_sha": "690d4c0498a7af3d0c1653a8d089187a3d8e7788",
+      "base_sha": "dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7",
+      "source_manifest_sha256": "eaf06454cbdafc3213c7e4b51e76f562811fe87168b91be44b4e61edecac6096",
+      "full_suite": {
+        "status": "passed",
+        "tests": 624,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "socket_connects_blocked": true,
+        "clean_after": true
+      },
+      "acceptance_tests": 48,
+      "speculoos_validation": {
+        "status": "ok",
+        "checks": 16,
+        "validation_commands": 6,
+        "identity_history_commits_checked": 5
+      },
+      "changed_file_scan": {
+        "status": "ok",
+        "changed_files": 18,
+        "private_data_scan": "changed files scanned",
+        "documentation_sync": "public=13 docs=7",
+        "exact_base_to_head_diff_applied": true
+      },
+      "receipt_sha256": {
+        "all-changes-private-scan.json": "e73732bdb26287efb046436e0ddac9e9f8b033ed0838b86e810b9740dc103eb6",
+        "candidate-merge-plan.json": "402f8b3fd8ce737357efdd0d1a0661b9fd4bfbda99bc689f4b60af83b946386c",
+        "close-plan.json": "9c1901128b9620f78155f39498eb3244aafe0ce683db2eb069e004b51b886f69",
+        "frozen-identity-attribution.json": "a51e5c7e990f13017430ed150f7eb82c0531906864f81012b654b822977532e6",
+        "full-suite-command.json": "37dcf88045a68503d9d3e40bb40ec885119b53d8a57eff9da5137e1dc4e6c543",
+        "full-suite-command.json.stderr": "ca1380052568514dfee67d7dafb5a454213778d402b4c2c486675593f9f6a1f3",
+        "gcp-acceptance.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "gcp-acceptance.txt.stderr": "b518b24cada9a36bc85ccd107aea0a9e78a8edb4417f5b3a37e949ecdbbc6753",
+        "gcp-full-result.json": "ebc78ac615c7391d6b3eefd4d3531e67c5ba22576806cd7f51a2ec538b474bc5",
+        "gcp-full-suite-final.log": "5f5169ae1bc98d4fe6309d544f7c69ac7c6eca1dc806c5d8601ed213f639a761",
+        "published-draft-state.json": "b05602d8fb07aae91dc161f0e3e7c62b0b05a5ed9c7d416b25430306bc0f9e91",
+        "speculoos-validation.json": "199877318729cace50f97665c8ac81257e767a272b2b18f06f5a651fed26f976"
+      },
+      "hosted_review": {
+        "status": "changes_requested",
+        "blocking_findings": 1,
+        "severity": "Medium",
+        "finding": "Completed before observation was discarded if collection outlasted the window, despite permanent approval consumption.",
+        "review_url": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5364019274",
+        "check_url": "https://github.com/fr-meyer/ratelette/runs/109816771312",
+        "receipt_sha256": "12a64512b37c6d8f1db6889a9494240c156579a663c7a6a1102083319cc63468"
+      }
     }
   ],
   "validation_scope": {
@@ -238,5 +291,12 @@
     "production_opener_injection_hook": false,
     "new_retained_opener_regressions": 2,
     "production_opener_construction_test": true
+  },
+  "current_before_evidence_retention": {
+    "retain_completed_collection_before_window_refusal": true,
+    "window_rechecked_after_retention_before_reservation": true,
+    "expiry_grants_reservation_or_dispatch": false,
+    "retention_releases_consumed_decision": false,
+    "exact_observation_hash_and_restart_replay_regression": true
   }
 }
