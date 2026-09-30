@@ -28,23 +28,23 @@
     "local_validation": {
       "kind": "local_validation",
       "status": "passed",
-      "summary": "Ratelette PR-098 documents the hosted Mergeguez review loop boundary.",
-      "evidence_ref": ".speculoos/tasks/pr-098-hosted-review-loop-docs.yaml",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "summary": "Published source head 38a7179343b869cbf3b79633d627a79fa0f83919 passed 609 GCP offline tests, 33 acceptance tests and Speculoos validation. Native ingress/shared-root/live pilot remain pending.",
+      "evidence_ref": ".speculoos/evidence/pr-pilot-approval-runner-validation.json",
+      "updated_at": "2026-09-30"
     },
     "github_checks": {
       "kind": "github_checks",
-      "status": "pending-live-read",
-      "summary": "Live GitHub checks must be read through the broker before user_api merge execution.",
-      "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "status": "failed",
+      "summary": "Hosted exact-head Mergeguez check failed on validation metadata; no manual override. Refresh live state through the broker before any merge.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109749431137",
+      "updated_at": "2026-09-30"
     },
     "mergeguez_review": {
       "kind": "mergeguez_review",
-      "status": "pending-live-read",
-      "summary": "Live @mergeguez review evidence is the primary required reviewer source when exact-head and clean.",
-      "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "status": "changes_requested",
+      "summary": "Exact-head hosted review requested recording the completed GCP validation in task/manifest metadata. Original finding is preserved; clean hosted review of a revised exact head remains required.",
+      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794",
+      "updated_at": "2026-09-30"
     },
     "self_managed": {
       "kind": "self_managed",

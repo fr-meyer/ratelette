@@ -3,12 +3,12 @@ project: Ratelette
 status: planned
 current_task:
   id: pr-pilot-approval-runner
-  status: local-implementation
-  pull_request: null
+  status: draft-review-changes-requested
+  pull_request: 150
   branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
   vibe_task_id: null
 notes:
-  - "2026-09-30 local Mac candidate only; no Vibe or GCP workboard mutation."
+  - "2026-09-30 local mirror points to draft PR #150; no Vibe or GCP workboard mutation is claimed."
   - PR-044 / PR #93 is merged; no active Vibe task pointer remains.
   - Local Speculoos metadata remains canonical; Vibe is a mirror/cockpit surface.
   - PR-026 leaves no active Vibe task pointer.

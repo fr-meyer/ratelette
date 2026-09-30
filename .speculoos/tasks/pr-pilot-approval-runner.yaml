@@ -1,6 +1,6 @@
 id: pr-pilot-approval-runner
 title: Bind exact owner messages to a guarded one-date pilot runner
-status: local-implementation
+status: draft-review-changes-requested
 branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
 summary: Consume one packet-bound trusted direct owner message and coordinate the existing one-use journal and pinned writer with dispatch-window rechecks.
 scope:
@@ -13,7 +13,7 @@ scope:
   - Render a reviewable exact one-date owner request without sending or granting authority
   - Rehearse success, route/scope failures, expiry, restart/concurrent replay and uncertain outcomes offline
 out_of_scope:
-  - Native GCP channel registration, runtime rollout, deployment, push, merge, scheduler activation or external review request
+  - Native GCP channel registration, runtime rollout, deployment, merge or scheduler activation
   - WhatsApp send, live provider read/write, credential/OAuth/security configuration change
   - Retry, rollback, another date, December opening or unattended automation
 acceptance:
@@ -24,7 +24,7 @@ acceptance:
   - Same HTTP request from a different packet is rejected before reads or consumption; request-construction expiry or record tampering prevents HTTP opening
   - Before/binding or receipt failures stop without retry, private error disclosure or unexpected provider access
   - Synthetic tests forbid socket connects and preserve December closure
-  - Full GCP suite, Speculoos validation and exact-head review remain required before publication/merge
+  - Full GCP offline suite and Speculoos validation must be recorded for the candidate; clean hosted exact-head review remains required before merge
 write_paths:
   - src/ratelette/pilot_live_approval.py
   - src/ratelette/pilot_runner.py
@@ -42,6 +42,8 @@ write_paths:
   - .speculoos/manifest.yaml
   - .speculoos/surfaces/github.yaml
   - .speculoos/surfaces/vibe-kanban.yaml
+  - .speculoos/review-evidence.json
+  - .speculoos/evidence/pr-pilot-approval-runner-validation.json
 validation:
   - PYTHONPATH=src python3 -m unittest discover -s tests
   - PYTHONPATH=src:tests python3 -m unittest test_pilot_live_approval test_pilot_runner -v
@@ -49,25 +51,32 @@ validation:
   - node --check scripts/openclaw-nowistay-readonly-call.mjs
   - node --check scripts/nowistay-pilot-evidence.mjs
   - git diff --check
-  - speculoos validate --repo . --task pr-pilot-approval-runner --base dev
 documentation_impact:
   status: updated
   rationale: Document the trusted ingress contract, durable one-use decision, guarded runner source, exact request renderer and remaining host integration boundary.
 delivery_policy:
   mode: inherit_branch_policy
 github:
-  pull_request: null
+  pull_request: 150
   issue: null
   project_item: null
   pull_request_project_item: null
   project_status: null
+post_merge_expected:
+  pull_request: 150
+  base_branch: dev
+  head_branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
+  head_sha: merge-plan-exact-head
+  merge_actor: user_api
+  delete_branch_after_merge: false
 evidence:
-  - Approved local implementation only; isolated Mac branch starts at dev dfc598a6aee4a8fa62b824def0ab92eaf1c3dcf7
-  - PR149 merge cac6eeae14c8c2aad2776441765661531e641c01 is followed only by Speculoos closeout; no later source changes
-  - Untouched baseline runs 576 tests with two macOS Bash 3.2 empty-array failures and one skip
-  - Revised candidate full suite runs 609 tests with socket connects blocked and the same two baseline failures and one skip; no new failures
-  - All 33 new approval/runner acceptance tests pass offline
-  - Independent local review found one P1 transport packet/window mismatch; isolated revision pins full packet identity and adds the HTTP-open live guard and four passing regressions
-  - Replacement exact diff requires independent re-review; local review does not replace the hosted Mergeguez exact-head gate
-  - Speculoos validator is unavailable on this Mac; full GCP validation and native ingress proof remain pending
-  - No WhatsApp/provider action, external review, credential mutation, push, merge or deployment
+  - Approved implementation and draft publication; no merge, deployment or live pilot authorization
+  - Tested source head 38a7179343b869cbf3b79633d627a79fa0f83919; sanitized receipt identities and hashes are bound in .speculoos/evidence/pr-pilot-approval-runner-validation.json
+  - Exact-head GCP offline suite passed all 609 tests with socket connects blocked, zero failures/errors/skips; 33 approval/runner acceptance tests also passed
+  - Exact-head GCP Speculoos validation passed; a separate disposable checkout scanned all 16 changed files and passed the private-data/documentation checks
+  - Mac suite had two verified pre-existing Bash 3.2 failures and one platform skip; these did not occur on GCP
+  - Independent local re-review passed the full packet/window transport fix and all 147 scoped tests including 33 acceptance tests
+  - Hosted exact-head Mergeguez review requested changes because this task and manifest still claimed required GCP validation was pending; original finding preserved at https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5361742794
+  - This metadata follow-up records completed offline receipts; the hosted failed review/check remains unsatisfied until a clean exact-head review
+  - Native authenticated GCP ingress adapter, real shared-root restart proof, deployment and the exact one-date live pilot remain pending and are not established by synthetic tests
+  - No WhatsApp/provider action or credential mutation; runner remains disabled by default

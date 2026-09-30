@@ -12,12 +12,11 @@ repository:
     dev: write-capable-machinery-snapshot
     main: published-safety-approval-contract-snapshot
 status:
-  phase: local-implementation
-  pret_a_coder: local-implementation
+  phase: draft-review-changes-requested
+  pret_a_coder: implementation-complete
   blocker_summary:
-  - Two existing Bash 3.2 portability test failures on Mac; full GCP validation pending
-  - Speculoos validator unavailable on this Mac
-  - Native authenticated GCP ingress adapter and fresh private live packet not yet verified or deployed
+  - Hosted review requests validation metadata correction; clean exact-head review remains required
+  - Native authenticated GCP ingress adapter, real shared-root restart proof and fresh private live packet remain pending
 publication_policy:
   repository_visibility: private
   github_project_visibility: private
@@ -36,13 +35,13 @@ release_policy:
   first_tag_status: not-started
 validation:
   private_data_check:
-    status: pending
+    status: passed
     command: speculoos validate --repo . --task pr-pilot-approval-runner --base dev
-    result: Local offline acceptance passes; configured Speculoos validator unavailable on this Mac
+    result: Exact-head GCP offline validation and separate all-changed-file private-data scan passed; receipts bound in .speculoos/evidence/pr-pilot-approval-runner-validation.json
   preflight:
     status: pending-refresh
-    command: scripts/speculoos-loop preflight --repo /home/node/.openclaw/repos/ratelette --task pr-001-project-charter-and-safety-spec
-    result: Approved local candidate; publication and native GCP ingress validation remain separate
+    command: speculoos merge-plan --repo . --task pr-pilot-approval-runner --base dev --pr 150 --actor user_api --dry-run --live-check
+    result: Draft PR and hosted changes-requested review block merge; native ingress/shared-root proof and live pilot remain pending
   no_write_code:
     status: passed
     command: bounded source inspection
@@ -73,11 +72,11 @@ surfaces:
     file: .speculoos/surfaces/github.yaml
   github_pull_request:
     enabled: true
-    status: none-active
-    pull_request: 149
+    status: draft-changes-requested
+    pull_request: 150
     base_branch: dev
     default_branch_when_published: main
-    head_branch: null
+    head_branch: speculoos/pr-ratelette-pilot-approval-runner-revision-20260930
   vibe_kanban:
     enabled: planned
     status: not-created
