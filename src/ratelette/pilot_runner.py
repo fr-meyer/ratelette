@@ -1,0 +1,259 @@
+"""Disabled-by-default supervised orchestration for a trusted GCP callback.
+
+No CLI, agent tool, scheduler, WhatsApp connection or default HTTP transport
+is registered here. A separately reviewed host adapter must supply trusted
+channel metadata/configuration, pinned private inputs and explicit readers.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import ssl
+from typing import Callable
+import urllib.error
+import urllib.request
+
+from ratelette.connectors.pricelabs import PriceLabsCredentials
+from ratelette.pilot_archive import PilotEvidenceArchive
+from ratelette.pilot_before import check_pilot_before
+from ratelette.pilot_collection import (
+    GcpPilotEvidenceCollector, PL_ORIGIN, _NoRedirect, _PinnedPriceLabsClient,
+)
+from ratelette.pilot_decision_packet import PilotDecisionPacket
+from ratelette.pilot_dispatch import JournalBoundPriceLabsTransport
+from ratelette.pilot_evidence_reader import PrivatePilotEvidenceBundle
+from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal, _canonical, _digest
+from ratelette.pilot_live_approval import (
+    PilotInboundWhatsAppMessage, PilotLiveApprovalStore, PilotWhatsAppRoute,
+    check_pilot_decision_binding,
+)
+from ratelette import pilot_live_approval as _approval_clock
+from ratelette.pilot_package import PilotApprovalPackage
+from ratelette.pilot_reservation import reserve_pilot_prepared_intent
+from ratelette.pilot_safety_reader import PrivatePilotSafetyReport
+from ratelette.pilot_sequence import PilotSequenceAssessment, run_reserved_pilot_sequence
+from ratelette.pilot_exact_batch import build_pilot_exact_minmax_batch
+from ratelette.pricelabs_writer import PriceLabsLiveWriteGate, PriceLabsOverrideWriter
+
+
+class PilotRunnerError(ValueError):
+    """Safe category only; retain private records for manual reconciliation."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+class PinnedPilotPriceLabsTransport:
+    """One exact wire request at the fixed HTTPS origin, without redirects.
+
+    Pin the complete packet, including execution identity and window, rather
+    than only its wire request. The runner must bind its live decision guard
+    before use; that guard runs again at HTTP opening. No bodies are retained.
+    """
+
+    def __init__(self, *, packet: PilotDecisionPacket):
+        try:
+            if type(packet) is not PilotDecisionPacket:
+                raise ValueError()
+            data = packet.as_dict()
+            request = data["request"]
+            self._packet = packet
+            self._start = _approval_clock._time(data["window_start"])
+            self._end = _approval_clock._time(data["window_end"])
+            self._request = _canonical(request)
+            self.request_hash = _digest(request)
+            self._before_open: Callable[[], None] | None = None
+            self.assert_packet(packet)
+            self._opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({}), _NoRedirect(),
+                urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+        except Exception:
+            raise PilotRunnerError("pilot-transport-input-blocked") from None
+
+    def assert_packet(self, packet: PilotDecisionPacket) -> None:
+        """Reject another decision even when it has an identical HTTP body."""
+        try:
+            if type(packet) is not PilotDecisionPacket or packet != self._packet:
+                raise ValueError()
+            data = packet.as_dict()
+            if (_canonical(data) != packet._data or _digest(data) != packet.packet_hash
+                or data["plan_hash"] != packet.plan_hash
+                or data["approval_entry_hash"] != packet.entry_hash
+                or data["execution_id"] != packet.execution_id
+                or data["request_hash"] != packet.request_hash
+                or self.request_hash != packet.request_hash
+                or _digest(data["request"]) != packet.request_hash
+                or self._request != _canonical(data["request"])
+                or self._start != _approval_clock._time(data["window_start"])
+                or self._end != _approval_clock._time(data["window_end"])
+                or not self._start < self._end):
+                raise ValueError()
+        except Exception:
+            raise PilotRunnerError("pilot-transport-packet-blocked") from None
+
+    def bind_live_decision(self, *, packet: PilotDecisionPacket,
+                           before_open: Callable[[], None]) -> None:
+        """Bind once to the runner's exact approval and execution records."""
+        self.assert_packet(packet)
+        if self._before_open is not None or not callable(before_open):
+            raise PilotRunnerError("pilot-transport-guard-blocked")
+        self._before_open = before_open
+
+    def request(self, method, path, *, body, headers, timeout):
+        try:
+            if (_canonical({"method": method, "path": path, "body": body}) != self._request
+                or self._before_open is None
+                or type(timeout) not in (int, float) or not math.isfinite(timeout)
+                or not 0 < timeout <= 30):
+                raise ValueError()
+            url = PL_ORIGIN + path
+            request = urllib.request.Request(url, data=_canonical(body), headers=headers, method=method)
+            # Request construction may cross the deadline or run slow code.
+            # Validate the approved packet and retained execution binding at
+            # the last boundary, then check that exact packet's host-clock window.
+            self._before_open()
+            if not self._start <= _approval_clock._utc_now() < self._end:
+                raise ValueError()
+            with self._opener.open(request, timeout=timeout) as response:
+                if response.geturl() != url or type(response.status) is not int:
+                    raise ValueError()
+                return response.status, None
+        except urllib.error.HTTPError as error:
+            # Even an accepted status remains unverified. Never retain a raw
+            # error body; foreign origins and redirects stay uncertain.
+            status, origin = error.code, error.geturl()
+            error.close()
+            if origin == url and type(status) is int and 400 <= status <= 599:
+                return status, None
+            raise PilotRunnerError("pilot-transport-unresolved") from None
+        except Exception:
+            raise PilotRunnerError("pilot-transport-unresolved") from None
+
+
+class _PinnedPilotWriterReaders:
+    """Repeat exact scoped pinned reads for the existing writer's preflight."""
+
+    def __init__(self, *, collector, package, reason):
+        self.collector, self.package = collector, package
+        self.batch = build_pilot_exact_minmax_batch(package=package, reason=reason)
+
+    def overrides(self, *, pms, listing_id):
+        if pms != self.collector.pms or listing_id != self.collector.listing_id:
+            raise PilotRunnerError("pilot-reader-scope-blocked")
+        client = _PinnedPriceLabsClient(self.collector.credentials, listing_id=listing_id,
+                                       pms=pms, timeout=self.collector.timeout)
+        return client.overrides(pms=pms, listing_id=listing_id)
+
+    def read_current_state(self, *, pms, listing_id, exact_dates):
+        if (pms != self.collector.pms or listing_id != self.collector.listing_id
+            or exact_dates != self.batch.dates()):
+            raise PilotRunnerError("pilot-reader-scope-blocked")
+        before = self.collector.collect(stay_date=exact_dates[0], phase="before")
+        check_pilot_before(package=self.package, batch=self.batch, before=before)
+        data = before.as_dict()
+        return data["nowistay_state"], data["pricelabs_state"]
+
+
+@dataclass(frozen=True)
+class GuardedPilotResult:
+    packet_hash: str
+    approval_hash: str
+    handle: PilotExecutionHandle
+    sequence: PilotSequenceAssessment
+    manual_review_required: bool = True
+    provider_verified: bool = False
+    writes_enabled: bool = False
+    provider_writes_enabled: bool = False
+    source_authentication_proven: bool = False
+    live_pilot_complete: bool = False
+    automatic_retry_allowed: bool = False
+    rollback_authorized: bool = False
+    automation_ready: bool = False
+
+
+def run_guarded_pilot(
+    *, packet: PilotDecisionPacket, package: PilotApprovalPackage, reason: str,
+    route: PilotWhatsAppRoute, message: PilotInboundWhatsAppMessage,
+    approvals: PilotLiveApprovalStore, journal: PilotExecutionJournal,
+    collector: GcpPilotEvidenceCollector, archive: PilotEvidenceArchive,
+    safety: PrivatePilotSafetyReport, evidence: PrivatePilotEvidenceBundle,
+    credentials: PriceLabsCredentials, transport: PinnedPilotPriceLabsTransport,
+    runtime_enabled: bool = False,
+) -> GuardedPilotResult:
+    """Consume one exact decision, reserve once, dispatch once, archive once.
+
+    runtime_enabled is trusted operator configuration; message text cannot
+    enable it. Failures after consumption retain the decision and any before,
+    binding or journal files. They never authorize another invocation.
+    The source adapter cannot authenticate arbitrary caller-supplied metadata.
+    """
+    if runtime_enabled is not True:
+        raise PilotRunnerError("pilot-runner-disabled")
+    try:
+        if (type(approvals) is not PilotLiveApprovalStore
+            or type(journal) is not PilotExecutionJournal
+            or type(collector) is not GcpPilotEvidenceCollector
+            or type(archive) is not PilotEvidenceArchive
+            or type(safety) is not PrivatePilotSafetyReport
+            or type(evidence) is not PrivatePilotEvidenceBundle
+            or type(credentials) is not PriceLabsCredentials
+            or not credentials.credential
+            or type(transport) is not PinnedPilotPriceLabsTransport):
+            raise ValueError()
+        roots = (approvals.root, journal.root, archive.root)
+        if len(set(roots)) != 3 or any(a in b.parents for a in roots for b in roots if a != b):
+            raise ValueError()
+        data = check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+        transport.assert_packet(packet)
+        scope = data["scope"]
+        if (any(getattr(collector, k) != scope[k] for k in (
+                "listing_id", "pms", "property_id", "currency"))
+            or collector.credentials != credentials
+            or safety.bound_plan_hash != package.plan_hash):
+            raise ValueError()
+    except Exception:
+        raise PilotRunnerError("pilot-runner-input-blocked") from None
+
+    # Consumption is durable before provider reads, including a failed before
+    # observation. Shared roots enforce replay protection across processes.
+    approval = approvals.consume(packet=packet, package=package, reason=reason, route=route, message=message)
+    try:
+        before = collector.collect(stay_date=scope["stay_date"], phase="before")
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+        approvals.retain_before(approval=approval, before=before)
+        plan, entry = package.plan(), package.approval_entry()
+        # The existing gate retains the plan ledger identity. The separate live
+        # owner decision is enforced by this runner and the dispatch callback.
+        gate = PriceLabsLiveWriteGate(
+            live_write_approved=True, approved_by=entry.approver,
+            approval_reference="approval-ledger:" + package.plan_hash,
+            approved_at=entry.decided_at, plan_id=plan["id"], plan_hash=package.plan_hash,
+            execution_id=packet.execution_id, after_snapshot_path=data["after_snapshot_path"],
+            exact_dates=[scope["stay_date"]])
+        reserved = reserve_pilot_prepared_intent(
+            package=package, reason=reason, before=before, safety=safety,
+            evidence=evidence, gate=gate, journal=journal)
+        approvals.bind_execution(approval=approval, handle=reserved.handle, before=before)
+
+        def assert_live_decision() -> None:
+            check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+            transport.assert_packet(packet)
+            approvals.assert_execution(approval=approval, handle=reserved.handle, before=before)
+            check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+
+        assert_live_decision()
+        transport.bind_live_decision(packet=packet, before_open=assert_live_decision)
+        boundary = JournalBoundPriceLabsTransport(
+            journal=journal, handle=reserved.handle, delegate=transport,
+            before_dispatch=assert_live_decision)
+        readers = _PinnedPilotWriterReaders(collector=collector, package=package, reason=reason)
+        writer = PriceLabsOverrideWriter(
+            credentials, transport=boundary, live_reader=readers,
+            preflight_reader=readers, writes_enabled=True)
+        sequence = run_reserved_pilot_sequence(
+            package=package, reserved=reserved, before=before, journal=journal,
+            boundary=boundary, writer=writer, gate=gate, collector=collector, archive=archive)
+        return GuardedPilotResult(packet.packet_hash, approval.approval_hash, reserved.handle, sequence)
+    except Exception:
+        raise PilotRunnerError("pilot-runner-attempt-unresolved") from None

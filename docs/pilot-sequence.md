@@ -27,9 +27,11 @@ pilot-completion or automation authority.
 
 Synthetic tests exercise accepted-unverified, preflight not-sent, pre-send
 binding refusal, receipt failure after a fake send, and after-collection
-failure. They make no provider network request. Production wiring, later
-downstream readback, owner-channel authentication, live pilot approval,
-provider writes, rollback and December opening require separate work and
-authorization.
+failure. They make no provider network request. The
+[guarded runner source](pilot-guarded-runner.md) now supplies a packet-bound
+owner-message gate and the sequence orchestration. Native GCP ingress
+registration/authentication proof, production downstream readback, exact live
+approval and live execution still require separate work and authorization.
+Rollback and December opening receive no authority here.
 
 Operator stop and restart decisions are summarized in [the one-date pilot operator guide](pilot-operator-guide.md).

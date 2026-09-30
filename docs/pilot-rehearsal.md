@@ -25,3 +25,10 @@ fixtures. It does not exercise GCP scheduling, owner-channel authentication,
 live credentials, provider latency, production monitoring or real provider
 propagation. A live pilot and December opening still require separate exact
 approvals.
+
+The additional `tests/test_pilot_live_approval.py` and
+`tests/test_pilot_runner.py` rehearse the exact owner-message binding and
+guarded source runner described in [the runner guide](pilot-guarded-runner.md).
+They forbid socket connects and use only synthetic metadata and provider
+responses. Native channel identity and host callback registration remain
+outside that local proof.

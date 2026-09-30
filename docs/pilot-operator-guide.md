@@ -22,7 +22,7 @@ request and short proposed operating window for this separate decision. Its
 hash is a review reference, not proof of owner authentication or permission
 to send.
 
-The future runtime must retain one execution ID, one-use journal reservation,
+The [guarded runner source](pilot-guarded-runner.md) retains one execution ID, one-use journal reservation,
 the exact before packet, the dispatch and receipt record, the after-read
 attempt marker, and the sealed archive in private GCP storage. Check the
 provider access preflight and the stop path before enabling the writer. Keep
@@ -89,6 +89,9 @@ December. Any separate recovery action must meet the
 [recovery assessment](pilot-recovery-assessment.md) requirements and receive
 its own exact approval and write gate.
 
-The current implementation stops at source and synthetic tests. Runtime
-wiring, owner-channel authentication, bounded downstream collection,
-operator monitoring and a live pilot remain separate work.
+The current implementation stops at source and synthetic tests. The
+[packet-bound approval store](pilot-live-approval.md) and guarded runner now
+coordinate one local decision/attempt. Native GCP ingress wiring and its
+authentication proof, production downstream collection, operator monitoring
+and a live pilot remain separate work. A fully populated fresh private packet
+and future UTC window are needed before requesting the exact live decision.
