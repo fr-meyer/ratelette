@@ -37,7 +37,10 @@ The runner performs these bounded steps:
    scanning. Recheck the saved approval and window after storage returns and
    again before the first collection begins.
 3. Collect fresh before evidence using the existing pinned GCP collector.
-   Recheck the window and retain the exact before packet in private storage.
+   Retain the completed observation in private storage even if collection
+   outlasts the window. Then recheck the window before reservation; expiry
+   during collection or retention permits no execution or dispatch. Evidence
+   retention never releases the consumed decision or authorizes replay.
 4. Assemble the existing safety/evidence gate and reserve the shared one-use
    journal. Bind the approval receipt and before collection hash to its
    execution handle before allowing transport.
