@@ -17,6 +17,11 @@ The supplied HTTP transport must pin the complete canonical decision packet,
 including its hash, execution ID, route and both window endpoints. A transport
 from another packet is rejected before approval consumption or provider reads,
 even when the two packets have the same request hash and body.
+The supplied object is configuration only: its public `request` always refuses
+HTTP. The runner creates a private dispatch capability and passes it only to
+the journal boundary. That capability is neither stored on the supplied object
+nor returned with the result. A retained reference cannot claim it in the
+interval between the dispatch marker and the intended delegate call.
 
 The runner performs these bounded steps:
 
@@ -35,18 +40,20 @@ The runner performs these bounded steps:
    refuses fixed-final overrides, stale/closed/unavailable state and scope
    mismatches. A journal-bound guard rechecks packet/window and private
    approval/before/binding records both before and after the durable dispatch
-   marker. The HTTP transport binds that exact live guard once and invokes it
+   marker. The private HTTP delegate binds that exact live guard and invokes it
    after constructing the HTTP request, immediately before opening it. It then
    checks the pinned packet's window with the host clock once more. An unbound
-   transport cannot open a request. The pinned delegate has its own atomic,
-   permanent one-attempt claim, so retained references and concurrent calls
-   cannot resend, including after an unsealed receipt. Its final guard requires
+   transport cannot open a request. The private delegate has its own atomic,
+   permanent one-attempt claim, including after an unsealed receipt. Its final guard requires
    the bound journal handle to be in `dispatch-unresolved` with the exact request;
-   a direct call while reserved or after a receipt cannot open HTTP.
+   retained public references cannot open HTTP at any journal phase.
 6. Attempt the exact request once at the fixed PriceLabs HTTPS origin, with
    proxies disabled, certificate validation and redirects disabled. No raw
    response body is read or retained. A sealed receipt permits the existing
    one-use after observation/archive and manual monitor.
+   Authentication, Accept, Content-Type and User-Agent headers are pinned from
+   trusted credentials and writer constants. Different or additional headers,
+   including Host, are rejected; HTTP uses the pinned copy after validation.
 
 A guard refusal before the dispatch marker seals `not-sent`. Expiry or
 failure after a dispatch marker is conservatively sealed as `unknown`, even
@@ -70,6 +77,10 @@ HTTP request construction, disabled runtime, wrong inputs, before/fixed-final
 failures, uncertain transport, redirect/foreign response, rejection and receipt
 failure. A separately rebuilt identical packet succeeds; a different execution,
 route or window with the same wire request is refused before consumption.
+The pre-delegate regression pauses after the durable marker and races retained
+references with both matching and changed headers before the legitimate call.
+All are refused while one legitimate request succeeds. Separate regressions
+require changed authentication or extra Host headers to open no HTTP.
 None of those tests contacts PriceLabs, Nowistay or WhatsApp.
 
 ## Host handoff and exact live decision

@@ -14,6 +14,7 @@ import test_pilot_collection as collection_fixtures
 import test_pilot_private_gate_inputs as private_fixtures
 from ratelette.pilot_archive import PilotEvidenceArchive
 from ratelette.pilot_decision_packet import prepare_pilot_decision_packet
+from ratelette.pilot_dispatch import JournalBoundPriceLabsTransport
 from ratelette.pilot_journal import PilotExecutionJournal
 from ratelette.pilot_live_approval import (
     PilotInboundWhatsAppMessage, PilotLiveApprovalError, PilotLiveApprovalStore,
@@ -23,6 +24,7 @@ from ratelette.pilot_runner import (
     PilotRunnerError, PinnedPilotPriceLabsTransport, _PinnedPilotWriterReaders,
     run_guarded_pilot,
 )
+from ratelette.pricelabs_writer import WRITE_USER_AGENT
 
 
 class WriteOpener:
@@ -166,8 +168,8 @@ class PilotRunnerTests(unittest.TestCase):
             return original(reader, **args)
         with patch.object(_PinnedPilotWriterReaders, "read_current_state", new=premature):
             result = self.run_pilot()
-        self.assertEqual(phases, [])
-        self.assertEqual(result.sequence.journal_phase, "unknown")
+        self.assertEqual(phases, ["dispatch-unresolved"])
+        self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
         self.assertFalse(result.automatic_retry_allowed)
 
     def test_transport_rejects_reentry_from_other_threads_during_http_open(self):
@@ -187,6 +189,67 @@ class PilotRunnerTests(unittest.TestCase):
         self.assertEqual(outcomes, ["blocked", "blocked"])
         self.assertEqual(phases, ["dispatch-unresolved"])
         self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
+
+    def test_retained_transport_cannot_hijack_after_marker_before_delegate(self):
+        original = self.journal.start_dispatch
+        wire = self.packet.as_dict()["request"]
+        expected = {"Accept": "application/json", "Content-Type": "application/json",
+                    "User-Agent": WRITE_USER_AGENT, "X-API-Key": self.collector.credentials.credential}
+        outcomes, header_matches = [], []
+        class Counter:
+            def open(_, request, timeout):
+                header_matches.append(dict(request.header_items()) == {
+                    key.capitalize(): value for key, value in expected.items()})
+                return collection_fixtures.Response(b"", request.full_url, status=200)
+        self.transport._opener = Counter()
+        def attack(headers):
+            try:
+                self.transport.request(wire["method"], wire["path"], body=wire["body"],
+                                       headers=headers, timeout=5)
+                return "sent"
+            except PilotRunnerError:
+                return "blocked"
+        def paused(handle):
+            value = original(handle)
+            self.assertEqual(self.journal.inspect(handle)["phase"], "dispatch-unresolved")
+            # The intended delegate has not entered yet. Race both an exact
+            # header copy and changed authentication/Host headers from retained
+            # public references while the journal marker already exists.
+            inputs = [dict(expected, **{"X-API-Key": "SYNTHETIC_ATTACK"}),
+                      dict(expected), dict(expected, Host="untrusted.example")]
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(attack, headers) for headers in inputs]
+                outcomes.extend(future.result(timeout=5) for future in futures)
+            return value
+        with patch.object(self.journal, "start_dispatch", side_effect=paused):
+            result = self.run_pilot()
+        self.assertEqual(outcomes, ["blocked"] * 3)
+        self.assertEqual(header_matches, [True])
+        self.assertEqual(result.sequence.journal_phase, "accepted-unverified")
+        self.assertEqual(len(list(self.journal.root.glob("dispatch_*.json"))), 1)
+        self.assertEqual(len(list(self.journal.root.glob("receipt_*.json"))), 1)
+
+    def test_internal_delegate_rejects_changed_authentication_headers(self):
+        original = JournalBoundPriceLabsTransport.request
+        def changed(boundary, method, path, *, body, headers, timeout):
+            return original(boundary, method, path, body=body,
+                            headers=dict(headers, **{"X-API-Key": "SYNTHETIC_ATTACK"}), timeout=timeout)
+        with patch.object(JournalBoundPriceLabsTransport, "request", new=changed):
+            result = self.run_pilot()
+        self.assertEqual(self.write_opener.calls, [])
+        self.assertEqual(result.sequence.journal_phase, "unknown")
+        self.assertFalse(result.automatic_retry_allowed)
+
+    def test_internal_delegate_rejects_additional_host_header(self):
+        original = JournalBoundPriceLabsTransport.request
+        def changed(boundary, method, path, *, body, headers, timeout):
+            return original(boundary, method, path, body=body,
+                            headers=dict(headers, Host="untrusted.example"), timeout=timeout)
+        with patch.object(JournalBoundPriceLabsTransport, "request", new=changed):
+            result = self.run_pilot()
+        self.assertEqual(self.write_opener.calls, [])
+        self.assertEqual(result.sequence.journal_phase, "unknown")
+        self.assertFalse(result.automatic_retry_allowed)
 
     def test_expiry_after_consumption_never_begins_first_collection(self):
         original = self.approvals.consume
