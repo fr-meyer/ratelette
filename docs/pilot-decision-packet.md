@@ -22,18 +22,19 @@ current supervised route is a direct owner message to the active GCP OpenClaw
 WhatsApp account, routed to the Example Owner agent. Supply the sender, receiver,
 account and agent IDs from independently checked GCP configuration. This
 function only binds those values; it does not read or authenticate a message.
-A future handler must verify the inbound account and sender metadata, the
+The [source approval handler](pilot-live-approval.md) verifies the supplied inbound account and sender metadata, the
 exact packet hash and scope, a unique unconsumed message ID and an unexpired
 window. A forwarded, group, self-chat or wrong-sender message cannot approve
 this pilot.
 
 An operator may share a safe summary with the exact packet hash, plan hash, execution ID,
 date, listing, min/max values and window, while omitting raw provider data and
-private paths. A future trusted runner must verify the owner's separate exact
+private paths. The [guarded runner source](pilot-guarded-runner.md) verifies the owner's separate exact
 live-pilot decision against this packet hash and scope, ensure the window is
 still open, collect a fresh pinned before observation, repeat all live writer
 checks, reserve the shared one-use journal and stop on uncertainty. A changed
-packet requires a new decision. The current code does not authenticate the
-owner channel or implement that runner.
+packet requires a new decision. The native authenticated GCP ingress adapter
+has not been registered or deployed. The source checks supplied trusted
+metadata; it cannot authenticate arbitrary caller claims.
 
 The synthetic tests do not contact PriceLabs or Nowistay.

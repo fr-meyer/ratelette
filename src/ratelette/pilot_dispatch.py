@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError, _canonical,
@@ -29,15 +29,17 @@ class JournalBoundPriceLabsTransport:
 
     def __init__(
         self, *, journal: PilotExecutionJournal, handle: PilotExecutionHandle,
-        delegate: Any,
+        delegate: Any, before_dispatch: Callable[[], None] | None = None,
     ) -> None:
         if (type(journal) is not PilotExecutionJournal
             or type(handle) is not PilotExecutionHandle
-            or not callable(getattr(delegate, "request", None))):
+            or not callable(getattr(delegate, "request", None))
+            or (before_dispatch is not None and not callable(before_dispatch))):
             raise PilotDispatchError("dispatch-input-invalid")
         self.journal = journal
         self.handle = handle
         self.delegate = delegate
+        self.before_dispatch = before_dispatch
         self._lock = threading.Lock()
         self._attempted = False
 
@@ -100,11 +102,28 @@ class JournalBoundPriceLabsTransport:
                 valid = False
             if not valid:
                 raise PilotDispatchError("request-intent-mismatch")
+            if self.before_dispatch is not None:
+                try:
+                    # Run after the writer's potentially slow provider reads,
+                    # immediately before recording and entering transport.
+                    self.before_dispatch()
+                except Exception:
+                    try:
+                        self.journal.start_no_send_stop(self.handle)
+                        self._receipt(outcome="not-sent", status=None)
+                    except Exception:
+                        raise PilotDispatchError("approval-stop-unresolved") from None
+                    raise PilotDispatchError("approval-dispatch-blocked") from None
             try:
                 self.journal.start_dispatch(self.handle)
             except (PilotJournalError, RecursionError):
                 raise PilotDispatchError("dispatch-marker-unresolved") from None
             try:
+                if self.before_dispatch is not None:
+                    # A durable marker/fsync can outlast the window. Recheck
+                    # before entering the delegate; retain an unknown receipt
+                    # if this late refusal follows the dispatch marker.
+                    self.before_dispatch()
                 status, _response = self.delegate.request(
                     method, path, body=body, headers=headers, timeout=timeout)
             except Exception:
