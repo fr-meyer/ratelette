@@ -123,7 +123,6 @@ python_json snapshot \
   --property-id "$PROPERTY_ID" \
   --start-date "$START_DATE" \
   --end-date "$END_DATE" \
-  --observed-at "$GENERATED_AT" \
   --nowistay-client-id-env "$NOWISTAY_CLIENT_ID_ENV" \
   --nowistay-client-secret-env "$NOWISTAY_CLIENT_SECRET_ENV" \
   "${nowistay_credential_file_args[@]}" \

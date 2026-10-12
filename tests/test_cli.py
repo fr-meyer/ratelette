@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ratelette.approval_ledger import approval_entry_from_plan
-from ratelette.cli import main, resolve_private_value, write_new_private_text_file
+from ratelette.cli import (
+    main,
+    resolve_private_value,
+    write_new_private_text_file,
+    write_new_private_text_files,
+)
 
 
 class CliTests(unittest.TestCase):
@@ -202,6 +207,7 @@ class CliTests(unittest.TestCase):
             payload = json.loads(output)
             self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
             self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["observed_at"], "2026-06-22T10:00:01+00:00")
             self.assertEqual(payload["items"][0]["min_stay"], 2)
             self.assertEqual(state_path.stat().st_mode & 0o777, 0o600)
             state_text = state_path.read_text(encoding="utf-8")
@@ -225,6 +231,21 @@ class CliTests(unittest.TestCase):
 
             self.assertTrue(output_link.is_symlink())
             self.assertFalse(redirected_target.exists())
+
+    def test_private_output_set_rolls_back_when_second_output_collides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "current-prices.csv"
+            second = root / "nowistay-state.json"
+            second.write_text("preserve", encoding="utf-8")
+
+            with self.assertRaises(FileExistsError):
+                write_new_private_text_files(
+                    [(first, "new prices\n"), (second, "new state\n")]
+                )
+
+            self.assertFalse(first.exists())
+            self.assertEqual(second.read_text(encoding="utf-8"), "preserve")
 
     def test_nowistay_private_file_credentials_require_owner_private_regular_files(self):
         with tempfile.TemporaryDirectory() as tmp:

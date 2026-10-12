@@ -928,6 +928,43 @@ def write_new_private_text_file(path: str | Path, text: str) -> Path:
     return output_path
 
 
+def write_new_private_text_files(
+    pending: list[tuple[str | Path, str]],
+) -> list[Path]:
+    """Create a set of private outputs atomically from the caller's perspective."""
+    prepared: list[Path] = []
+    for path, _text in pending:
+        output_path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if output_path in prepared:
+            raise OSError("duplicate private output path")
+        try:
+            os.lstat(output_path)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError("private output already exists")
+        prepared.append(output_path)
+
+    created: list[Path] = []
+    try:
+        for output_path, (_path, text) in zip(prepared, pending, strict=True):
+            created.append(write_new_private_text_file(output_path, text))
+    except BaseException as exc:
+        cleanup_failed = False
+        for output_path in reversed(created):
+            try:
+                output_path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                cleanup_failed = True
+        if cleanup_failed:
+            raise OSError("failed to roll back partial private outputs") from exc
+        raise
+    return created
+
+
 def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(
@@ -1114,7 +1151,6 @@ def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, st
             listing_id=args.listing,
             start=args.start_date,
             end=args.end_date,
-            observed_at=args.observed_at,
             default_currency=args.currency,
             evidence_ref=args.evidence_ref or "nowistay-public-rest:calendar",
         )
@@ -1139,24 +1175,34 @@ def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, st
         }
     )
     outputs: dict[str, str | None] = {"current_prices": None, "state": None}
+    pending_outputs: list[tuple[str, str | Path, str]] = []
+    if args.output_current_prices:
+        pending_outputs.append(
+            (
+                "current_prices",
+                args.output_current_prices,
+                render_current_prices_csv(result.current_state.current_prices),
+            )
+        )
+    if args.output_state:
+        pending_outputs.append(
+            (
+                "state",
+                args.output_state,
+                json.dumps(state_payload, indent=2, sort_keys=True) + "\n",
+            )
+        )
     try:
-        if args.output_current_prices:
-            outputs["current_prices"] = str(
-                write_new_private_text_file(
-                    args.output_current_prices,
-                    render_current_prices_csv(result.current_state.current_prices),
-                )
-            )
-        if args.output_state:
-            outputs["state"] = str(
-                write_new_private_text_file(
-                    args.output_state,
-                    json.dumps(state_payload, indent=2, sort_keys=True) + "\n",
-                )
-            )
+        written_outputs = write_new_private_text_files(
+            [(path, text) for _key, path, text in pending_outputs]
+        )
     except OSError as exc:
         stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
         return 2
+    for (key, _path, _text), output_path in zip(
+        pending_outputs, written_outputs, strict=True
+    ):
+        outputs[key] = str(output_path)
 
     payload = result.current_state.as_dict()
     payload.update(

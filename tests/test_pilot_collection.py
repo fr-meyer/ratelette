@@ -395,6 +395,7 @@ class PilotCollectionTests(unittest.TestCase):
                 PilotCollectionError, "^provider-scope-mismatch$"
             ):
                 client.request(method, path, query=query, body=body)
+        self.assertEqual(self.opener.calls, [])
 
 
 if __name__ == "__main__":
