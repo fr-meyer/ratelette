@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import math
 import ssl
@@ -217,12 +218,17 @@ class NowistayClient:
             query={"from": start.isoformat(), "to": end.isoformat()},
             bearer_token=access_token,
         )
-        validated = validate_calendar_response(
-            payload,
-            property_id=normalized_property_id,
-            start=start,
-            end=end,
-        )
+        try:
+            validated = validate_calendar_response(
+                payload,
+                property_id=normalized_property_id,
+                start=start,
+                end=end,
+            )
+        except NowistayError:
+            raise
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
+            raise NowistayError("Nowistay calendar response is invalid") from exc
         self.receipts.append(receipt)
         return validated
 
@@ -313,7 +319,7 @@ class NowistayClient:
             if 300 <= exc.code < 400:
                 raise NowistayError("Nowistay redirect refused") from exc
             raise NowistayError(f"Nowistay HTTP {exc.code} for {route}") from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             raise NowistayError(f"Nowistay request failed for {route}") from exc
 
         if len(raw) > self.max_response_bytes:
@@ -325,7 +331,7 @@ class NowistayClient:
                 object_pairs_hook=_json_object_without_duplicates,
                 parse_constant=_reject_json_constant,
             )
-        except (UnicodeError, ValueError) as exc:
+        except (UnicodeError, ValueError, OverflowError, RecursionError) as exc:
             raise NowistayError("Nowistay response is not valid UTF-8 JSON") from exc
         if not isinstance(payload, dict):
             raise NowistayError("Nowistay response must be a JSON object")

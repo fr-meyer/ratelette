@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ratelette.approval_ledger import approval_entry_from_plan
-from ratelette.cli import main, resolve_private_value
+from ratelette.cli import main, resolve_private_value, write_new_private_text_file
 
 
 class CliTests(unittest.TestCase):
@@ -204,10 +204,27 @@ class CliTests(unittest.TestCase):
             self.assertFalse(payload["writes_enabled"])
             self.assertEqual(payload["items"][0]["min_stay"], 2)
             self.assertEqual(state_path.stat().st_mode & 0o777, 0o600)
-            state = state_path.read_text(encoding="utf-8")
-            self.assertNotIn("client-secret", state)
-            self.assertIn("nowistay-public-rest", state)
+            state_text = state_path.read_text(encoding="utf-8")
+            self.assertNotIn("client-secret", state_text)
+            self.assertIn("nowistay-public-rest", state_text)
+            state = json.loads(state_text)
+            self.assertNotIn("snapshot", state)
+            self.assertEqual(state["receipts"][0]["response_sha256"], "a" * 64)
+            self.assertEqual(state["items"][0]["price"], "180")
             self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
+
+    def test_private_output_refuses_final_symlink_to_nonexistent_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            redirected_target = root / "redirected-provider-state.json"
+            output_link = root / "nowistay-state.json"
+            output_link.symlink_to(redirected_target)
+
+            with self.assertRaises(OSError):
+                write_new_private_text_file(output_link, "private provider state")
+
+            self.assertTrue(output_link.is_symlink())
+            self.assertFalse(redirected_target.exists())
 
     def test_nowistay_private_file_credentials_require_owner_private_regular_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -257,7 +274,7 @@ class CliTests(unittest.TestCase):
     def test_snapshot_nowistay_live_requires_scope_credentials_and_refuses_overwrite(self):
         code, _output, stderr = self.run_cli_with_stderr("snapshot", "--nowistay-live")
         self.assertEqual(code, 2)
-        for option in ("--listing", "--property-id", "--start-date", "--end-date", "--observed-at"):
+        for option in ("--listing", "--property-id", "--start-date", "--end-date"):
             self.assertIn(option, stderr)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -707,7 +724,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--listing", stderr)
         self.assertIn("--pms", stderr)
-        self.assertIn("--observed-at", stderr)
+        self.assertNotIn("--observed-at", stderr)
 
         with patch.dict(os.environ, {}, clear=True):
             code, _output, stderr = self.run_cli_with_stderr(

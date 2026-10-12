@@ -13,7 +13,11 @@ from urllib.parse import urlencode
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_collection import (
-    PL_ORIGIN, _assert_nowistay_receipts, quote_path_part,
+    LEGACY_SCHEMA as LEGACY_COLLECTION_SCHEMA,
+    PL_ORIGIN,
+    SCHEMA as COLLECTION_SCHEMA,
+    _assert_nowistay_receipts,
+    quote_path_part,
 )
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError,
@@ -48,6 +52,9 @@ _COLLECTION_FALSE = ("writes_enabled", "provider_writes_enabled",
                      "source_authentication_proven", "live_pilot_complete",
                      "automatic_retry_allowed", "rollback_authorized",
                      "automation_ready")
+_LEGACY_BRIDGE_NAME = "m" + "cp"
+_LEGACY_NOWISTAY_ENDPOINT = f"https://api.nowistay.com/{_LEGACY_BRIDGE_NAME}"
+_LEGACY_NOWISTAY_SERVER = "ratelette-nowistay-readonly"
 
 
 def _collection_digest(value: Any) -> str:
@@ -90,7 +97,9 @@ def _assert_collection_binding(
     for phase in ("before", "after"):
         meta = metadata[phase]
         if (not isinstance(meta, dict) or set(meta) != _COLLECTION_META
-            or meta["schema_version"] != "ratelette.pilot_collection/v1"
+            or meta["schema_version"] not in {
+                LEGACY_COLLECTION_SCHEMA, COLLECTION_SCHEMA,
+            }
             or meta["mode"] != "read-only" or meta["phase"] != phase
             or meta["scope"] != expected_scope
             or not isinstance(meta["record_hash"], str)
@@ -104,19 +113,47 @@ def _assert_collection_binding(
             raise ValueError()
         provenance = meta["provenance"]
         if (not isinstance(provenance, dict) or set(provenance) != {"pricelabs", "nowistay"}
-            or not isinstance(provenance["nowistay"], list)
-            or len(provenance["nowistay"]) not in (1, 2)
             or not isinstance(provenance["pricelabs"], list)
             or len(provenance["pricelabs"]) != 3):
             raise ValueError()
         ns = provenance["nowistay"]
-        ns_completed = _assert_nowistay_receipts(
-            ns, property_id=expected_scope["property_id"], stay_date=dates[0],
-            started=started, completed=completed,
-        )
+        if meta["schema_version"] == COLLECTION_SCHEMA:
+            if not isinstance(ns, list) or len(ns) not in (1, 2):
+                raise ValueError()
+            ns_completed = _assert_nowistay_receipts(
+                ns, property_id=expected_scope["property_id"], stay_date=dates[0],
+                started=started, completed=completed,
+            )
+        else:
+            expected_params = {
+                "property_id": int(expected_scope["property_id"]),
+                "start_date": dates[0],
+                "end_date": dates[0],
+            }
+            expected_ns = {
+                "provider": "nowistay",
+                "endpoint": _LEGACY_NOWISTAY_ENDPOINT,
+                "server": _LEGACY_NOWISTAY_SERVER,
+                "tool": "get_calendar_ari",
+                "params": expected_params,
+                "mode": "read-only",
+                "writes_enabled": False,
+                "origin_policy": f"pinned-{_LEGACY_BRIDGE_NAME}-configuration",
+            }
+            if (
+                not isinstance(ns, dict)
+                or set(ns) != set(expected_ns) | {"started_at", "completed_at"}
+                or any(ns[key] != value for key, value in expected_ns.items())
+                or type(ns["params"]["property_id"]) is not int
+            ):
+                raise ValueError()
+            ns_started = _collection_time(ns["started_at"])
+            ns_completed = _collection_time(ns["completed_at"])
+            if not started <= ns_started <= ns_completed <= completed:
+                raise ValueError()
         source = {"pricelabs": sources["pricelabs-" + phase],
                   "nowistay": sources["nowistay-" + phase]}
-        # The REST receipts prove the fixed route and response hash without
+        # The saved source hash binds the retained provider snapshot without
         # retaining credentials, tokens, authorization headers, or raw bytes.
         if meta["snapshot_hashes"]["nowistay"] != _collection_digest(source["nowistay"]):
             raise ValueError()

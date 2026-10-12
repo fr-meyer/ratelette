@@ -32,7 +32,8 @@ from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
 from ratelette.ranges import parse_date
 from ratelette.pilot_verification import OVERRIDE_SCHEMA
 
-SCHEMA = "ratelette.pilot_collection/v1"
+LEGACY_SCHEMA = "ratelette.pilot_collection/v1"
+SCHEMA = "ratelette.pilot_collection/v2"
 MAX_BYTES = 1_048_576
 PL_ORIGIN = "https://api.pricelabs.co/v1"
 NS_ORIGIN = NOWISTAY_ORIGIN

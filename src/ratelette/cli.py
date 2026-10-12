@@ -6,6 +6,7 @@ import os
 import stat
 import sys
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence, TextIO
 
@@ -900,13 +901,25 @@ def write_text_file(path: str | Path, text: str) -> Path:
 
 
 def write_new_private_text_file(path: str | Path, text: str) -> Path:
-    output_path = Path(path).expanduser().resolve()
+    output_path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    file_descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    file_descriptor = os.open(output_path, flags, 0o600)
     try:
+        info = os.fstat(file_descriptor)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or info.st_mode & 0o077
+        ):
+            raise OSError("unsafe private output file")
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as stream:
+            file_descriptor = -1
             stream.write(text)
     except BaseException:
+        if file_descriptor >= 0:
+            os.close(file_descriptor)
         try:
             output_path.unlink()
         except OSError:
@@ -1070,8 +1083,6 @@ def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, st
         missing.append("--start-date")
     if not args.end_date:
         missing.append("--end-date")
-    if not args.observed_at:
-        missing.append("--observed-at")
     if missing:
         stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-live\n")
         return 2
@@ -1125,7 +1136,6 @@ def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, st
             "provider_writes_enabled": False,
             "provider_contract": result.as_dict(include_snapshot=False)["provider_contract"],
             "receipts": result.receipts,
-            "snapshot": result.snapshot,
         }
     )
     outputs: dict[str, str | None] = {"current_prices": None, "state": None}
@@ -1220,8 +1230,6 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
         missing.append("--listing")
     if not args.pms:
         missing.append("--pms")
-    if not args.observed_at:
-        missing.append("--observed-at")
     if missing:
         stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --pricelabs-live\n")
         return 2
@@ -1244,7 +1252,7 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
             pms=args.pms,
             listing_id=args.listing,
             property_id=args.property_id,
-            observed_at=args.observed_at,
+            observed_at=args.observed_at or datetime.now(timezone.utc).isoformat(),
             default_currency=args.currency,
             evidence_ref=args.evidence_ref or "pricelabs-live-snapshot",
             reason=args.reason,
