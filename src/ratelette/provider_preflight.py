@@ -9,7 +9,7 @@ from ratelette.ranges import parse_datetime, parse_reference_date
 
 PROVIDER_PREFLIGHT_SCHEMA = "ratelette.provider_preflight/v1"
 PROVIDER_SPECS = {
-    "nowistay": ("ratelette.nowistay.current_state/v1", "nowistay-readonly"),
+    "nowistay": ("ratelette.nowistay.current_state/v1", "nowistay-public-rest"),
     "pricelabs": ("ratelette.pricelabs.current_state/v1", "pricelabs-readonly"),
 }
 
@@ -49,6 +49,19 @@ def check_provider_preflight(
         check(f"{provider}-source", state.get("source") == expected_source, expected_source)
         errors = state.get("errors")
         check(f"{provider}-errors", isinstance(errors, list) and not errors, "no provider read errors")
+        contract = state.get("provider_contract")
+        check(
+            f"{provider}-read-only",
+            state.get("mode") == "read-only"
+            and state.get("writes_enabled") is False
+            and state.get("provider_writes_enabled") is False
+            and isinstance(contract, dict)
+            and contract.get("provider") == provider
+            and contract.get("transport") == "https-rest"
+            and contract.get("writes_enabled") is False
+            and contract.get("generic_invocation_allowed") is False,
+            "fixed read-only HTTPS provider contract",
+        )
         observed_at[provider] = state.get("observed_at") if isinstance(state.get("observed_at"), str) else None
         check(
             f"{provider}-freshness",
@@ -56,16 +69,7 @@ def check_provider_preflight(
             f"observed from {cutoff.isoformat()} through {reference.isoformat()}",
         )
         if provider == "pricelabs":
-            contract = state.get("provider_contract")
             check(f"{provider}-pms", state.get("pms") == pms, "exact PMS")
-            check(
-                f"{provider}-read-only",
-                state.get("mode") == "read-only"
-                and state.get("writes_enabled") is False
-                and isinstance(contract, dict)
-                and contract.get("writes_enabled") is False,
-                "read-only provider snapshot",
-            )
 
         items = state.get("items")
         check(f"{provider}-items", isinstance(items, list), "date rows present")

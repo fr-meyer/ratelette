@@ -14,6 +14,10 @@ from ratelette.pricelabs_writer import (
     PriceLabsOverrideWriter,
     PriceLabsWriteDisabled,
 )
+from ratelette.provider_contracts import (
+    NOWISTAY_REFRESH_CONTRACT,
+    PRICELABS_REFRESH_CONTRACT,
+)
 
 
 class RecordingTransport:
@@ -114,14 +118,18 @@ class LiveWriterPreflightTests(unittest.TestCase):
         self.nowistay = {
             "schema_version": "ratelette.nowistay.current_state/v1",
             "listing_id": "demo-listing",
-            "source": "nowistay-readonly",
+            "source": "nowistay-public-rest",
             "observed_at": self.observed,
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
             "errors": [],
             "items": [
                 {
                     "listing_id": "demo-listing",
                     "stay_date": "2026-12-24",
-                    "source": "nowistay-readonly",
+                    "source": "nowistay-public-rest",
                     "observed_at": self.observed,
                     "currency": "EUR",
                     "price": "250",
@@ -136,7 +144,8 @@ class LiveWriterPreflightTests(unittest.TestCase):
             "source": "pricelabs-readonly",
             "mode": "read-only",
             "writes_enabled": False,
-            "provider_contract": {"writes_enabled": False},
+            "provider_writes_enabled": False,
+            "provider_contract": PRICELABS_REFRESH_CONTRACT.as_dict(),
             "observed_at": self.observed,
             "errors": [],
             "items": [

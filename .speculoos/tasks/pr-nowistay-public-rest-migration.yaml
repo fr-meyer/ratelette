@@ -1,0 +1,31 @@
+id: pr-nowistay-public-rest-migration
+title: Replace the Nowistay runtime bridge with the public REST API
+status: in-progress
+branch: speculoos/pr-nowistay-public-rest-migration-20261012
+github:
+  pull_request:
+  issue:
+  project_item:
+  pull_request_project_item:
+  project_status: In progress
+scope:
+- Add a fixed-origin client-credentials Nowistay calendar REST client limited to calendar.read
+- Migrate live preflight, provider canary, pilot evidence, six-month review, and scheduler drafts
+- Preserve fail-closed normalization, immutable evidence, approval, readback, and rollback gates
+- Add credential-free provider-network-free pull-request validation
+out_of_scope:
+- PriceLabs provider writes
+- Nowistay or Airbnb writes
+- December availability or minimum-stay changes
+- Production scheduler replacement, activation, or forced execution before bounded rollout proof
+acceptance:
+- Active runtime, tests, and current documentation contain no retired transport dependency
+- One to seven exact-date reads use only the fixed public calendar GET route
+- Credentials, tokens, authorization headers, raw provider responses, and guest data never enter receipts or artifacts
+- Complete unit, compilation, shell, architecture, and diff checks pass
+- One-property one-date canary and complete six-month review pass with both write flags false before rollout
+delivery_policy:
+  mode: inherit_branch_policy
+evidence:
+- Baseline origin/dev c12c0a95ec37f03b2f1dc32b1531556cbd0e681c passed 508 tests and static checks
+- Implementation is isolated in a clean worktree; the dirty primary checkout is not modified

@@ -110,8 +110,8 @@ class PilotBeforeTests(unittest.TestCase):
     def test_scope_route_and_normalized_state_tampering_block(self):
         edits = (
             lambda data: data["scope"].update(stay_date="2026-11-22"),
-            lambda data: data["provenance"]["nowistay"].update(
-                endpoint="https://untrusted.example/mcp"),
+            lambda data: data["provenance"]["nowistay"][-1].update(
+                route="/public/v1/properties/42/calendar"),
             lambda data: data["provenance"]["pricelabs"][0].update(method="POST"),
             lambda data: data["pricelabs_state"]["items"][0].update(currency="USD"),
             lambda data: data["override_state"]["overrides"][0].update(price=180),

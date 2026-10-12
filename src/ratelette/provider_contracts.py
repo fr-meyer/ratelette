@@ -3,11 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from ratelette.connectors.nowistay import READ_ONLY_MCP_TOOLS as NOWISTAY_READ_ONLY_MCP_TOOLS
 from ratelette.connectors.nowistay import READ_ONLY_OPERATIONS as NOWISTAY_READ_ONLY_OPERATIONS
 
 
-PROVIDER_REFRESH_CONTRACT_SCHEMA = "ratelette.provider_refresh_contract/v1"
+PROVIDER_REFRESH_CONTRACT_SCHEMA = "ratelette.provider_refresh_contract/v2"
 
 PROVIDER_PRICELABS = "pricelabs"
 PROVIDER_NOWISTAY = "nowistay"
@@ -22,23 +21,20 @@ PRICELABS_READ_ONLY_OPERATIONS = frozenset(
     }
 )
 
-PRICELABS_READ_ONLY_MCP_TOOLS = frozenset(
+PRICELABS_READ_ONLY_ROUTES = frozenset(
     {
-        "pricelabs__listings",
-        "pricelabs__get_listing",
-        "pricelabs__get_overrides",
-        "pricelabs__get_listing_prices",
-        "pricelabs__get_neighborhood_data",
+        "GET /v1/listings",
+        "GET /v1/listings/{listing_id}",
+        "GET /v1/listings/{listing_id}/overrides",
+        "POST /v1/listing_prices",
+        "GET /v1/neighborhood_data",
     }
 )
 
-GENERIC_GATEWAY_TOOLS = frozenset(
+NOWISTAY_READ_ONLY_ROUTES = frozenset(
     {
-        "gateway__tools_invoke",
-        "gateway.tools.invoke",
-        "gateway/tools/invoke",
-        "tools.invoke",
-        "tools/invoke",
+        "POST /public/oauth/token",
+        "GET /public/v1/properties/{property_id}/calendar",
     }
 )
 
@@ -52,7 +48,6 @@ WRITE_TOKENS = frozenset(
         "message",
         "mutate",
         "patch",
-        "post",
         "publish",
         "put",
         "set",
@@ -72,7 +67,7 @@ class UnsafeProviderRefreshOperation(RuntimeError):
 class ProviderRefreshContract:
     provider: str
     allowed_operations: frozenset[str]
-    allowed_mcp_tools: frozenset[str]
+    allowed_routes: frozenset[str]
 
     def assert_operation(self, operation: str) -> None:
         normalized = normalize_name(operation)
@@ -85,19 +80,20 @@ class ProviderRefreshContract:
                 f"{self.provider} operation is not in the read-only refresh contract: {operation}"
             )
 
-    def assert_mcp_tool(self, tool_name: str) -> None:
-        normalized = normalize_name(tool_name)
-        if is_generic_gateway_tool(normalized):
+    def assert_route(self, route: str) -> None:
+        normalized = " ".join(str(route).strip().split())
+        if not normalized:
             raise UnsafeProviderRefreshOperation(
-                f"{self.provider} refresh must not use generic Gateway invocation: {tool_name}"
+                f"{self.provider} route is required by the read-only refresh contract"
             )
-        if contains_write_token(normalized):
+        method, _, path = normalized.partition(" ")
+        if contains_write_token(method) or contains_write_token(path):
             raise UnsafeProviderRefreshOperation(
-                f"{self.provider} MCP tool is write-capable and outside the read-only refresh contract: {tool_name}"
+                f"{self.provider} route is write-capable and outside the read-only refresh contract: {route}"
             )
-        if normalized not in self.allowed_mcp_tools:
+        if normalized not in self.allowed_routes:
             raise UnsafeProviderRefreshOperation(
-                f"{self.provider} MCP tool is not in the read-only refresh contract: {tool_name}"
+                f"{self.provider} route is not in the read-only refresh contract: {route}"
             )
 
     def as_dict(self) -> dict[str, Any]:
@@ -105,23 +101,24 @@ class ProviderRefreshContract:
             "schema_version": PROVIDER_REFRESH_CONTRACT_SCHEMA,
             "provider": self.provider,
             "mode": "read-only",
+            "transport": "https-rest",
             "writes_enabled": False,
             "allowed_operations": sorted(self.allowed_operations),
-            "allowed_mcp_tools": sorted(self.allowed_mcp_tools),
-            "generic_gateway_invocation_allowed": False,
+            "allowed_routes": sorted(self.allowed_routes),
+            "generic_invocation_allowed": False,
         }
 
 
 PRICELABS_REFRESH_CONTRACT = ProviderRefreshContract(
     provider=PROVIDER_PRICELABS,
     allowed_operations=PRICELABS_READ_ONLY_OPERATIONS,
-    allowed_mcp_tools=PRICELABS_READ_ONLY_MCP_TOOLS,
+    allowed_routes=PRICELABS_READ_ONLY_ROUTES,
 )
 
 NOWISTAY_REFRESH_CONTRACT = ProviderRefreshContract(
     provider=PROVIDER_NOWISTAY,
     allowed_operations=frozenset(NOWISTAY_READ_ONLY_OPERATIONS),
-    allowed_mcp_tools=frozenset(NOWISTAY_READ_ONLY_MCP_TOOLS),
+    allowed_routes=NOWISTAY_READ_ONLY_ROUTES,
 )
 
 CONTRACTS = {
@@ -142,15 +139,18 @@ def assert_provider_refresh_operation(provider: str, operation: str) -> None:
     provider_refresh_contract(provider).assert_operation(operation)
 
 
-def assert_provider_refresh_mcp_tool(provider: str, tool_name: str) -> None:
-    provider_refresh_contract(provider).assert_mcp_tool(tool_name)
+def assert_provider_refresh_route(provider: str, route: str) -> None:
+    provider_refresh_contract(provider).assert_route(route)
 
 
-def refresh_contracts_payload(contracts: Iterable[ProviderRefreshContract] = CONTRACTS.values()) -> dict[str, Any]:
+def refresh_contracts_payload(
+    contracts: Iterable[ProviderRefreshContract] = CONTRACTS.values(),
+) -> dict[str, Any]:
     normalized = list(contracts)
     return {
         "schema_version": PROVIDER_REFRESH_CONTRACT_SCHEMA,
         "mode": "read-only",
+        "transport": "https-rest",
         "writes_enabled": False,
         "contracts": [contract.as_dict() for contract in normalized],
     }
@@ -164,10 +164,3 @@ def contains_write_token(value: str) -> bool:
     normalized = value.replace("-", "_").replace("/", "_").replace(".", "_")
     tokens = [token for token in normalized.split("_") if token]
     return any(token in WRITE_TOKENS for token in tokens)
-
-
-def is_generic_gateway_tool(value: str) -> bool:
-    normalized = normalize_name(value)
-    if normalized in GENERIC_GATEWAY_TOOLS:
-        return True
-    return "gateway" in normalized and "invoke" in normalized

@@ -138,8 +138,8 @@ class PilotBindingTests(unittest.TestCase):
         self.seal()
         forged = self.packet(
             self.before,
-            lambda packet: packet["provenance"]["nowistay"].update(
-                endpoint="https://untrusted.example/mcp"),
+            lambda packet: packet["provenance"]["nowistay"][-1].update(
+                route="/public/v1/properties/42/calendar"),
         )
         with self.assertRaisesRegex(PilotArchiveError, "^collection-binding-invalid$"):
             archive_collected_pilot_pair(

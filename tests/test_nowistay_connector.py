@@ -1,103 +1,362 @@
+import json
+import math
+import urllib.error
+import urllib.parse
 import unittest
+from datetime import datetime, timezone
 
 from ratelette.connectors.nowistay import (
     DateWindow,
+    NOWISTAY_ORIGIN,
+    NOWISTAY_RESOURCE,
     NowistayClient,
+    NowistayCredentials,
+    NowistayError,
     UnsafeNowistayOperation,
-    assert_read_only_mcp_tool,
     assert_read_only_operation,
-    mcp_tool_for_operation,
+    assert_read_only_route,
 )
 
 
-class RecordingTransport:
-    def __init__(self):
-        self.calls = []
+DAY = "2026-12-01"
 
-    def call(self, operation, params):
-        self.calls.append({"operation": operation, "params": params})
-        return {"operation": operation}
+
+def token_payload(**changes):
+    payload = {
+        "access_token": "secret-access-token",
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "refresh_token": None,
+        "scope": "calendar.read",
+        "resource": NOWISTAY_RESOURCE,
+    }
+    payload.update(changes)
+    return payload
+
+
+def calendar_payload(day=DAY, **changes):
+    payload = {
+        "propertyId": 2776,
+        "from": day,
+        "to": day,
+        "currency": "EUR",
+        "days": [
+            {
+                "date": day,
+                "availability": 1,
+                "rate": 180,
+                "minStay": 2,
+                "maxStay": 30,
+                "stopSell": False,
+                "closedToArrival": False,
+                "closedToDeparture": False,
+                "restricted": False,
+                "restrictionReasons": [],
+            }
+        ],
+    }
+    payload.update(changes)
+    return payload
+
+
+class FakeResponse:
+    def __init__(self, payload, *, url, status=200, content_type="application/json", raw=None):
+        self.status = status
+        self.headers = {"Content-Type": content_type}
+        self._url = url
+        self._raw = raw if raw is not None else json.dumps(payload).encode("utf-8")
+
+    def read(self, amount=-1):
+        return self._raw if amount < 0 else self._raw[:amount]
+
+    def geturl(self):
+        return self._url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+
+class FakeOpener:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.requests = []
+
+    def open(self, request, *, timeout):
+        self.requests.append((request, timeout))
+        if not self.responses:
+            raise AssertionError("unexpected HTTP call")
+        response = self.responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        if callable(response):
+            return response(request)
+        return response
+
+
+def token_response(payload=None, **kwargs):
+    return FakeResponse(
+        payload or token_payload(),
+        url=NOWISTAY_ORIGIN + "/public/oauth/token",
+        **kwargs,
+    )
+
+
+def calendar_response(payload=None, day=DAY, **kwargs):
+    url = (
+        NOWISTAY_ORIGIN
+        + "/public/v1/properties/2776/calendar?"
+        + urllib.parse.urlencode({"from": day, "to": day})
+    )
+    return FakeResponse(payload or calendar_payload(day), url=url, **kwargs)
 
 
 class NowistayConnectorTests(unittest.TestCase):
-    def test_allowlist_accepts_read_only_operations(self):
-        for operation in (
-            "property.get",
-            "calendar.get",
-            "rates.get",
-            "reservations.list",
-            "channel_settings.get",
+    def client(self, responses, **kwargs):
+        opener = FakeOpener(responses)
+        client = NowistayClient(
+            NowistayCredentials("client-id", "client-secret"),
+            allowed_property_ids={2776},
+            opener=opener,
+            now=lambda: datetime(2026, 10, 12, 4, 0, tzinfo=timezone.utc),
+            **kwargs,
+        )
+        return client, opener
+
+    def test_calendar_uses_client_credentials_and_fixed_read_only_route(self):
+        client, opener = self.client([token_response(), calendar_response()])
+
+        payload = client.calendar(
+            property_id="2776", window=DateWindow(start=DAY, end=DAY)
+        )
+
+        self.assertEqual(payload["days"][0]["date"], DAY)
+        self.assertEqual(len(opener.requests), 2)
+        token_request = opener.requests[0][0]
+        self.assertEqual(token_request.full_url, NOWISTAY_ORIGIN + "/public/oauth/token")
+        self.assertEqual(token_request.method, "POST")
+        form = urllib.parse.parse_qs(token_request.data.decode("utf-8"))
+        self.assertEqual(form["grant_type"], ["client_credentials"])
+        self.assertEqual(form["scope"], ["calendar.read"])
+        self.assertEqual(form["resource"], [NOWISTAY_RESOURCE])
+        calendar_request = opener.requests[1][0]
+        self.assertEqual(calendar_request.method, "GET")
+        self.assertEqual(calendar_request.get_header("Authorization"), "Bearer secret-access-token")
+        receipts = client.calendar_receipts()
+        self.assertEqual([row["route"] for row in receipts], [
+            "/public/oauth/token", "/public/v1/properties/2776/calendar"
+        ])
+        serialized = json.dumps(receipts)
+        self.assertNotIn("client-secret", serialized)
+        self.assertNotIn("secret-access-token", serialized)
+        self.assertNotIn("Authorization", serialized)
+
+    def test_credentials_and_client_limits_reject_ambiguous_values(self):
+        for client_id, client_secret in (
+            ("", "secret"),
+            (" client-id", "secret"),
+            ("client-id", "secret\n"),
+            ("client-id", "x" * 4097),
+            ("client-id", ""),
         ):
-            with self.subTest(operation=operation):
+            with self.subTest(client_id=client_id), self.assertRaises(ValueError) as failure:
+                NowistayCredentials(client_id, client_secret)
+            if client_secret:
+                self.assertNotIn(client_secret, str(failure.exception))
+        credentials = NowistayCredentials("client-id", "private-secret")
+        self.assertNotIn("private-secret", repr(credentials))
+        for changes in (
+            {"timeout_seconds": True},
+            {"timeout_seconds": math.nan},
+            {"timeout_seconds": 0},
+            {"max_response_bytes": True},
+            {"max_response_bytes": 2048.0},
+            {"max_response_bytes": 1000},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                NowistayClient(credentials, allowed_property_ids={2776}, **changes)
+
+    def test_token_is_reused_until_bounded_renewal_is_needed(self):
+        clock = [100.0]
+        opener = FakeOpener([
+            token_response(token_payload(expires_in=60)),
+            calendar_response(),
+            calendar_response(),
+            token_response(token_payload(access_token="new-token", expires_in=60)),
+            calendar_response(),
+        ])
+        client = NowistayClient(
+            NowistayCredentials("client-id", "client-secret"),
+            allowed_property_ids={2776}, opener=opener, monotonic=lambda: clock[0],
+        )
+        window = DateWindow(DAY, DAY)
+        client.calendar(property_id=2776, window=window)
+        clock[0] = 120.0
+        client.calendar(property_id=2776, window=window)
+        clock[0] = 131.0
+        client.calendar(property_id=2776, window=window)
+        self.assertEqual([request.method for request, _ in opener.requests], ["POST", "GET", "GET", "POST", "GET"])
+
+    def test_scope_resource_and_expiry_mismatch_fail_before_calendar(self):
+        invalid = (
+            token_payload(scope="properties.read"),
+            token_payload(scope="calendar.read properties.read"),
+            token_payload(access_token="private-token\nheader-injection"),
+            token_payload(access_token="x" * 16_385),
+            token_payload(resource="https://example.invalid/public/v1"),
+            token_payload(expires_in=0),
+            token_payload(token_type="Basic"),
+            {**token_payload(), "unexpected": True},
+        )
+        for payload in invalid:
+            with self.subTest(payload=payload):
+                client, opener = self.client([token_response(payload)])
+                with self.assertRaises(NowistayError) as failure:
+                    client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+                self.assertEqual(len(opener.requests), 1)
+                self.assertNotIn(str(payload.get("access_token", "")), str(failure.exception))
+
+    def test_property_route_method_and_window_are_allowlisted(self):
+        for operation in ("calendar.patch", "bookings.list", "property.get"):
+            with self.subTest(operation=operation), self.assertRaises(UnsafeNowistayOperation):
                 assert_read_only_operation(operation)
-
-    def test_allowlist_rejects_write_operations(self):
-        for operation in (
-            "calendar.update",
-            "rates.update",
-            "availability.set",
-            "reservation.cancel",
+        assert_read_only_operation("calendar.get")
+        for method, route in (
+            ("PATCH", "/public/v1/properties/2776/calendar"),
+            ("GET", "/public/v1/bookings"),
+            ("GET", "/public/v1/properties/other/calendar"),
+            ("GET", "/public/v1/properties/02776/calendar"),
         ):
-            with self.subTest(operation=operation):
-                with self.assertRaises(UnsafeNowistayOperation):
-                    assert_read_only_operation(operation)
-
-    def test_mcp_tool_allowlist_accepts_only_read_only_tools(self):
-        for tool_name in (
-            "nowistay__get_property",
-            "nowistay__get_calendar_ari",
-            "nowistay__list_bookings",
-            "nowistay__list_properties",
+            with self.subTest(method=method, route=route), self.assertRaises(UnsafeNowistayOperation):
+                assert_read_only_route(method, route)
+        client, opener = self.client([])
+        for property_id, window in (
+            (2777, DateWindow(DAY, DAY)),
+            (2776, DateWindow("2026-12-02", DAY)),
+            (2776, DateWindow("not-a-date", DAY)),
+            (2776, DateWindow("2026-01-01", "2028-01-01")),
         ):
-            with self.subTest(tool_name=tool_name):
-                assert_read_only_mcp_tool(tool_name)
+            with self.subTest(property_id=property_id, window=window), self.assertRaises((ValueError, UnsafeNowistayOperation)):
+                client.calendar(property_id=property_id, window=window)
+        self.assertEqual(opener.requests, [])
 
-        for tool_name in (
-            "nowistay__update_calendar_ari",
-            "nowistay__set_rates",
-            "nowistay__cancel_booking",
-            "gateway__tools_invoke",
-        ):
-            with self.subTest(tool_name=tool_name):
-                with self.assertRaises(UnsafeNowistayOperation):
-                    assert_read_only_mcp_tool(tool_name)
-
-    def test_operations_map_only_to_safe_mcp_tools(self):
-        self.assertEqual(mcp_tool_for_operation("property.get"), "nowistay__get_property")
-        self.assertEqual(mcp_tool_for_operation("calendar.get"), "nowistay__get_calendar_ari")
-        self.assertEqual(mcp_tool_for_operation("rates.get"), "nowistay__get_calendar_ari")
-        self.assertEqual(mcp_tool_for_operation("reservations.list"), "nowistay__list_bookings")
-
-        with self.assertRaises(UnsafeNowistayOperation):
-            mcp_tool_for_operation("channel_settings.get")
-
-    def test_snapshot_uses_read_only_operations(self):
-        transport = RecordingTransport()
-        client = NowistayClient(transport)
-
-        snapshot = client.snapshot(
-            property_id="demo-property",
-            window=DateWindow(start="2026-12-01", end="2026-12-16"),
+    def test_redirect_timeout_http_content_type_and_malformed_json_fail_safely(self):
+        redirected = token_response()
+        redirected._url = "https://example.invalid/token"
+        http_error = urllib.error.HTTPError(
+            NOWISTAY_ORIGIN + "/public/oauth/token", 503, "provider detail", {}, None
         )
-
-        self.assertEqual(snapshot["source"], "nowistay")
-        self.assertEqual(snapshot["schema_version"], "ratelette.nowistay.snapshot/v1")
-        self.assertEqual(
-            [call["operation"] for call in transport.calls],
-            [
-                "property.get",
-                "calendar.get",
-                "rates.get",
-                "reservations.list",
-                "channel_settings.get",
-            ],
+        cases = (
+            [redirected],
+            [TimeoutError("private timeout detail")],
+            [http_error],
+            [token_response(content_type="text/html")],
+            [token_response(raw=b"not-json")],
         )
+        for responses in cases:
+            with self.subTest(responses=responses):
+                client, _ = self.client(responses)
+                with self.assertRaises(NowistayError) as failure:
+                    client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+                message = str(failure.exception)
+                self.assertNotIn("client-secret", message)
+                self.assertNotIn("private", message)
 
-    def test_property_id_is_required(self):
-        client = NowistayClient(RecordingTransport())
+    def test_json_and_content_type_are_strict(self):
+        duplicate_token = (
+            b'{"access_token":"one","access_token":"two","expires_in":3600,'
+            b'"scope":"calendar.read","resource":"https://api.nowistay.com/public/v1"}'
+        )
+        cases = (
+            [token_response(content_type="application/jsonp")],
+            [token_response(raw=b'\xff')],
+            [token_response(raw=duplicate_token)],
+            [token_response(), calendar_response(raw=json.dumps(calendar_payload()).replace('180', 'NaN', 1).encode())],
+        )
+        for responses in cases:
+            with self.subTest(responses=responses):
+                client, _ = self.client(responses)
+                with self.assertRaises(NowistayError):
+                    client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
 
-        with self.assertRaises(ValueError):
-            client.property("")
+    def test_business_request_failure_is_never_replayed(self):
+        calendar_url = NOWISTAY_ORIGIN + "/public/v1/properties/2776/calendar"
+        error = urllib.error.HTTPError(calendar_url, 503, "PRIVATE_PROVIDER_DETAIL", {}, None)
+        client, opener = self.client([token_response(), error, calendar_response()])
+        with self.assertRaises(NowistayError) as failure:
+            client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+        self.assertEqual(len(opener.requests), 2)
+        self.assertNotIn("PRIVATE_PROVIDER_DETAIL", str(failure.exception))
+
+    def test_calendar_restriction_schema_matches_public_openapi(self):
+        valid = calendar_payload()
+        valid["days"][0].update(
+            restricted=True,
+            restrictionReasons=[{"code": "cut_off", "scope": "checkIn", "value": 1}],
+        )
+        client, _ = self.client([token_response(), calendar_response(valid)])
+        result = client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+        self.assertEqual(result["days"][0]["restrictionReasons"][0]["code"], "cut_off")
+
+        restricted_without_public_reason = calendar_payload()
+        restricted_without_public_reason["days"][0]["restricted"] = True
+        client, _ = self.client([
+            token_response(), calendar_response(restricted_without_public_reason)
+        ])
+        result = client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+        self.assertTrue(result["days"][0]["restricted"])
+        self.assertEqual(result["days"][0]["restrictionReasons"], [])
+
+        for reason in (
+            {"code": "unknown", "scope": "checkIn"},
+            {"code": "cut_off", "scope": "unknown"},
+            {"code": "cut_off", "scope": "checkIn", "value": True},
+            {"code": "cut_off", "scope": "checkIn", "private": "detail"},
+        ):
+            payload = calendar_payload()
+            payload["days"][0].update(restricted=True, restrictionReasons=[reason])
+            with self.subTest(reason=reason):
+                client, _ = self.client([token_response(), calendar_response(payload)])
+                with self.assertRaises(NowistayError):
+                    client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+
+    def test_oversized_response_fails_closed(self):
+        client, _ = self.client([
+            token_response(raw=b"{" + b"x" * 2048),
+        ], max_response_bytes=1024)
+        with self.assertRaisesRegex(NowistayError, "size limit"):
+            client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+
+    def test_calendar_rejects_partial_duplicate_cross_property_and_extensions(self):
+        duplicate_days = calendar_payload()
+        duplicate_days["from"] = "2026-12-01"
+        duplicate_days["to"] = "2026-12-02"
+        duplicate_days["days"] = [duplicate_days["days"][0], duplicate_days["days"][0]]
+        inconsistent_stay = calendar_payload()
+        inconsistent_stay["days"][0].update(minStay=5, maxStay=2)
+        reason_without_restriction = calendar_payload()
+        reason_without_restriction["days"][0]["restrictionReasons"] = [
+            {"code": "cut_off", "scope": "checkIn", "value": 1}
+        ]
+        invalid_payloads = (
+            calendar_payload(propertyId=2777),
+            calendar_payload(**{"from": "2026-12-02"}),
+            calendar_payload(currency=None),
+            {**calendar_payload(), "unexpected": True},
+            calendar_payload(days=[]),
+            duplicate_days,
+            inconsistent_stay,
+            reason_without_restriction,
+            calendar_payload(days=[{**calendar_payload()["days"][0], "unexpected": True}]),
+        )
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                day = payload.get("from", DAY)
+                client, _ = self.client([token_response(), calendar_response(payload, day=DAY)])
+                with self.assertRaises(NowistayError):
+                    client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
 
 
 if __name__ == "__main__":

@@ -2,39 +2,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Mapping
+from typing import Any
 
-from ratelette.connectors.nowistay import DateWindow, NowistayClient, NowistayError, NowistayTransport
-from ratelette.connectors.nowistay import mcp_tool_for_operation
+from ratelette.connectors.nowistay import DateWindow, NowistayClient
 from ratelette.nowistay_refresh import NowistayRefreshResult, normalize_nowistay_current_state
 from ratelette.provider_contracts import (
     NOWISTAY_REFRESH_CONTRACT,
     PROVIDER_NOWISTAY,
-    assert_provider_refresh_mcp_tool,
     assert_provider_refresh_operation,
 )
 from ratelette.ranges import parse_date, parse_datetime
 
 
-NOWISTAY_LIVE_SNAPSHOT_SCHEMA = "ratelette.nowistay.live_snapshot/v1"
-ToolCallable = Callable[[dict[str, Any]], Any]
-
-
-class NowistayReadOnlyToolTransport(NowistayTransport):
-    def __init__(self, tools: Mapping[str, ToolCallable]) -> None:
-        self.tools = dict(tools)
-        self.calls: list[dict[str, Any]] = []
-
-    def call(self, operation: str, params: dict[str, Any]) -> Any:
-        assert_provider_refresh_operation(PROVIDER_NOWISTAY, operation)
-        tool_name = mcp_tool_for_operation(operation)
-        assert_provider_refresh_mcp_tool(PROVIDER_NOWISTAY, tool_name)
-        try:
-            tool = self.tools[tool_name]
-        except KeyError as exc:
-            raise NowistayError(f"Nowistay read-only tool is not configured: {tool_name}") from exc
-        self.calls.append({"operation": operation, "tool": tool_name, "params": dict(params)})
-        return tool(dict(params))
+NOWISTAY_LIVE_SNAPSHOT_SCHEMA = "ratelette.nowistay.live_snapshot/v2"
 
 
 @dataclass(frozen=True)
@@ -48,6 +28,7 @@ class NowistayLiveRefreshResult:
     snapshot: dict[str, Any]
     current_state: NowistayRefreshResult
     asserted_operations: list[str]
+    receipts: list[dict[str, Any]]
 
     @property
     def ok(self) -> bool:
@@ -64,8 +45,10 @@ class NowistayLiveRefreshResult:
             "evidence_ref": self.evidence_ref,
             "mode": "read-only",
             "writes_enabled": False,
+            "provider_writes_enabled": False,
             "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
             "asserted_operations": self.asserted_operations,
+            "receipts": self.receipts,
             "current_state": self.current_state.as_dict(),
         }
         if include_snapshot:
@@ -82,40 +65,32 @@ def fetch_nowistay_live_refresh(
     end: str,
     observed_at: str | datetime,
     default_currency: str = "EUR",
-    evidence_ref: str = "nowistay-live-snapshot",
-    include_reservations: bool = True,
+    evidence_ref: str = "nowistay-public-rest:calendar",
 ) -> NowistayLiveRefreshResult:
     if not listing_id.strip():
         raise ValueError("listing_id is required")
     if not property_id.strip():
         raise ValueError("property_id is required")
-    window = DateWindow(
-        start=parse_date(start, "start").isoformat(),
-        end=parse_date(end, "end").isoformat(),
-    )
+    start_date = parse_date(start, "start")
+    end_date = parse_date(end, "end")
+    if end_date < start_date:
+        raise ValueError("end must not precede start")
+    window = DateWindow(start=start_date.isoformat(), end=end_date.isoformat())
     observed = parse_datetime(observed_at, "observed_at")
 
-    operations = ["property.get", "calendar.get", "rates.get"]
-    if include_reservations:
-        operations.append("reservations.list")
-    for operation in operations:
-        assert_provider_refresh_operation(PROVIDER_NOWISTAY, operation)
-
-    property_payload = client.property(property_id)
+    operation = "calendar.get"
+    assert_provider_refresh_operation(PROVIDER_NOWISTAY, operation)
     calendar_payload = client.calendar(property_id=property_id, window=window)
-    rates_payload = client.rates(property_id=property_id, window=window)
-    reservations_payload = client.reservations(property_id=property_id, window=window) if include_reservations else []
     snapshot = {
         "schema_version": NOWISTAY_LIVE_SNAPSHOT_SCHEMA,
-        "source": "nowistay",
+        "source": "nowistay-public-rest",
         "mode": "read-only",
         "writes_enabled": False,
+        "provider_writes_enabled": False,
         "property_id": property_id,
         "window": {"start": window.start, "end": window.end},
-        "property": property_payload,
         "calendar": calendar_payload,
-        "rates": rates_payload,
-        "reservations": reservations_payload,
+        "receipts": client.calendar_receipts(),
     }
     current_state = normalize_nowistay_current_state(
         calendar_payload,
@@ -123,7 +98,7 @@ def fetch_nowistay_live_refresh(
         property_id=property_id,
         observed_at=observed,
         default_currency=default_currency,
-        source="nowistay-live-readonly",
+        source="nowistay-public-rest",
         evidence_ref=evidence_ref,
     )
     return NowistayLiveRefreshResult(
@@ -131,9 +106,10 @@ def fetch_nowistay_live_refresh(
         property_id=property_id,
         window=window,
         observed_at=observed,
-        source="nowistay-live-readonly",
+        source="nowistay-public-rest",
         evidence_ref=evidence_ref,
         snapshot=snapshot,
         current_state=current_state,
-        asserted_operations=operations,
+        asserted_operations=[operation],
+        receipts=client.calendar_receipts(),
     )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
@@ -9,7 +10,6 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ratelette.approval_ledger import load_plan_payload, plan_hash
-from ratelette.connectors.nowistay import mcp_tool_for_operation
 from ratelette.openclaw_auth import (
     DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
     DEFAULT_OPENCLAW_CONFIG_PATH,
@@ -23,14 +23,19 @@ from ratelette.ranges import parse_date, parse_datetime
 OPERATOR_SCHEDULER_REQUESTS_SCHEMA = "ratelette.operator.scheduler_requests/v1"
 OPENCLAW_CRON_REQUEST_SCHEMA = "ratelette.openclaw.cron_request/v1"
 SCHEDULER_READINESS_SCHEMA = "ratelette.operator.scheduler_readiness/v1"
-NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA = "ratelette.nowistay.read_only_export_contract/v1"
+NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA = "ratelette.nowistay.rest_calendar_contract/v2"
 
 DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
 DEFAULT_RATELETTE_SRC = Path(__file__).resolve().parents[1]
-DEFAULT_NOWISTAY_READONLY_HELPER = Path(__file__).resolve().parents[2] / "scripts" / "openclaw-nowistay-readonly-call.mjs"
-EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command", "openclaw-readonly-tool-contract"})
+EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command"})
+EXPECTED_STEP_NAMES = (
+    "pricelabs-read-only-snapshot",
+    "nowistay-rest-read-only-snapshot",
+    "ratelette-check-sync",
+)
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,8 @@ def build_operator_scheduler_request_package(
     property_id: str | None = None,
     pms: str = "channex",
     pricelabs_api_key_env: str = "PRICELABS_API_KEY",
+    nowistay_client_id_env: str = "NOWISTAY_CLIENT_ID",
+    nowistay_client_secret_env: str = "NOWISTAY_CLIENT_SECRET",
     pricelabs_auth_profile: str | None = DEFAULT_PRICELABS_AUTH_PROFILE,
     pricelabs_auth_profiles_path: str | Path | None = DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
     openclaw_config_path: str | Path | None = DEFAULT_OPENCLAW_CONFIG_PATH,
@@ -59,6 +66,11 @@ def build_operator_scheduler_request_package(
 ) -> SchedulerRequestPackage:
     listing = require_text(listing_id, "listing_id")
     property_ref = require_text(property_id, "property_id")
+    pricelabs_api_key_env = require_env_name(pricelabs_api_key_env, "pricelabs_api_key_env")
+    nowistay_client_id_env = require_env_name(nowistay_client_id_env, "nowistay_client_id_env")
+    nowistay_client_secret_env = require_env_name(
+        nowistay_client_secret_env, "nowistay_client_secret_env"
+    )
     parsed_generated_at = parse_datetime(
         generated_at or datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "generated_at",
@@ -91,6 +103,8 @@ def build_operator_scheduler_request_package(
         plan_summary=plan_summary,
         pms=pms,
         pricelabs_api_key_env=pricelabs_api_key_env,
+        nowistay_client_id_env=nowistay_client_id_env,
+        nowistay_client_secret_env=nowistay_client_secret_env,
         pricelabs_auth_profile=pricelabs_auth_profile,
         pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
         openclaw_config_path=openclaw_config_path,
@@ -115,6 +129,8 @@ def build_operator_scheduler_request_package(
                 plan_summary=plan_summary,
                 pms=pms,
                 pricelabs_api_key_env=pricelabs_api_key_env,
+                nowistay_client_id_env=nowistay_client_id_env,
+                nowistay_client_secret_env=nowistay_client_secret_env,
                 pricelabs_auth_profile=pricelabs_auth_profile,
                 pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
                 openclaw_config_path=openclaw_config_path,
@@ -197,6 +213,8 @@ def build_cron_request(
     plan_summary: dict[str, Any],
     pms: str,
     pricelabs_api_key_env: str,
+    nowistay_client_id_env: str,
+    nowistay_client_secret_env: str,
     pricelabs_auth_profile: str | None,
     pricelabs_auth_profiles_path: str | Path | None,
     openclaw_config_path: str | Path | None,
@@ -211,6 +229,8 @@ def build_cron_request(
         plan_summary=plan_summary,
         pms=pms,
         pricelabs_api_key_env=pricelabs_api_key_env,
+        nowistay_client_id_env=nowistay_client_id_env,
+        nowistay_client_secret_env=nowistay_client_secret_env,
         pricelabs_auth_profile=pricelabs_auth_profile,
         pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
         openclaw_config_path=openclaw_config_path,
@@ -263,6 +283,8 @@ def build_scheduler_steps(
     plan_summary: dict[str, Any],
     pms: str,
     pricelabs_api_key_env: str,
+    nowistay_client_id_env: str,
+    nowistay_client_secret_env: str,
     pricelabs_auth_profile: str | None,
     pricelabs_auth_profiles_path: str | Path | None,
     openclaw_config_path: str | Path | None,
@@ -299,39 +321,38 @@ def build_scheduler_steps(
         if openclaw_config_path:
             pricelabs_command.extend(["--openclaw-config-path", str(openclaw_config_path)])
 
-    nowistay_normalize_command = [
-        *ratelette_cli_command_prefix(),
-        "snapshot",
-        "--listing",
-        listing_id,
-    ]
-    if property_id:
-        nowistay_normalize_command.extend(["--property-id", property_id])
-    nowistay_normalize_command.extend([
-        "--nowistay-export",
-        run_paths["nowistay_export"],
-        "--observed-at",
-        observed_at.isoformat(),
-        "--output-state",
-        run_paths["nowistay_state"],
-        "--format",
-        "json",
-    ])
-
-    nowistay_contract = nowistay_read_only_export_contract(
+    date_window = plan_summary["date_window"]
+    nowistay_contract = nowistay_rest_calendar_contract(
         run_paths=run_paths,
         listing_id=listing_id,
         property_id=property_id,
         plan_summary=plan_summary,
         observed_at=observed_at,
+        nowistay_client_id_env=nowistay_client_id_env,
+        nowistay_client_secret_env=nowistay_client_secret_env,
     )
-    nowistay_export_command = [
-        "node",
-        str(DEFAULT_NOWISTAY_READONLY_HELPER),
-        "tool",
-        "get_calendar_ari",
-        json.dumps(nowistay_contract["tool_params"], sort_keys=True),
-        run_paths["nowistay_export"],
+    nowistay_command = [
+        *ratelette_cli_command_prefix(),
+        "snapshot",
+        "--nowistay-live",
+        "--listing",
+        listing_id,
+        "--property-id",
+        require_text(property_id, "property_id"),
+        "--start-date",
+        date_window["start"],
+        "--end-date",
+        date_window["end"],
+        "--observed-at",
+        observed_at.isoformat(),
+        "--nowistay-client-id-env",
+        require_text(nowistay_client_id_env, "nowistay_client_id_env"),
+        "--nowistay-client-secret-env",
+        require_text(nowistay_client_secret_env, "nowistay_client_secret_env"),
+        "--output-state",
+        run_paths["nowistay_state"],
+        "--format",
+        "json",
     ]
 
     check_sync_command = [
@@ -366,20 +387,16 @@ def build_scheduler_steps(
             ),
         },
         {
-            "name": "nowistay-read-only-export",
-            "kind": "openclaw-readonly-tool-contract",
-            "provider_writes_enabled": False,
-            "contract": nowistay_contract,
-            "command": nowistay_export_command,
-            "outputs": [run_paths["nowistay_export"]],
-            "note": "Cron may satisfy this through the declared Nowistay read-only MCP tool contract or the bundled read-only helper command.",
-        },
-        {
-            "name": "nowistay-normalize-export",
+            "name": "nowistay-rest-read-only-snapshot",
             "kind": "ratelette-command",
             "provider_writes_enabled": False,
-            "command": nowistay_normalize_command,
+            "contract": nowistay_contract,
+            "command": nowistay_command,
             "outputs": [run_paths["nowistay_state"]],
+            "note": (
+                f"Reads the fixed Nowistay Public REST calendar route with env names "
+                f"{nowistay_client_id_env} and {nowistay_client_secret_env}; secret values are not stored here."
+            ),
         },
         {
             "name": "ratelette-check-sync",
@@ -407,7 +424,6 @@ def build_run_paths(run_root: Path, plan_path: Path) -> dict[str, str]:
         "plan": str(plan_path),
         "pricelabs_current_prices": str(run_root / "current-prices-pricelabs.csv"),
         "pricelabs_state": str(run_root / "pricelabs-state.json"),
-        "nowistay_export": str(run_root / "nowistay-ari-export.json"),
         "nowistay_state": str(run_root / "nowistay-state.json"),
         "check_sync_output_dir": str(run_root / "check-sync"),
     }
@@ -445,7 +461,7 @@ def cron_prompt(*, request_id: str, request_artifact: str, run_paths: dict[str, 
         [
             f"Run Ratelette scheduler request `{request_id}` from `{request_artifact}`.",
             "Safety boundary: read-only sync checking only. Do not approve prices, do not write PriceLabs, Nowistay, Airbnb, availability, min-stay, restrictions, bookings, or guest messages.",
-            "Run the request steps in order. Use only the embedded command arrays, declared OpenClaw read-only tool contracts, and helper commands embedded in the artifact.",
+            "Run the request steps in order. Use only the embedded Ratelette command arrays and fixed HTTPS REST contracts in the artifact.",
             "Do not substitute a bare `ratelette` executable; generated Ratelette CLI commands use `env PYTHONPATH=... python3 -m ratelette.cli` so isolated cron sessions do not depend on PATH.",
             f"After the check-sync command step, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
             "If required evidence is unavailable, report the blocker and stop; do not improvise pricing logic in the cron prompt.",
@@ -582,45 +598,55 @@ def load_scheduler_plan_summary(plan_path: Path, *, listing_id: str) -> dict[str
     }
 
 
-def nowistay_read_only_export_contract(
+def nowistay_rest_calendar_contract(
     *,
     run_paths: dict[str, str],
     listing_id: str,
     property_id: str | None,
     plan_summary: dict[str, Any],
     observed_at: datetime,
+    nowistay_client_id_env: str,
+    nowistay_client_secret_env: str,
 ) -> dict[str, Any]:
     property_ref = require_text(property_id, "property_id")
-    property_param: str | int = int(property_ref) if property_ref.isdigit() else property_ref
+    if (
+        not property_ref.isascii()
+        or not property_ref.isdecimal()
+        or int(property_ref) < 1
+        or str(int(property_ref)) != property_ref
+    ):
+        raise ValueError("property_id must be a positive integer for Nowistay REST")
     date_window = plan_summary["date_window"]
     operation = "calendar.get"
+    route = f"/public/v1/properties/{property_ref}/calendar"
     return {
-        "schema_version": NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA,
+        "schema_version": NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA,
         "provider": "nowistay",
         "mode": "read-only",
+        "transport": "https-rest",
         "writes_enabled": False,
-        "generic_gateway_invocation_allowed": False,
+        "generic_invocation_allowed": False,
         "listing_id": listing_id,
         "property_id": property_ref,
         "date_window": date_window,
         "observed_at": observed_at.isoformat(),
         "required_operation": operation,
-        "required_mcp_tool": mcp_tool_for_operation(operation),
-        "allowed_operations": [operation],
-        "allowed_mcp_tools": [mcp_tool_for_operation(operation)],
-        "tool_params": {
-            "property_id": property_param,
-            "start_date": date_window["start"],
-            "end_date": date_window["end"],
+        "required_scope": "calendar.read",
+        "credential_env_names": {
+            "client_id": require_env_name(nowistay_client_id_env, "nowistay_client_id_env"),
+            "client_secret": require_env_name(
+                nowistay_client_secret_env, "nowistay_client_secret_env"
+            ),
         },
-        "output_path": run_paths["nowistay_export"],
-        "output_schema_hint": {
-            "format": "json",
-            "accepted_container_keys": ["calendar", "calendar_ari", "ari", "data", "items", "days", "dates", "rates"],
-            "normalizer": "env PYTHONPATH=... python3 -m ratelette.cli snapshot --nowistay-export",
-            "normalized_output_path": run_paths["nowistay_state"],
-            "normalized_schema": "ratelette.nowistay.current_state/v1",
-        },
+        "method": "GET",
+        "origin": "https://api.nowistay.com",
+        "route": route,
+        "query": {"from": date_window["start"], "to": date_window["end"]},
+        "output_path": run_paths["nowistay_state"],
+        "receipt_fields": [
+            "method", "route", "query", "status", "started_at", "completed_at", "response_sha256"
+        ],
+        "normalized_schema": "ratelette.nowistay.current_state/v1",
         "provider_refresh_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
         "forbidden_actions": safety_contract()["forbidden_actions"],
     }
@@ -644,7 +670,15 @@ def validate_scheduler_readiness(
     if not isinstance(plan, dict) or plan.get("schema_version") != PLAN_ENVELOPE_SCHEMA:
         issues.append({"code": "non-plan-envelope", "message": "scheduler package must reference a PlanEnvelope summary"})
 
-    for request in iter_scheduler_requests(package):
+    scheduler_requests = iter_scheduler_requests(package)
+    if not any(request.get("id") == "daily-monitor" for request in scheduler_requests):
+        issues.append(
+            {
+                "code": "missing-daily-monitor",
+                "message": "scheduler package must include the fixed daily monitor request",
+            }
+        )
+    for request in scheduler_requests:
         request_id = request.get("id") or "unknown"
         schedule = ((request.get("job") or {}).get("schedule") or {})
         if schedule.get("kind") == "at":
@@ -657,7 +691,36 @@ def validate_scheduler_readiness(
                         "message": f"one-shot schedule is not in the future: {run_at.isoformat()}",
                     }
                 )
-        for step in request.get("steps") or []:
+        steps = request.get("steps")
+        if not isinstance(steps, list):
+            issues.append(
+                {
+                    "code": "invalid-step-sequence",
+                    "request_id": request_id,
+                    "message": "scheduler request steps must be the fixed read-only sequence",
+                }
+            )
+            continue
+        if [step.get("name") if isinstance(step, dict) else None for step in steps] != list(
+            EXPECTED_STEP_NAMES
+        ):
+            issues.append(
+                {
+                    "code": "invalid-step-sequence",
+                    "request_id": request_id,
+                    "message": "scheduler request steps must be the fixed read-only sequence",
+                }
+            )
+        for step in steps:
+            if not isinstance(step, dict):
+                issues.append(
+                    {
+                        "code": "invalid-step",
+                        "request_id": request_id,
+                        "message": "scheduler request step must be an object",
+                    }
+                )
+                continue
             issues.extend(validate_scheduler_step_readiness(request_id, step))
 
     report = {
@@ -742,55 +805,112 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                     "message": "cron-safe ratelette commands must not depend on a bare ratelette executable on PATH",
                 }
             )
-    if kind == "openclaw-readonly-tool-contract":
-        contract = step.get("contract")
-        if not isinstance(contract, dict):
-            issues.append(
-                {
-                    "code": "missing-readonly-contract",
-                    "request_id": request_id,
-                    "step": name,
-                    "message": "read-only tool-contract step must include a contract",
+        if name == "nowistay-rest-read-only-snapshot":
+            contract = step.get("contract")
+            expected_command = None
+            if isinstance(contract, dict):
+                try:
+                    property_id = require_text(contract.get("property_id"), "property_id")
+                    if (
+                        not property_id.isdecimal()
+                        or int(property_id) < 1
+                        or str(int(property_id)) != property_id
+                    ):
+                        raise ValueError("invalid property")
+                    date_window = contract.get("date_window")
+                    credential_envs = contract.get("credential_env_names")
+                    if (
+                        not isinstance(date_window, dict)
+                        or set(date_window) != {"start", "end"}
+                        or not isinstance(credential_envs, dict)
+                        or set(credential_envs) != {"client_id", "client_secret"}
+                    ):
+                        raise ValueError("invalid contract")
+                    start_value = require_text(date_window.get("start"), "start")
+                    end_value = require_text(date_window.get("end"), "end")
+                    start_date = parse_date(start_value, "start")
+                    end_date = parse_date(end_value, "end")
+                    if (
+                        start_date.isoformat() != start_value
+                        or end_date.isoformat() != end_value
+                        or end_date < start_date
+                        or (end_date - start_date).days + 1 > 730
+                    ):
+                        raise ValueError("invalid date window")
+                    expected_command = [
+                        *ratelette_cli_command_prefix(),
+                        "snapshot",
+                        "--nowistay-live",
+                        "--listing",
+                        require_text(contract.get("listing_id"), "listing_id"),
+                        "--property-id",
+                        property_id,
+                        "--start-date",
+                        start_value,
+                        "--end-date",
+                        end_value,
+                        "--observed-at",
+                        require_text(contract.get("observed_at"), "observed_at"),
+                        "--nowistay-client-id-env",
+                        require_env_name(credential_envs.get("client_id"), "client_id"),
+                        "--nowistay-client-secret-env",
+                        require_env_name(credential_envs.get("client_secret"), "client_secret"),
+                        "--output-state",
+                        require_text(contract.get("output_path"), "output_path"),
+                        "--format",
+                        "json",
+                    ]
+                except (TypeError, ValueError):
+                    expected_command = None
+            expected_keys = {
+                "schema_version", "provider", "mode", "transport", "writes_enabled",
+                "generic_invocation_allowed", "listing_id", "property_id", "date_window",
+                "observed_at", "required_operation", "required_scope",
+                "credential_env_names", "method", "origin", "route", "query",
+                "output_path", "receipt_fields", "normalized_schema",
+                "provider_refresh_contract", "forbidden_actions",
+            }
+            safe_contract = (
+                isinstance(contract, dict)
+                and set(contract) == expected_keys
+                and contract.get("schema_version") == NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA
+                and contract.get("provider") == "nowistay"
+                and contract.get("mode") == "read-only"
+                and contract.get("transport") == "https-rest"
+                and contract.get("origin") == "https://api.nowistay.com"
+                and contract.get("method") == "GET"
+                and contract.get("required_operation") == "calendar.get"
+                and contract.get("required_scope") == "calendar.read"
+                and contract.get("generic_invocation_allowed") is False
+                and contract.get("writes_enabled") is False
+                and expected_command is not None
+                and contract.get("route")
+                == f"/public/v1/properties/{contract.get('property_id')}/calendar"
+                and contract.get("query") == {
+                    "from": contract["date_window"]["start"],
+                    "to": contract["date_window"]["end"],
                 }
+                and contract.get("receipt_fields") == [
+                    "method", "route", "query", "status", "started_at",
+                    "completed_at", "response_sha256",
+                ]
+                and contract.get("normalized_schema")
+                == "ratelette.nowistay.current_state/v1"
+                and contract.get("provider_refresh_contract")
+                == NOWISTAY_REFRESH_CONTRACT.as_dict()
+                and contract.get("forbidden_actions") == safety_contract()["forbidden_actions"]
+                and command == expected_command
+                and step.get("outputs") == [contract.get("output_path")]
             )
-        else:
-            if contract.get("writes_enabled") is not False:
+            if not safe_contract:
                 issues.append(
                     {
-                        "code": "contract-writes-enabled",
+                        "code": "unsafe-nowistay-rest-contract",
                         "request_id": request_id,
                         "step": name,
-                        "message": "read-only tool contract must have writes_enabled=false",
+                        "message": "Nowistay scheduler step must use the fixed read-only REST calendar contract",
                     }
                 )
-            if not contract.get("output_path"):
-                issues.append(
-                    {
-                        "code": "contract-output-missing",
-                        "request_id": request_id,
-                        "step": name,
-                        "message": "read-only tool contract must declare an output path",
-                    }
-                )
-        command = step.get("command")
-        if not command:
-            issues.append(
-                {
-                    "code": "missing-readonly-helper-command",
-                    "request_id": request_id,
-                    "step": name,
-                    "message": "read-only tool contract step must include a helper command for isolated cron fallback",
-                }
-            )
-        elif not isinstance(command, list) or len(command) < 2 or not Path(str(command[1])).is_absolute():
-            issues.append(
-                {
-                    "code": "relative-readonly-helper-command",
-                    "request_id": request_id,
-                    "step": name,
-                    "message": "read-only tool contract helper path must be absolute for isolated cron work directories",
-                }
-            )
     return issues
 
 
@@ -819,6 +939,13 @@ def require_text(value: Any, name: str) -> str:
     text = optional_text(value)
     if text is None:
         raise ValueError(f"{name} is required")
+    return text
+
+
+def require_env_name(value: Any, name: str) -> str:
+    text = require_text(value, name)
+    if not _ENV_NAME.fullmatch(text):
+        raise ValueError(f"{name} must be an environment variable name")
     return text
 
 

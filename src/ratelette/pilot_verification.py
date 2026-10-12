@@ -39,7 +39,9 @@ def _seal(value: Any):
 def _time(value: Any) -> datetime:
     if not isinstance(value, str):
         raise ValueError()
-    stamp = datetime.fromisoformat(value)
+    # Python 3.10's fromisoformat() does not accept the ISO 8601 UTC suffix.
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    stamp = datetime.fromisoformat(text)
     if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise ValueError()
     return stamp
@@ -57,9 +59,13 @@ def _money(value: Any) -> Decimal:
 def _state(state, *, provider, scope, currency, dispatch, receipt, now, after):
     code = provider + ("-after-invalid" if after else "-before-invalid")
     try:
+        expected_source = (
+            "nowistay-public-rest" if provider == "nowistay"
+            else "pricelabs-readonly"
+        )
         if (not isinstance(state, dict) or state.get("schema_version") != "ratelette." + provider + ".current_state/v1"
             or state.get("listing_id") != scope["listing_id"] or state.get("property_id") != scope["property_id"]
-            or state.get("source") != provider + "-readonly" or state.get("errors") != []):
+            or state.get("source") != expected_source or state.get("errors") != []):
             raise ValueError()
         if provider == "pricelabs" and (state.get("pms") != scope["pms"] or state.get("mode") != "read-only"
                                        or state.get("writes_enabled") is not False):
@@ -71,7 +77,7 @@ def _state(state, *, provider, scope, currency, dispatch, receipt, now, after):
             raise ValueError()
         row = items[0]
         if (row.get("listing_id") != scope["listing_id"] or row.get("stay_date") != scope["stay_date"]
-            or row.get("currency") != currency or row.get("source") != provider + "-readonly"
+            or row.get("currency") != currency or row.get("source") != expected_source
             or not isinstance(row.get("evidence_ref"), str) or not row["evidence_ref"].strip()):
             raise ValueError()
         if provider == "pricelabs" and row.get("pms") != scope["pms"]:

@@ -1,12 +1,7 @@
-import json
-import os
-import sys
-import tempfile
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
-from unittest.mock import patch
 
+from ratelette.connectors.nowistay import NowistayError
 from ratelette.connectors.pricelabs import PriceLabsError
 from ratelette.live_preflight_reader import GcpLivePreflightReader, LivePreflightReadError
 from ratelette.provider_preflight import check_provider_preflight
@@ -35,68 +30,69 @@ class RecordingPriceLabsClient:
         }
 
 
+class RecordingNowistayClient:
+    def __init__(self):
+        self.calls = []
+        self.mode = "ok"
+
+    def calendar(self, *, property_id, window):
+        self.calls.append((property_id, window.start, window.end))
+        if self.mode == "error":
+            raise NowistayError("private provider detail")
+        day = "2026-12-31" if self.mode == "wrong-date" else window.start
+        return {
+            "propertyId": int(property_id),
+            "from": window.start,
+            "to": window.end,
+            "currency": "EUR",
+            "days": [{
+                "date": day,
+                "availability": 1,
+                "rate": 180,
+                "minStay": 2,
+                "maxStay": 30,
+                "stopSell": False,
+                "closedToArrival": False,
+                "closedToDeparture": False,
+                "restricted": False,
+                "restrictionReasons": [],
+            }],
+        }
+
+    def calendar_receipts(self):
+        return [{
+            "method": "GET", "route": "/public/v1/properties/2776/calendar",
+            "query": {}, "status": 200, "started_at": "2026-12-01T00:00:00Z",
+            "completed_at": "2026-12-01T00:00:01Z", "response_sha256": "a" * 64,
+        }]
+
+
 class GcpLivePreflightReaderTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.repo_root = Path(self.temporary.name)
-        helper = self.repo_root / "scripts" / "openclaw-nowistay-readonly-call.mjs"
-        helper.parent.mkdir()
-        helper.write_text(
-            """import json
-import os
-import pathlib
-import sys
-
-assert sys.argv[1:3] == ["tool", "get_calendar_ari"]
-assert os.environ["RATELETTE_NOWISTAY_MCP_SERVER"] == "ratelette-nowistay-readonly"
-args = json.loads(sys.argv[3])
-assert args["start_date"] == args["end_date"]
-with (pathlib.Path.cwd() / "calls.jsonl").open("a") as log:
-    log.write(json.dumps(args) + "\\n")
-mode = os.environ.get("PREFLIGHT_TEST_MODE")
-if mode == "sleep":
-    import time
-    time.sleep(3)
-if mode == "error":
-    payload = {"isError": True, "content": [{"text": "private provider error"}]}
-elif mode == "wrong-date":
-    payload = {"days": [{"date": "2026-12-31", "price": "180", "currency": "EUR", "available": True}]}
-else:
-    payload = {"days": [{"date": args["start_date"], "price": "180", "currency": "EUR", "available": True}]}
-pathlib.Path(sys.argv[4]).write_text(json.dumps(payload))
-""",
-            encoding="utf-8",
-        )
-        self.client = RecordingPriceLabsClient()
+        self.pricelabs = RecordingPriceLabsClient()
+        self.nowistay = RecordingNowistayClient()
         self.reader = GcpLivePreflightReader(
-            pricelabs_client=self.client,
+            pricelabs_client=self.pricelabs,
+            nowistay_client=self.nowistay,
             listing_id="demo-listing",
             pms="channex",
             property_id="2776",
-            repo_root=self.repo_root,
-            node_binary=sys.executable,
         )
 
-    def test_exact_date_reads_feed_existing_live_preflight(self):
+    def test_exact_date_rest_reads_feed_existing_live_preflight(self):
         nowistay, pricelabs = self.reader.read_current_state(
             pms="channex", listing_id="demo-listing", exact_dates=DATES
         )
         self.assertEqual([row["stay_date"] for row in nowistay["items"]], DATES)
         self.assertEqual([row["stay_date"] for row in pricelabs["items"]], DATES)
         self.assertNotIn("snapshot", pricelabs)
-        self.assertEqual(self.client.calls, [("channex", "demo-listing", False, False)])
-        calls = [
-            json.loads(line)
-            for line in (self.repo_root / "calls.jsonl").read_text().splitlines()
-        ]
+        self.assertEqual(self.pricelabs.calls, [("channex", "demo-listing", False, False)])
         self.assertEqual(
-            calls,
-            [
-                {"property_id": 2776, "start_date": day, "end_date": day}
-                for day in DATES
-            ],
+            self.nowistay.calls,
+            [("2776", day, day) for day in DATES],
         )
+        self.assertEqual(nowistay["source"], "nowistay-public-rest")
+        self.assertEqual(nowistay["receipts"][0]["response_sha256"], "a" * 64)
         self.assertTrue(
             check_provider_preflight(
                 nowistay_state=nowistay,
@@ -118,58 +114,47 @@ pathlib.Path(sys.argv[4]).write_text(json.dumps(payload))
             ("demo-listing", "channex", [DATES[0], DATES[0]]),
             ("demo-listing", "channex", ["bad-date"]),
         ):
-            with self.subTest(listing=listing, pms=pms, dates=dates):
-                with self.assertRaises(LivePreflightReadError):
-                    self.reader.read_current_state(
-                        pms=pms, listing_id=listing, exact_dates=dates
-                    )
-        self.assertEqual(self.client.calls, [])
-        self.assertFalse((self.repo_root / "calls.jsonl").exists())
+            with self.subTest(listing=listing, pms=pms, dates=dates), self.assertRaises(LivePreflightReadError):
+                self.reader.read_current_state(pms=pms, listing_id=listing, exact_dates=dates)
+        self.assertEqual(self.pricelabs.calls, [])
+        self.assertEqual(self.nowistay.calls, [])
 
-    def test_nowistay_tool_error_and_wrong_date_fail_closed(self):
-        for mode in ("error", "wrong-date"):
-            with self.subTest(mode=mode), patch.dict(os.environ, {"PREFLIGHT_TEST_MODE": mode}):
-                with self.assertRaises(LivePreflightReadError) as failure:
-                    self.reader.read_current_state(
-                        pms="channex",
-                        listing_id="demo-listing",
-                        exact_dates=[DATES[0]],
-                    )
-                self.assertNotIn("private provider error", str(failure.exception))
-        self.assertEqual(self.client.calls, [])
-
-    def test_nowistay_timeout_blocks_price_read(self):
-        short_reader = GcpLivePreflightReader(
-            pricelabs_client=self.client,
-            listing_id="demo-listing",
-            pms="channex",
-            property_id="2776",
-            repo_root=self.repo_root,
-            node_binary=sys.executable,
-            timeout_seconds=0.05,
-        )
-        with patch.dict(os.environ, {"PREFLIGHT_TEST_MODE": "sleep"}):
-            with self.assertRaisesRegex(LivePreflightReadError, "timed out"):
-                short_reader.read_current_state(
-                    pms="channex",
+    def test_noncanonical_property_id_is_rejected_before_provider_calls(self):
+        for property_id in ("02776", "٠٢٧٧٦"):
+            with self.subTest(property_id=property_id), self.assertRaises(ValueError):
+                GcpLivePreflightReader(
+                    pricelabs_client=self.pricelabs,
+                    nowistay_client=self.nowistay,
                     listing_id="demo-listing",
-                    exact_dates=[DATES[0]],
+                    pms="channex",
+                    property_id=property_id,
                 )
-        self.assertEqual(self.client.calls, [])
+        self.assertEqual(self.pricelabs.calls, [])
+        self.assertEqual(self.nowistay.calls, [])
+
+    def test_nowistay_error_and_wrong_date_fail_closed_and_redacted(self):
+        for mode in ("error", "wrong-date"):
+            self.nowistay.mode = mode
+            with self.subTest(mode=mode), self.assertRaises(LivePreflightReadError) as failure:
+                self.reader.read_current_state(
+                    pms="channex", listing_id="demo-listing", exact_dates=[DATES[0]]
+                )
+            self.assertNotIn("private provider detail", str(failure.exception))
+        self.assertEqual(self.pricelabs.calls, [])
 
     def test_pricelabs_missing_date_fails_closed(self):
-        self.client.dates = [DATES[0]]
+        self.pricelabs.dates = [DATES[0]]
         with self.assertRaisesRegex(LivePreflightReadError, "PriceLabs exact-date"):
             self.reader.read_current_state(
                 pms="channex", listing_id="demo-listing", exact_dates=DATES
             )
-        self.assertEqual(len(self.client.calls), 1)
+        self.assertEqual(len(self.pricelabs.calls), 1)
 
     def test_pricelabs_provider_error_is_redacted(self):
         def fail_snapshot(**kwargs):
             raise PriceLabsError("private provider response")
 
-        self.client.snapshot = fail_snapshot
+        self.pricelabs.snapshot = fail_snapshot
         with self.assertRaises(LivePreflightReadError) as failure:
             self.reader.read_current_state(
                 pms="channex", listing_id="demo-listing", exact_dates=[DATES[0]]

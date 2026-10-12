@@ -126,7 +126,7 @@ class StorageTests(unittest.TestCase):
             stay_date="2026-12-24",
             currency="EUR",
             price="250",
-            source="nowistay-export",
+            source="nowistay-input",
             evidence_ref="nowistay:1",
             observed_at="2026-06-22T10:00:00Z",
         )
@@ -144,7 +144,7 @@ class StorageTests(unittest.TestCase):
         )
 
         self.assertEqual(len(records), 1)
-        self.assertEqual(latest.source, "nowistay-export")
+        self.assertEqual(latest.source, "nowistay-input")
         self.assertEqual(latest.evidence_ref, "nowistay:1")
         self.assertEqual(latest.plan_id, "plan-2")
 

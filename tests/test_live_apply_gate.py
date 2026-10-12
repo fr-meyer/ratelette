@@ -12,6 +12,10 @@ from ratelette.live_apply_gate import (
     LIVE_APPLY_GATE_SCHEMA,
     write_live_apply_gate_report,
 )
+from ratelette.provider_contracts import (
+    NOWISTAY_REFRESH_CONTRACT,
+    PRICELABS_REFRESH_CONTRACT,
+)
 
 
 PLAN = {
@@ -108,14 +112,18 @@ class LiveApplyGateTests(unittest.TestCase):
                 {
                     "schema_version": "ratelette.nowistay.current_state/v1",
                     "listing_id": "demo-listing",
-                    "source": "nowistay-readonly",
+                    "source": "nowistay-public-rest",
                     "observed_at": "2026-06-22T10:00:00Z",
+                    "mode": "read-only",
+                    "writes_enabled": False,
+                    "provider_writes_enabled": False,
+                    "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
                     "errors": [],
                     "items": [
                         {
                             "listing_id": "demo-listing",
                             "stay_date": "2026-12-24",
-                            "source": "nowistay-readonly",
+                            "source": "nowistay-public-rest",
                             "observed_at": "2026-06-22T10:00:00Z",
                             "currency": "EUR",
                             "price": "250",
@@ -136,7 +144,8 @@ class LiveApplyGateTests(unittest.TestCase):
                     "source": "pricelabs-readonly",
                     "mode": "read-only",
                     "writes_enabled": False,
-                    "provider_contract": {"writes_enabled": False},
+                    "provider_writes_enabled": False,
+                    "provider_contract": PRICELABS_REFRESH_CONTRACT.as_dict(),
                     "observed_at": "2026-06-22T10:00:00Z",
                     "errors": [],
                     "items": [

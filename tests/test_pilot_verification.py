@@ -16,10 +16,11 @@ NOW = datetime(2026, 9, 27, 10, 1, tzinfo=timezone.utc)
 
 
 def state(provider, stamp, price):
+    source = "nowistay-public-rest" if provider == "nowistay" else "pricelabs-readonly"
     row = {"listing_id": "demo-listing", "stay_date": "2026-11-21", "currency": "EUR",
-           "price": price, "source": provider + "-readonly", "evidence_ref": "private/snapshot.json", "observed_at": stamp}
+           "price": price, "source": source, "evidence_ref": "private/snapshot.json", "observed_at": stamp}
     data = {"schema_version": "ratelette." + provider + ".current_state/v1", "listing_id": "demo-listing",
-            "property_id": "2776", "source": provider + "-readonly", "observed_at": stamp, "errors": [], "items": [row]}
+            "property_id": "2776", "source": source, "observed_at": stamp, "errors": [], "items": [row]}
     if provider == "pricelabs":
         data.update(pms="demo-pms", mode="read-only", writes_enabled=False);row["pms"] = "demo-pms"
     else:

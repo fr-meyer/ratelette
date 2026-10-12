@@ -1,114 +1,115 @@
 import unittest
 
-from ratelette.connectors.nowistay import NowistayClient, NowistayError
+from ratelette.connectors.nowistay import DateWindow
 from ratelette.nowistay_live import (
     NOWISTAY_LIVE_SNAPSHOT_SCHEMA,
-    NowistayReadOnlyToolTransport,
     fetch_nowistay_live_refresh,
 )
 
 
-class NowistayLiveTests(unittest.TestCase):
-    def test_live_refresh_uses_only_named_read_only_tools(self):
-        tool_calls = []
+class RecordingNowistayRestClient:
+    def __init__(self):
+        self.calls = []
 
-        def tool(name, payload):
-            def _call(params):
-                tool_calls.append({"tool": name, "params": params})
-                return payload
+    def calendar(self, *, property_id, window):
+        self.calls.append((property_id, window))
+        return {
+            "propertyId": int(property_id),
+            "from": window.start,
+            "to": window.end,
+            "currency": "EUR",
+            "days": [
+                {
+                    "date": "2026-12-01",
+                    "availability": 1,
+                    "rate": 180,
+                    "minStay": 2,
+                    "maxStay": 30,
+                    "stopSell": False,
+                    "closedToArrival": False,
+                    "closedToDeparture": False,
+                    "restricted": False,
+                    "restrictionReasons": [],
+                }
+            ],
+        }
 
-            return _call
-
-        transport = NowistayReadOnlyToolTransport(
+    def calendar_receipts(self):
+        return [
             {
-                "nowistay__get_property": tool("nowistay__get_property", {"id": "demo-property"}),
-                "nowistay__get_calendar_ari": tool(
-                    "nowistay__get_calendar_ari",
-                    {
-                        "days": [
-                            {
-                                "date": "2026-12-01",
-                                "rate": 180,
-                                "currency": "EUR",
-                                "available": True,
-                            }
-                        ]
-                    },
-                ),
-                "nowistay__list_bookings": tool("nowistay__list_bookings", []),
+                "method": "GET",
+                "route": "/public/v1/properties/2776/calendar",
+                "query": {"from": "2026-12-01", "to": "2026-12-01"},
+                "status": 200,
+                "response_sha256": "a" * 64,
+                "started_at": "2026-06-22T10:00:00+00:00",
+                "completed_at": "2026-06-22T10:00:01+00:00",
             }
-        )
-        client = NowistayClient(transport)
+        ]
+
+
+class NowistayLiveTests(unittest.TestCase):
+    def test_live_refresh_uses_only_calendar_rest_operation(self):
+        client = RecordingNowistayRestClient()
 
         result = fetch_nowistay_live_refresh(
             client,
-            property_id="demo-property",
+            property_id="2776",
             listing_id="demo-listing",
             start="2026-12-01",
-            end="2026-12-31",
+            end="2026-12-01",
             observed_at="2026-06-22T10:00:00Z",
         )
 
         self.assertTrue(result.ok)
+        self.assertEqual(client.calls, [("2776", DateWindow("2026-12-01", "2026-12-01"))])
         payload = result.as_dict(include_snapshot=False)
         self.assertEqual(payload["schema_version"], NOWISTAY_LIVE_SNAPSHOT_SCHEMA)
         self.assertFalse(payload["writes_enabled"])
         self.assertNotIn("snapshot", payload)
+        self.assertEqual(payload["asserted_operations"], ["calendar.get"])
+        self.assertEqual(payload["provider_contract"]["transport"], "https-rest")
         self.assertEqual(payload["current_state"]["summary"]["current_prices"], 1)
-        self.assertEqual(
-            [call["tool"] for call in transport.calls],
-            [
-                "nowistay__get_property",
-                "nowistay__get_calendar_ari",
-                "nowistay__get_calendar_ari",
-                "nowistay__list_bookings",
-            ],
-        )
-        self.assertEqual(
-            [call["tool"] for call in tool_calls],
-            [
-                "nowistay__get_property",
-                "nowistay__get_calendar_ari",
-                "nowistay__get_calendar_ari",
-                "nowistay__list_bookings",
-            ],
-        )
+        self.assertEqual(payload["current_state"]["items"][0]["min_stay"], 2)
+        self.assertTrue(payload["current_state"]["items"][0]["available"])
+        self.assertEqual(payload["receipts"][0]["response_sha256"], "a" * 64)
 
-    def test_unmapped_operation_has_no_generic_fallback(self):
-        transport = NowistayReadOnlyToolTransport({})
+    def test_live_refresh_marks_restricted_calendar_rows_unavailable(self):
+        client = RecordingNowistayRestClient()
+        original = client.calendar
 
-        with self.assertRaises(NowistayError):
-            transport.call("channel_settings.get", {"property_id": "demo-property"})
+        def restricted(**kwargs):
+            payload = original(**kwargs)
+            payload["days"][0]["restricted"] = True
+            payload["days"][0]["restrictionReasons"] = [
+                {"code": "cut_off", "scope": "checkIn", "value": 1}
+            ]
+            return payload
 
-    def test_missing_named_tool_fails_closed(self):
-        transport = NowistayReadOnlyToolTransport({"nowistay__get_property": lambda params: {}})
-
-        with self.assertRaises(NowistayError):
-            transport.call("calendar.get", {"property_id": "demo-property", "start": "2026-12-01", "end": "2026-12-31"})
-
-    def test_refresh_can_skip_reservation_probe(self):
-        transport = NowistayReadOnlyToolTransport(
-            {
-                "nowistay__get_property": lambda params: {"id": params["property_id"]},
-                "nowistay__get_calendar_ari": lambda params: {
-                    "days": [{"date": "2026-12-01", "price": "180"}]
-                },
-            }
-        )
-        client = NowistayClient(transport)
-
+        client.calendar = restricted
         result = fetch_nowistay_live_refresh(
             client,
-            property_id="demo-property",
+            property_id="2776",
             listing_id="demo-listing",
             start="2026-12-01",
-            end="2026-12-31",
+            end="2026-12-01",
             observed_at="2026-06-22T10:00:00Z",
-            include_reservations=False,
         )
-
         self.assertTrue(result.ok)
-        self.assertEqual(result.asserted_operations, ["property.get", "calendar.get", "rates.get"])
+        self.assertFalse(result.current_state.items[0].available)
+
+    def test_live_refresh_rejects_invalid_window_before_provider_call(self):
+        client = RecordingNowistayRestClient()
+        with self.assertRaises(ValueError):
+            fetch_nowistay_live_refresh(
+                client,
+                property_id="2776",
+                listing_id="demo-listing",
+                start="2026-12-02",
+                end="2026-12-01",
+                observed_at="2026-06-22T10:00:00Z",
+            )
+        self.assertEqual(client.calls, [])
 
 
 if __name__ == "__main__":

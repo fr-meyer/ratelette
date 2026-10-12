@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -56,7 +57,9 @@ from ratelette.live_apply_gate import (
     render_live_apply_gate_text,
     write_live_apply_gate_report,
 )
-from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
+from ratelette.connectors.nowistay import NowistayClient, NowistayCredentials, NowistayError
+from ratelette.nowistay_live import fetch_nowistay_live_refresh
+from ratelette.nowistay_refresh import normalize_nowistay_input_file, render_current_prices_csv
 from ratelette.openclaw_auth import (
     DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
     DEFAULT_OPENCLAW_CONFIG_PATH,
@@ -210,8 +213,33 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if command == "snapshot":
             command_parser.add_argument(
-                "--nowistay-export",
-                help="Path to a private Nowistay read-only JSON export to normalize.",
+                "--nowistay-input",
+                help="Path to private local Nowistay calendar JSON input to normalize.",
+            )
+            command_parser.add_argument(
+                "--nowistay-live",
+                action="store_true",
+                help="Call the read-only Nowistay Public REST calendar endpoint.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-id-env",
+                default="NOWISTAY_CLIENT_ID",
+                help="Environment variable containing the Nowistay client ID.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-secret-env",
+                default="NOWISTAY_CLIENT_SECRET",
+                help="Environment variable containing the Nowistay client secret.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-id-file",
+                default=env_value("NOWISTAY_CLIENT_ID_FILE"),
+                help="Private file containing the Nowistay client ID when its environment variable is absent.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-secret-file",
+                default=env_value("NOWISTAY_CLIENT_SECRET_FILE"),
+                help="Private file containing the Nowistay client secret when its environment variable is absent.",
             )
             command_parser.add_argument(
                 "--pricelabs-live",
@@ -871,6 +899,22 @@ def write_text_file(path: str | Path, text: str) -> Path:
     return output_path
 
 
+def write_new_private_text_file(path: str | Path, text: str) -> Path:
+    output_path = Path(path).expanduser().resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    file_descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(file_descriptor, "w", encoding="utf-8") as stream:
+            stream.write(text)
+    except BaseException:
+        try:
+            output_path.unlink()
+        except OSError:
+            pass
+        raise
+    return output_path
+
+
 def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(
@@ -962,19 +1006,19 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
     return 2
 
 
-def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+def run_snapshot_from_nowistay_input(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     missing = []
     if not args.listing:
         missing.append("--listing")
     if not args.observed_at:
         missing.append("--observed-at")
     if missing:
-        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-export\n")
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-input\n")
         return 2
 
     try:
-        result = normalize_nowistay_export_file(
-            args.nowistay_export,
+        result = normalize_nowistay_input_file(
+            args.nowistay_input,
             listing_id=args.listing,
             property_id=args.property_id,
             observed_at=args.observed_at,
@@ -986,7 +1030,7 @@ def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, 
         return 2
 
     if not result.ok:
-        stderr.write("ratelette snapshot: Nowistay export normalization failed\n")
+        stderr.write("ratelette snapshot: Nowistay input normalization failed\n")
         for error in result.errors:
             stderr.write(f"  row {error.index}: {error.message}\n")
         return 2
@@ -1014,6 +1058,160 @@ def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, 
     payload["outputs"] = outputs
     write_json(payload, stdout) if args.format == "json" else write_nowistay_snapshot_text(payload, stdout)
     return 0
+
+
+def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.listing:
+        missing.append("--listing")
+    if not args.property_id:
+        missing.append("--property-id")
+    if not args.start_date:
+        missing.append("--start-date")
+    if not args.end_date:
+        missing.append("--end-date")
+    if not args.observed_at:
+        missing.append("--observed-at")
+    if missing:
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-live\n")
+        return 2
+
+    client_id = resolve_private_value(
+        label="Nowistay client ID",
+        env_name=(args.nowistay_client_id_env or "").strip(),
+        file_path=(args.nowistay_client_id_file or "").strip(),
+        stderr=stderr,
+    )
+    client_secret = resolve_private_value(
+        label="Nowistay client secret",
+        env_name=(args.nowistay_client_secret_env or "").strip(),
+        file_path=(args.nowistay_client_secret_file or "").strip(),
+        stderr=stderr,
+    )
+    if client_id is None or client_secret is None:
+        return 2
+
+    try:
+        property_id = int(args.property_id)
+        client = NowistayClient(
+            NowistayCredentials(client_id=client_id, client_secret=client_secret),
+            allowed_property_ids={property_id},
+        )
+        result = fetch_nowistay_live_refresh(
+            client,
+            property_id=str(args.property_id),
+            listing_id=args.listing,
+            start=args.start_date,
+            end=args.end_date,
+            observed_at=args.observed_at,
+            default_currency=args.currency,
+            evidence_ref=args.evidence_ref or "nowistay-public-rest:calendar",
+        )
+    except (NowistayError, ValueError, TypeError) as exc:
+        stderr.write(f"ratelette snapshot: {exc}\n")
+        return 2
+
+    if not result.ok:
+        stderr.write("ratelette snapshot: Nowistay REST snapshot normalization failed\n")
+        for error in result.current_state.errors:
+            stderr.write(f"  row {error.index}: {error.message}\n")
+        return 2
+
+    state_payload = result.current_state.as_dict()
+    state_payload.update(
+        {
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "provider_contract": result.as_dict(include_snapshot=False)["provider_contract"],
+            "receipts": result.receipts,
+            "snapshot": result.snapshot,
+        }
+    )
+    outputs: dict[str, str | None] = {"current_prices": None, "state": None}
+    try:
+        if args.output_current_prices:
+            outputs["current_prices"] = str(
+                write_new_private_text_file(
+                    args.output_current_prices,
+                    render_current_prices_csv(result.current_state.current_prices),
+                )
+            )
+        if args.output_state:
+            outputs["state"] = str(
+                write_new_private_text_file(
+                    args.output_state,
+                    json.dumps(state_payload, indent=2, sort_keys=True) + "\n",
+                )
+            )
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
+        return 2
+
+    payload = result.current_state.as_dict()
+    payload.update(
+        {
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "receipts": result.receipts,
+            "outputs": outputs,
+        }
+    )
+    write_json(payload, stdout) if args.format == "json" else write_nowistay_snapshot_text(payload, stdout)
+    return 0
+
+
+def read_private_value_file(path: str | Path, *, max_bytes: int = 16_384) -> str:
+    """Read one owner-private regular file without following its final symlink."""
+    file_path = Path(path).expanduser()
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    descriptor = os.open(file_path, flags)
+    try:
+        before = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid()
+            or before.st_nlink != 1
+            or before.st_mode & 0o077
+            or before.st_size > max_bytes
+        ):
+            raise OSError("unsafe private credential file")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(max_bytes + 1)
+        after = os.fstat(descriptor)
+        if (
+            len(raw) > max_bytes
+            or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+            != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+        ):
+            raise OSError("unstable private credential file")
+    finally:
+        os.close(descriptor)
+    return raw.decode("utf-8", errors="strict").strip()
+
+
+def resolve_private_value(
+    *, label: str, env_name: str, file_path: str, stderr: TextIO
+) -> str | None:
+    if not env_name:
+        stderr.write(f"ratelette snapshot: {label} environment variable name is required\n")
+        return None
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    if file_path:
+        try:
+            value = read_private_value_file(file_path)
+        except (OSError, UnicodeError):
+            stderr.write(f"ratelette snapshot: could not read private {label} file\n")
+            return None
+        if value:
+            return value
+        stderr.write(f"ratelette snapshot: private {label} file is empty\n")
+        return None
+    stderr.write(f"ratelette snapshot: missing {label} env var: {env_name}\n")
+    return None
 
 
 def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
@@ -1699,17 +1897,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "snapshot":
         snapshot_modes = [
-            bool(args.nowistay_export),
+            bool(args.nowistay_input),
+            bool(args.nowistay_live),
             bool(args.pricelabs_live),
             bool(args.airbnb_capture_workflow),
         ]
         if sum(snapshot_modes) > 1:
             sys.stderr.write(
-                "ratelette snapshot: choose only one provider input: --nowistay-export, --pricelabs-live, or --airbnb-capture-workflow\n"
+                "ratelette snapshot: choose only one provider input: --nowistay-input, --nowistay-live, --pricelabs-live, or --airbnb-capture-workflow\n"
             )
             return 2
-        if args.nowistay_export:
-            return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
+        if args.nowistay_input:
+            return run_snapshot_from_nowistay_input(args, sys.stdout, sys.stderr)
+        if args.nowistay_live:
+            return run_snapshot_from_nowistay_live(args, sys.stdout, sys.stderr)
         if args.pricelabs_live:
             return run_snapshot_from_pricelabs_live(args, sys.stdout, sys.stderr)
         if args.airbnb_capture_workflow:

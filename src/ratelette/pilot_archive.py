@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_collection import (
-    NS_ENDPOINT, NOWISTAY_READONLY_SERVER, PL_ORIGIN, quote_path_part,
+    PL_ORIGIN, _assert_nowistay_receipts, quote_path_part,
 )
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError,
@@ -104,32 +104,20 @@ def _assert_collection_binding(
             raise ValueError()
         provenance = meta["provenance"]
         if (not isinstance(provenance, dict) or set(provenance) != {"pricelabs", "nowistay"}
-            or not isinstance(provenance["nowistay"], dict)
+            or not isinstance(provenance["nowistay"], list)
+            or len(provenance["nowistay"]) not in (1, 2)
             or not isinstance(provenance["pricelabs"], list)
             or len(provenance["pricelabs"]) != 3):
             raise ValueError()
         ns = provenance["nowistay"]
-        expected_params = {"property_id": int(expected_scope["property_id"]),
-                           "start_date": dates[0], "end_date": dates[0]}
-        expected_ns = {
-            "provider": "nowistay", "endpoint": NS_ENDPOINT,
-            "server": NOWISTAY_READONLY_SERVER, "tool": "get_calendar_ari",
-            "params": expected_params, "mode": "read-only",
-            "writes_enabled": False, "origin_policy": "pinned-mcp-configuration",
-        }
-        if (set(ns) != set(expected_ns) | {"started_at", "completed_at"}
-            or any(ns[key] != value for key, value in expected_ns.items())
-            or ns["writes_enabled"] is not False
-            or type(ns["params"]["property_id"]) is not int):
-            raise ValueError()
-        ns_started = _collection_time(ns["started_at"])
-        ns_completed = _collection_time(ns["completed_at"])
-        if not started <= ns_started <= ns_completed <= completed:
-            raise ValueError()
+        ns_completed = _assert_nowistay_receipts(
+            ns, property_id=expected_scope["property_id"], stay_date=dates[0],
+            started=started, completed=completed,
+        )
         source = {"pricelabs": sources["pricelabs-" + phase],
                   "nowistay": sources["nowistay-" + phase]}
-        # The MCP helper records route/scope, not an HTTP status or response hash.
-        # Its source body is independently bound by the collector snapshot digest.
+        # The REST receipts prove the fixed route and response hash without
+        # retaining credentials, tokens, authorization headers, or raw bytes.
         if meta["snapshot_hashes"]["nowistay"] != _collection_digest(source["nowistay"]):
             raise ValueError()
         states = {"pricelabs_state": normalized["pricelabs_" + phase],
