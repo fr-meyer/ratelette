@@ -14,6 +14,8 @@ from ratelette.cli import (
     write_new_private_text_file,
     write_new_private_text_files,
 )
+from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
+from ratelette.provider_preflight import check_provider_preflight
 
 
 class CliTests(unittest.TestCase):
@@ -505,13 +507,162 @@ class CliTests(unittest.TestCase):
             payload = json.loads(output)
             self.assertEqual(payload["schema_version"], "ratelette.pricelabs.current_state/v1")
             self.assertFalse(payload["writes_enabled"])
+            self.assertFalse(payload["provider_writes_enabled"])
             self.assertEqual(payload["summary"]["current_prices"], 1)
             self.assertNotIn("snapshot", payload)
             self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["summary"]["items"], 1)
+            self.assertFalse(state["provider_writes_enabled"])
             self.assertIn("snapshot", state)
             self.assertNotIn("super-secret", state_path.read_text(encoding="utf-8"))
+            preflight = check_provider_preflight(
+                nowistay_state={
+                    "schema_version": "ratelette.nowistay.current_state/v1",
+                    "listing_id": "demo-listing",
+                    "source": "nowistay-public-rest",
+                    "errors": [],
+                    "mode": "read-only",
+                    "writes_enabled": False,
+                    "provider_writes_enabled": False,
+                    "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
+                    "observed_at": "2026-06-22T10:00:00+00:00",
+                    "items": [{
+                        "listing_id": "demo-listing",
+                        "stay_date": "2026-12-01",
+                        "currency": "EUR",
+                        "price": "180",
+                        "available": True,
+                        "source": "nowistay-public-rest",
+                        "observed_at": "2026-06-22T10:00:00+00:00",
+                    }],
+                },
+                pricelabs_state=state,
+                listing_id="demo-listing",
+                pms="channex",
+                exact_dates=["2026-12-01"],
+                plan_currencies={"2026-12-01": "EUR"},
+                reference_date="2026-06-22",
+                max_evidence_age_days=0,
+            )
+            self.assertTrue(preflight["ready"], preflight["blocking_codes"])
+
+    def test_recurring_daily_provider_steps_execute_twice_and_preserve_first_run(self):
+        class FakePriceLabsClient:
+            def __init__(self, credentials, *, base_url, timeout=30.0):
+                pass
+
+            def snapshot(self, *, pms, listing_id, reason=False, include_neighborhood=False):
+                return {
+                    "schema_version": "ratelette.pricelabs.snapshot/v1",
+                    "listing": {"pms": pms, "id": listing_id},
+                    "listing_prices": {
+                        "prices": [{"date": "2026-12-01", "price": 180, "currency": "EUR"}]
+                    },
+                }
+
+        class FakeNowistayClient:
+            def __init__(self, credentials, *, allowed_property_ids):
+                self.receipts = []
+
+            def calendar(self, *, property_id, window):
+                self.receipts.append({
+                    "method": "GET",
+                    "route": "/public/v1/properties/987654/calendar",
+                    "query": {"from": window.start, "to": window.end},
+                    "status": 200,
+                    "started_at": "2026-06-22T10:00:00+00:00",
+                    "completed_at": "2026-06-22T10:00:01+00:00",
+                    "response_sha256": "a" * 64,
+                })
+                return {
+                    "propertyId": int(property_id),
+                    "from": window.start,
+                    "to": window.end,
+                    "currency": "EUR",
+                    "days": [{
+                        "date": window.start,
+                        "availability": 1,
+                        "rate": 180,
+                        "minStay": 2,
+                        "maxStay": 30,
+                        "stopSell": False,
+                        "closedToArrival": False,
+                        "closedToDeparture": False,
+                        "restricted": False,
+                        "restrictionReasons": [],
+                    }],
+                }
+
+            def calendar_receipts(self):
+                return list(self.receipts)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_root = root / "daily-sync-monitor"
+            archive_root = root / "daily-sync-monitor-history"
+            current_prices = run_root / "current-prices-pricelabs.csv"
+            pricelabs_state = run_root / "pricelabs-state.json"
+            pricelabs_command = (
+                "snapshot",
+                "--listing", "demo-listing",
+                "--pricelabs-live",
+                "--pms", "channex",
+                "--observed-at", "2026-06-22T10:00:00Z",
+                "--pricelabs-api-key-env", "RATELETTE_TEST_PRICELABS_KEY",
+                "--output-current-prices", str(current_prices),
+                "--output-state", str(pricelabs_state),
+                "--recurring-run-root", str(run_root),
+                "--recurring-run-archive-root", str(archive_root),
+                "--format", "json",
+            )
+            nowistay_command = (
+                "snapshot",
+                "--nowistay-live",
+                "--listing", "demo-listing",
+                "--property-id", "987654",
+                "--start-date", "2026-12-01",
+                "--end-date", "2026-12-01",
+                "--nowistay-client-id-env", "RATELETTE_TEST_NOWISTAY_ID",
+                "--nowistay-client-secret-env", "RATELETTE_TEST_NOWISTAY_SECRET",
+                "--output-state", str(run_root / "nowistay-state.json"),
+                "--format", "json",
+            )
+            with patch.dict(os.environ, {
+                "RATELETTE_TEST_PRICELABS_KEY": "super-secret",
+                "RATELETTE_TEST_NOWISTAY_ID": "client-id",
+                "RATELETTE_TEST_NOWISTAY_SECRET": "client-secret",
+            }), patch(
+                "ratelette.cli.PriceLabsClient",
+                FakePriceLabsClient,
+            ), patch(
+                "ratelette.cli.NowistayClient",
+                FakeNowistayClient,
+            ):
+                first_code, _first_output = self.run_cli(*pricelabs_command)
+                self.assertEqual(first_code, 0)
+                first_nowistay_code, _first_nowistay_output = self.run_cli(*nowistay_command)
+                self.assertEqual(first_nowistay_code, 0)
+                check_sync = run_root / "check-sync"
+                check_sync.mkdir()
+                (check_sync / "sync-check-summary.json").write_text("first-check", encoding="utf-8")
+
+                second_code, _second_output = self.run_cli(*pricelabs_command)
+                second_nowistay_code, _second_nowistay_output = self.run_cli(*nowistay_command)
+
+            self.assertEqual(second_code, 0)
+            self.assertEqual(second_nowistay_code, 0)
+            archived_runs = list(archive_root.iterdir())
+            self.assertEqual(len(archived_runs), 1)
+            self.assertTrue((archived_runs[0] / "nowistay-state.json").is_file())
+            self.assertEqual(
+                (archived_runs[0] / "check-sync" / "sync-check-summary.json").read_text(
+                    encoding="utf-8"
+                ),
+                "first-check",
+            )
+            self.assertTrue(pricelabs_state.is_file())
+            self.assertTrue((run_root / "nowistay-state.json").is_file())
 
     def test_operator_six_month_review_writes_approval_package(self):
         with tempfile.TemporaryDirectory() as tmp:
