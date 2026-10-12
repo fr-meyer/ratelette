@@ -928,14 +928,11 @@ def write_new_private_text_file(path: str | Path, text: str) -> Path:
     return output_path
 
 
-def write_new_private_text_files(
-    pending: list[tuple[str | Path, str]],
-) -> list[Path]:
-    """Create a set of private outputs atomically from the caller's perspective."""
+def validate_new_private_output_paths(paths: list[str | Path]) -> list[Path]:
+    """Reject collisions before any live provider request; creation still uses O_EXCL."""
     prepared: list[Path] = []
-    for path, _text in pending:
+    for path in paths:
         output_path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
-        output_path.parent.mkdir(parents=True, exist_ok=True)
         if output_path in prepared:
             raise OSError("duplicate private output path")
         try:
@@ -945,6 +942,16 @@ def write_new_private_text_files(
         else:
             raise FileExistsError("private output already exists")
         prepared.append(output_path)
+    return prepared
+
+
+def write_new_private_text_files(
+    pending: list[tuple[str | Path, str]],
+) -> list[Path]:
+    """Create a set of private outputs atomically from the caller's perspective."""
+    prepared = validate_new_private_output_paths([path for path, _text in pending])
+    for output_path in prepared:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
 
     created: list[Path] = []
     try:
@@ -1122,6 +1129,14 @@ def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, st
         missing.append("--end-date")
     if missing:
         stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-live\n")
+        return 2
+
+    try:
+        validate_new_private_output_paths([
+            path for path in (args.output_current_prices, args.output_state) if path
+        ])
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
         return 2
 
     client_id = resolve_private_value(

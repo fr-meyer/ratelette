@@ -45,6 +45,7 @@ def build_pilot_recovery_assessment(
     pricelabs_before: dict[str, Any], nowistay_before: dict[str, Any],
     pricelabs_after: dict[str, Any], nowistay_after: dict[str, Any],
     override_before: dict[str, Any], override_after: dict[str, Any],
+    nowistay_sources: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Recompute readback checks and prepare at most a separately reviewed candidate.
 
@@ -88,7 +89,9 @@ def build_pilot_recovery_assessment(
             raise _Blocked("approved-rollback-scope-mismatch")
         inputs = {key: evidence[key] for key in originals if key != "override_before"}
         verification = build_pilot_readback_report(journal=journal, handle=handle,
-                                                  approved_plan=approved_plan, **inputs)
+                                                  approved_plan=approved_plan,
+                                                  nowistay_sources=nowistay_sources,
+                                                  **inputs)
         report["verification_status"] = verification["status"]
         report["verification_blocking_codes"] = verification["blocking_codes"]
         matched = verification["status"] == "after-state-matched"
