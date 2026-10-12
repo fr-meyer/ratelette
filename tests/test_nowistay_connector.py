@@ -128,11 +128,12 @@ def token_response(payload=None, **kwargs):
     )
 
 
-def calendar_response(payload=None, day=DAY, **kwargs):
+def calendar_response(payload=None, day=DAY, end_day=None, **kwargs):
+    end_day = end_day or day
     url = (
         NOWISTAY_ORIGIN
         + "/public/v1/properties/2776/calendar?"
-        + urllib.parse.urlencode({"from": day, "to": day})
+        + urllib.parse.urlencode({"from": day, "to": end_day})
     )
     return FakeResponse(payload or calendar_payload(day), url=url, **kwargs)
 
@@ -229,6 +230,7 @@ class NowistayConnectorTests(unittest.TestCase):
         invalid = (
             token_payload(scope="properties.read"),
             token_payload(scope="calendar.read properties.read"),
+            {key: value for key, value in token_payload().items() if key != "token_type"},
             token_payload(access_token="private-token\nheader-injection"),
             token_payload(access_token="x" * 16_385),
             token_payload(resource="https://example.invalid/public/v1"),
@@ -418,6 +420,32 @@ class NowistayConnectorTests(unittest.TestCase):
                 client, _ = self.client([token_response(), calendar_response(payload)])
                 with self.assertRaises(NowistayError):
                     client.calendar(property_id=2776, window=DateWindow(DAY, DAY))
+
+    def test_calendar_requires_complete_ordered_multi_day_coverage(self):
+        end_day = "2026-12-02"
+        complete = calendar_payload()
+        complete["to"] = end_day
+        second = dict(complete["days"][0])
+        second["date"] = end_day
+        complete["days"] = [complete["days"][0], second]
+        client, _ = self.client([
+            token_response(),
+            calendar_response(complete, day=DAY, end_day=end_day),
+        ])
+        result = client.calendar(
+            property_id=2776,
+            window=DateWindow(DAY, end_day),
+        )
+        self.assertEqual([row["date"] for row in result["days"]], [DAY, end_day])
+
+        partial = calendar_payload()
+        partial["to"] = end_day
+        client, _ = self.client([
+            token_response(),
+            calendar_response(partial, day=DAY, end_day=end_day),
+        ])
+        with self.assertRaisesRegex(NowistayError, "incomplete date coverage"):
+            client.calendar(property_id=2776, window=DateWindow(DAY, end_day))
 
     def test_oversized_response_fails_closed(self):
         client, _ = self.client([

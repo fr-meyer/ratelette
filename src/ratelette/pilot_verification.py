@@ -19,6 +19,7 @@ OVERRIDE_SCHEMA = "ratelette.pricelabs.override_readback/v1"
 MAX_AFTER_AGE = timedelta(minutes=5)
 MAX_BEFORE_AGE = timedelta(minutes=10)
 _MAX_EVIDENCE_BYTES = 2_000_000
+_NOWISTAY_SOURCES = frozenset({"nowistay-public-rest", "nowistay-readonly"})
 
 
 class _Blocked(ValueError):
@@ -56,13 +57,16 @@ def _money(value: Any) -> Decimal:
     return amount
 
 
-def _state(state, *, provider, scope, currency, dispatch, receipt, now, after):
+def _state(
+    state, *, provider, scope, currency, dispatch, receipt, now, after,
+    expected_source=None,
+):
     code = provider + ("-after-invalid" if after else "-before-invalid")
     try:
-        expected_source = (
-            "nowistay-public-rest" if provider == "nowistay"
-            else "pricelabs-readonly"
-        )
+        if provider == "pricelabs":
+            expected_source = "pricelabs-readonly"
+        elif expected_source not in _NOWISTAY_SOURCES:
+            raise ValueError()
         if (not isinstance(state, dict) or state.get("schema_version") != "ratelette." + provider + ".current_state/v1"
             or state.get("listing_id") != scope["listing_id"] or state.get("property_id") != scope["property_id"]
             or state.get("source") != expected_source or state.get("errors") != []):
@@ -190,6 +194,7 @@ def build_pilot_readback_report(
     *, journal: PilotExecutionJournal, handle: PilotExecutionHandle, approved_plan: dict[str, Any],
     pricelabs_before: dict[str, Any], nowistay_before: dict[str, Any],
     pricelabs_after: dict[str, Any], nowistay_after: dict[str, Any], override_after: dict[str, Any],
+    nowistay_sources: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Read the sealed journal and compare trusted, already collected evidence.
 
@@ -206,6 +211,17 @@ def build_pilot_readback_report(
     try:
         if type(journal) is not PilotExecutionJournal or type(handle) is not PilotExecutionHandle:
             raise _Blocked("journal-invalid")
+        if nowistay_sources is None:
+            nowistay_sources = {
+                "before": "nowistay-public-rest",
+                "after": "nowistay-public-rest",
+            }
+        if (
+            not isinstance(nowistay_sources, dict)
+            or set(nowistay_sources) != {"before", "after"}
+            or any(source not in _NOWISTAY_SOURCES for source in nowistay_sources.values())
+        ):
+            raise _Blocked("nowistay-source-contract-invalid")
         try:
             saved = journal.inspect(handle)
         except PilotJournalError:
@@ -243,7 +259,9 @@ def build_pilot_readback_report(
             for after in (False, True):
                 key = provider + ("-after" if after else "-before")
                 rows[key], top_at, row_at = _state(evidence[key], provider=provider, scope=scope, currency=currency,
-                    dispatch=dispatch, receipt=receipt, now=now, after=after)
+                    dispatch=dispatch, receipt=receipt, now=now, after=after,
+                    expected_source=(nowistay_sources["after" if after else "before"]
+                                     if provider == "nowistay" else None))
                 times[key] = (top_at, row_at)
         before, after = rows["nowistay-before"], rows["nowistay-after"]
         if before["available"] is not True:

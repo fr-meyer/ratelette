@@ -57,6 +57,19 @@ _LEGACY_NOWISTAY_ENDPOINT = f"https://api.nowistay.com/{_LEGACY_BRIDGE_NAME}"
 _LEGACY_NOWISTAY_SERVER = "ratelette-nowistay-readonly"
 
 
+def _nowistay_sources(collection_records: dict[str, Any] | None) -> dict[str, str] | None:
+    if collection_records is None:
+        return None
+    return {
+        phase: (
+            "nowistay-readonly"
+            if collection_records[phase]["schema_version"] == LEGACY_COLLECTION_SCHEMA
+            else "nowistay-public-rest"
+        )
+        for phase in ("before", "after")
+    }
+
+
 def _collection_digest(value: Any) -> str:
     # The collector uses ensure_ascii=False; the journal/archive JSON does not.
     data = json.dumps(value, sort_keys=True, separators=(",", ":"),
@@ -403,9 +416,18 @@ class PilotEvidenceArchive:
                                            inputs["approved_plan"], saved)
             except (KeyError, TypeError, ValueError, IndexError, OverflowError, RecursionError):
                 raise PilotArchiveError("collection-binding-invalid") from None
+        expected_nowistay_sources = _nowistay_sources(collection_records)
         verification_inputs = {key: value for key, value in inputs.items() if key != "override_before"}
-        verification = build_pilot_readback_report(journal=journal, handle=handle, **verification_inputs)
-        recovery = build_pilot_recovery_assessment(journal=journal, handle=handle, **inputs)
+        verification = build_pilot_readback_report(
+            journal=journal, handle=handle,
+            nowistay_sources=expected_nowistay_sources,
+            **verification_inputs,
+        )
+        recovery = build_pilot_recovery_assessment(
+            journal=journal, handle=handle,
+            nowistay_sources=expected_nowistay_sources,
+            **inputs,
+        )
         # Reports are derived here; caller-supplied certification is never accepted.
         record = _freeze({
             "schema_version": SCHEMA, "mode": "evidence-only",

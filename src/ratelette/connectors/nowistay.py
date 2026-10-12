@@ -371,7 +371,7 @@ def validate_token_response(
 ) -> dict[str, Any]:
     _reject_extensions(payload, _TOKEN_KEYS, "Nowistay token response")
     access_token = payload.get("access_token")
-    token_type = payload.get("token_type", "Bearer")
+    token_type = payload.get("token_type")
     expires_in = payload.get("expires_in")
     scope = payload.get("scope")
     resource = payload.get("resource")

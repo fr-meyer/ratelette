@@ -14,15 +14,29 @@ class RecordingNowistayRestClient:
 
     def calendar(self, *, property_id, window):
         self.calls.append((property_id, window))
+        call_number = len(self.calls)
+        if call_number == 1:
+            self.receipts.append(
+                {
+                    "method": "POST",
+                    "route": "/public/oauth/token",
+                    "query": {},
+                    "status": 200,
+                    "response_sha256": "0" * 64,
+                    "started_at": "2026-06-22T10:00:00+00:00",
+                    "completed_at": "2026-06-22T10:00:01+00:00",
+                }
+            )
+        suffix = str(call_number)
         self.receipts.append(
             {
                 "method": "GET",
-                "route": "/public/v1/properties/2776/calendar",
+                "route": f"/public/v1/properties/{property_id}/calendar",
                 "query": {"from": window.start, "to": window.end},
                 "status": 200,
-                "response_sha256": "a" * 64,
-                "started_at": "2026-06-22T10:00:00+00:00",
-                "completed_at": "2026-06-22T10:00:01+00:00",
+                "response_sha256": ("a" if call_number == 1 else "b") * 64,
+                "started_at": f"2026-06-22T10:00:0{suffix}+00:00",
+                "completed_at": f"2026-06-22T10:00:0{call_number + 1}+00:00",
             }
         )
         return {
@@ -32,7 +46,7 @@ class RecordingNowistayRestClient:
             "currency": "EUR",
             "days": [
                 {
-                    "date": "2026-12-01",
+                    "date": window.start,
                     "availability": 1,
                     "rate": 180,
                     "minStay": 2,
@@ -62,11 +76,12 @@ class NowistayLiveTests(unittest.TestCase):
             end="2026-12-01",
         )
 
-        self.assertEqual(result.observed_at.isoformat(), "2026-06-22T10:00:01+00:00")
+        self.assertEqual(result.observed_at.isoformat(), "2026-06-22T10:00:02+00:00")
         self.assertEqual(
             result.current_state.items[0].observed_at,
-            "2026-06-22T10:00:01+00:00",
+            "2026-06-22T10:00:02+00:00",
         )
+        self.assertEqual([row["method"] for row in result.receipts], ["GET"])
 
     def test_live_refresh_uses_only_calendar_rest_operation(self):
         client = RecordingNowistayRestClient()
@@ -87,7 +102,7 @@ class NowistayLiveTests(unittest.TestCase):
         self.assertNotIn("snapshot", payload)
         self.assertEqual(payload["asserted_operations"], ["calendar.get"])
         self.assertEqual(payload["provider_contract"]["transport"], "https-rest")
-        self.assertEqual(payload["observed_at"], "2026-06-22T10:00:01+00:00")
+        self.assertEqual(payload["observed_at"], "2026-06-22T10:00:02+00:00")
         self.assertEqual(payload["current_state"]["summary"]["current_prices"], 1)
         self.assertEqual(payload["current_state"]["items"][0]["min_stay"], 2)
         self.assertTrue(payload["current_state"]["items"][0]["available"])
@@ -104,14 +119,28 @@ class NowistayLiveTests(unittest.TestCase):
         )
         second = fetch_nowistay_live_refresh(
             client,
-            property_id="2776",
+            property_id="2777",
             listing_id="demo-listing",
-            start="2026-12-01",
-            end="2026-12-01",
+            start="2026-12-02",
+            end="2026-12-02",
         )
-        self.assertEqual(len(client.calendar_receipts()), 2)
+        self.assertEqual(len(client.calendar_receipts()), 3)
         self.assertEqual(len(first.receipts), 1)
         self.assertEqual(len(second.receipts), 1)
+        self.assertEqual(first.receipts[0]["method"], "GET")
+        self.assertEqual(second.receipts[0]["method"], "GET")
+        self.assertEqual(first.receipts[0]["response_sha256"], "a" * 64)
+        self.assertEqual(second.receipts[0]["response_sha256"], "b" * 64)
+        self.assertEqual(
+            second.receipts[0]["route"],
+            "/public/v1/properties/2777/calendar",
+        )
+        self.assertEqual(
+            second.receipts[0]["query"],
+            {"from": "2026-12-02", "to": "2026-12-02"},
+        )
+        self.assertEqual(first.observed_at.isoformat(), "2026-06-22T10:00:02+00:00")
+        self.assertEqual(second.observed_at.isoformat(), "2026-06-22T10:00:03+00:00")
 
     def test_live_refresh_marks_restricted_calendar_rows_unavailable(self):
         client = RecordingNowistayRestClient()

@@ -303,28 +303,49 @@ class CliTests(unittest.TestCase):
             )
             self.assertNotIn(str(link), stderr.getvalue())
 
-    def test_snapshot_nowistay_live_requires_scope_credentials_and_refuses_overwrite(self):
+    def test_snapshot_nowistay_live_requires_scope_and_credentials(self):
         code, _output, stderr = self.run_cli_with_stderr("snapshot", "--nowistay-live")
         self.assertEqual(code, 2)
         for option in ("--listing", "--property-id", "--start-date", "--end-date"):
             self.assertIn(option, stderr)
 
+        with patch.dict(os.environ, {}, clear=True):
+            code, _output, stderr = self.run_cli_with_stderr(
+                "snapshot", "--nowistay-live",
+                "--listing", "demo-listing", "--property-id", "2776",
+                "--start-date", "2026-12-01", "--end-date", "2026-12-01",
+                "--nowistay-client-id-env", "MISSING_ID",
+                "--nowistay-client-secret-env", "MISSING_SECRET",
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("missing Nowistay client ID env var", stderr)
+        self.assertIn("missing Nowistay client secret env var", stderr)
+
+    def test_snapshot_nowistay_live_refuses_existing_output_before_provider_request(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "state.json"
             state_path.write_text("preserve", encoding="utf-8")
-            with patch.dict(os.environ, {}, clear=True):
+            with patch.dict(
+                os.environ,
+                {
+                    "RATELETTE_TEST_NOWISTAY_ID": "client-id",
+                    "RATELETTE_TEST_NOWISTAY_SECRET": "client-secret",
+                },
+                clear=True,
+            ), patch(
+                "ratelette.cli.NowistayClient",
+                side_effect=AssertionError("provider request must not start"),
+            ):
                 code, _output, stderr = self.run_cli_with_stderr(
                     "snapshot", "--nowistay-live",
                     "--listing", "demo-listing", "--property-id", "2776",
                     "--start-date", "2026-12-01", "--end-date", "2026-12-01",
-                    "--observed-at", "2026-06-22T10:00:00Z",
-                    "--nowistay-client-id-env", "MISSING_ID",
-                    "--nowistay-client-secret-env", "MISSING_SECRET",
+                    "--nowistay-client-id-env", "RATELETTE_TEST_NOWISTAY_ID",
+                    "--nowistay-client-secret-env", "RATELETTE_TEST_NOWISTAY_SECRET",
                     "--output-state", str(state_path),
                 )
             self.assertEqual(code, 2)
-            self.assertIn("missing Nowistay client ID env var", stderr)
-            self.assertIn("missing Nowistay client secret env var", stderr)
+            self.assertIn("private output already exists", stderr)
             self.assertEqual(state_path.read_text(encoding="utf-8"), "preserve")
 
     def test_snapshot_nowistay_input_requires_listing_and_observed_at(self):
