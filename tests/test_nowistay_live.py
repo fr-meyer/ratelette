@@ -49,7 +49,7 @@ class RecordingNowistayRestClient:
 
 
 class NowistayLiveTests(unittest.TestCase):
-    def test_live_refresh_uses_calendar_receipt_completion_when_observation_is_omitted(self):
+    def test_live_refresh_uses_calendar_receipt_completion(self):
         client = RecordingNowistayRestClient()
 
         result = fetch_nowistay_live_refresh(
@@ -75,7 +75,6 @@ class NowistayLiveTests(unittest.TestCase):
             listing_id="demo-listing",
             start="2026-12-01",
             end="2026-12-01",
-            observed_at="2026-06-22T10:00:00Z",
         )
 
         self.assertTrue(result.ok)
@@ -86,6 +85,7 @@ class NowistayLiveTests(unittest.TestCase):
         self.assertNotIn("snapshot", payload)
         self.assertEqual(payload["asserted_operations"], ["calendar.get"])
         self.assertEqual(payload["provider_contract"]["transport"], "https-rest")
+        self.assertEqual(payload["observed_at"], "2026-06-22T10:00:01+00:00")
         self.assertEqual(payload["current_state"]["summary"]["current_prices"], 1)
         self.assertEqual(payload["current_state"]["items"][0]["min_stay"], 2)
         self.assertTrue(payload["current_state"]["items"][0]["available"])
@@ -110,7 +110,6 @@ class NowistayLiveTests(unittest.TestCase):
             listing_id="demo-listing",
             start="2026-12-01",
             end="2026-12-01",
-            observed_at="2026-06-22T10:00:00Z",
         )
         self.assertTrue(result.ok)
         self.assertFalse(result.current_state.items[0].available)
@@ -124,7 +123,6 @@ class NowistayLiveTests(unittest.TestCase):
                 listing_id="demo-listing",
                 start="2026-12-02",
                 end="2026-12-01",
-                observed_at="2026-06-22T10:00:00Z",
             )
         self.assertEqual(client.calls, [])
 

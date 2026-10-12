@@ -439,6 +439,8 @@ class NowistayConnectorTests(unittest.TestCase):
         ]
         invalid_payloads = (
             calendar_payload(propertyId=2777),
+            calendar_payload(propertyId=987654.0),
+            calendar_payload(propertyId=True),
             calendar_payload(**{"from": "2026-12-02"}),
             calendar_payload(currency=None),
             {**calendar_payload(), "unexpected": True},

@@ -405,7 +405,8 @@ def validate_calendar_response(
     _reject_extensions(payload, _CALENDAR_KEYS, "Nowistay calendar response")
     if set(payload) != _CALENDAR_KEYS:
         raise NowistayError("Nowistay calendar response is missing required fields")
-    if payload.get("propertyId") != property_id:
+    response_property_id = payload.get("propertyId")
+    if type(response_property_id) is not int or response_property_id != property_id:
         raise NowistayError("Nowistay calendar response property does not match request")
     if payload.get("from") != start.isoformat() or payload.get("to") != end.isoformat():
         raise NowistayError("Nowistay calendar response window does not match request")

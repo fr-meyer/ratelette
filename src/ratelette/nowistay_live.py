@@ -63,7 +63,6 @@ def fetch_nowistay_live_refresh(
     listing_id: str,
     start: str,
     end: str,
-    observed_at: str | datetime | None = None,
     default_currency: str = "EUR",
     evidence_ref: str = "nowistay-public-rest:calendar",
 ) -> NowistayLiveRefreshResult:
@@ -82,8 +81,7 @@ def fetch_nowistay_live_refresh(
     receipts = client.calendar_receipts()
     if not receipts or not isinstance(receipts[-1], dict):
         raise ValueError("Nowistay calendar receipt is required")
-    observed_source = observed_at if observed_at is not None else receipts[-1].get("completed_at")
-    observed = parse_datetime(observed_source, "observed_at")
+    observed = parse_datetime(receipts[-1].get("completed_at"), "observed_at")
     snapshot = {
         "schema_version": NOWISTAY_LIVE_SNAPSHOT_SCHEMA,
         "source": "nowistay-public-rest",
