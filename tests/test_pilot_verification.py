@@ -96,6 +96,19 @@ class PilotVerificationTests(unittest.TestCase):
         self.assertFalse(result["downstream_price_change_observed"])
         self.assertFalse(result["changed_price_propagation_proven"])
 
+    def test_legacy_nowistay_sources_are_inferred_without_collection_metadata(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs["journal"] = self.journal
+        for phase in ("before", "after"):
+            state_value = inputs[f"nowistay_{phase}"]
+            state_value["source"] = "nowistay-readonly"
+            state_value["items"][0]["source"] = "nowistay-readonly"
+
+        result = self.report(inputs)
+
+        self.assertEqual(result["status"], "after-state-matched")
+        self.assertEqual(result["blocking_codes"], [])
+
     def test_closed_before_date_is_blocked(self):
         self.inputs["nowistay_before"]["items"][0]["available"] = False
         self.assert_blocked(code="pilot-date-not-open")

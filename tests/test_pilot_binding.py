@@ -190,6 +190,63 @@ class PilotBindingTests(unittest.TestCase):
             ["before-price-basis-mismatch"],
         )
 
+    def test_archive_and_recovery_infer_legacy_sources_without_collection_metadata(self):
+        fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        before_data = fixture["before"]["packet"]
+        after_data = fixture["after"]["packet"]
+        legacy_gate = replace(self.gate, execution_id="synthetic-legacy-no-metadata")
+        legacy_journal = PilotExecutionJournal(Path(self.tmp.name) / "legacy-no-metadata-journal")
+        with patch(
+            "ratelette.pilot_journal._now",
+            side_effect=(
+                "2026-09-28T00:00:20+00:00",
+                "2026-09-28T00:00:30+00:00",
+                "2026-09-28T00:00:40+00:00",
+            ),
+        ):
+            legacy_handle = legacy_journal.reserve(
+                batch=self.batch,
+                gate=legacy_gate,
+                approved_plan=self.plan,
+                approval_entry=self.entry,
+            )
+            legacy_journal.start_dispatch(legacy_handle)
+            legacy_journal.record_receipt(
+                legacy_handle,
+                outcome="accepted",
+                http_status=200,
+            )
+        legacy_archive = PilotEvidenceArchive(Path(self.tmp.name) / "legacy-no-metadata-archive")
+        with patch(
+            "ratelette.pilot_verification._verification_now",
+            return_value=datetime.fromisoformat("2026-09-28T00:01:10+00:00"),
+        ):
+            evidence = legacy_archive.store_after(
+                journal=legacy_journal,
+                handle=legacy_handle,
+                approved_plan=self.plan,
+                pricelabs_before=before_data["pricelabs_state"],
+                nowistay_before=before_data["nowistay_state"],
+                override_before=before_data["override_state"],
+                pricelabs_after=after_data["pricelabs_state"],
+                nowistay_after=after_data["nowistay_state"],
+                override_after=after_data["override_state"],
+                source_snapshots={
+                    "pricelabs-before": before_data["source_snapshots"]["pricelabs"],
+                    "nowistay-before": before_data["source_snapshots"]["nowistay"],
+                    "pricelabs-after": after_data["source_snapshots"]["pricelabs"],
+                    "nowistay-after": after_data["source_snapshots"]["nowistay"],
+                },
+            )
+
+        stored = legacy_archive.inspect(journal=legacy_journal, handle=evidence)
+        self.assertIsNone(stored["collection_records"])
+        self.assertEqual(
+            stored["verification"]["blocking_codes"],
+            ["before-price-basis-mismatch"],
+        )
+
     def test_archive_refuses_collection_provenance_not_bound_to_saved_bodies(self):
         self.seal()
         before, after = self.before.as_dict(), self.after.as_dict()

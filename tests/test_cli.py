@@ -664,6 +664,42 @@ class CliTests(unittest.TestCase):
             self.assertTrue(pricelabs_state.is_file())
             self.assertTrue((run_root / "nowistay-state.json").is_file())
 
+    def test_operator_scheduler_request_uses_whole_workflow_executor(self):
+        completed = {
+            "schema_version": "ratelette.scheduler.execution/v1",
+            "request_id": "daily-monitor",
+            "status": "completed",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "steps": [],
+            "expected_outputs": {},
+        }
+        with patch(
+            "ratelette.cli.execute_scheduler_request_artifact",
+            return_value=completed,
+        ) as execute:
+            code, output = self.run_cli(
+                "operator",
+                "--run-scheduler-request",
+                "--scheduler-request",
+                "/private/daily-monitor.json",
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output), completed)
+        execute.assert_called_once_with("/private/daily-monitor.json")
+
+    def test_operator_scheduler_request_requires_artifact_path(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "operator",
+            "--run-scheduler-request",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--scheduler-request required", stderr)
+
     def test_operator_six_month_review_writes_approval_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
