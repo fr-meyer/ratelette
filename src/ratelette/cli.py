@@ -95,7 +95,9 @@ from ratelette.recommendations import (
     recommendations_to_proposed_targets,
 )
 from ratelette.scheduler_requests import (
+    SchedulerExecutionError,
     build_operator_scheduler_request_package,
+    execute_scheduler_request_artifact,
     render_operator_scheduler_request_json,
     render_operator_scheduler_request_text,
     write_operator_scheduler_request_package,
@@ -591,6 +593,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--six-month-review",
         action="store_true",
         help="Generate a read-only six-month fixed-tip/minmax review package.",
+    )
+    operator_mode.add_argument(
+        "--run-scheduler-request",
+        action="store_true",
+        help="Execute one reviewed read-only scheduler request under its whole-workflow lock.",
+    )
+    operator_parser.add_argument(
+        "--scheduler-request",
+        help="Path to the reviewed scheduler request artifact for --run-scheduler-request.",
     )
     operator_parser.add_argument(
         "--evidence-manifest",
@@ -1786,6 +1797,26 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 
 def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.run_scheduler_request:
+        if not args.scheduler_request:
+            stderr.write(
+                "ratelette operator: --scheduler-request required with --run-scheduler-request\n"
+            )
+            return 2
+        try:
+            payload = execute_scheduler_request_artifact(args.scheduler_request)
+        except (OSError, SchedulerExecutionError) as exc:
+            stderr.write(f"ratelette operator: scheduler request blocked: {exc}\n")
+            return 2
+        if args.format == "json":
+            write_json(payload, stdout)
+        else:
+            stdout.write(
+                "Ratelette scheduler execution\n"
+                f"Status: {payload['status']}\n"
+                "Provider writes enabled: no\n"
+            )
+        return 0
     if args.six_month_review:
         missing = []
         for attr, option in [

@@ -111,6 +111,18 @@ class PilotRecoveryTests(unittest.TestCase):
         self.assertIsNone(report["review_candidate"])
         self.assertFalse(report["live_pilot_complete"])
 
+    def test_legacy_nowistay_sources_reach_recovery_without_collection_metadata(self):
+        for phase in ("before", "after"):
+            state_value = self.inputs[f"nowistay_{phase}"]
+            state_value["source"] = "nowistay-readonly"
+            state_value["items"][0]["source"] = "nowistay-readonly"
+
+        report = self.report()
+
+        self.assertEqual(report["status"], "recovery-review-needed")
+        self.assertEqual(report["verification_blocking_codes"], ["downstream-price-mismatch"])
+        self.assertIsNotNone(report["review_candidate"])
+
     def test_unchanged_original_bounds_never_produce_a_redundant_restore(self):
         self.inputs["override_before"]["overrides"][0].update(min_price=130, max_price=305)
         self.bind_before(); self.reserve()

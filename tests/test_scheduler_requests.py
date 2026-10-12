@@ -1,6 +1,7 @@
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -8,7 +9,9 @@ from ratelette.cli import prepare_recurring_run_root
 from ratelette.scheduler_requests import (
     NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA,
     OPERATOR_SCHEDULER_REQUESTS_SCHEMA,
+    SchedulerExecutionError,
     build_operator_scheduler_request_package,
+    execute_scheduler_request,
     render_operator_scheduler_request_text,
     validate_scheduler_readiness,
     write_operator_scheduler_request_package,
@@ -86,6 +89,7 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertEqual(daily_job["schedule"], {"kind": "cron", "expr": "15 9,21 * * *", "tz": "Asia/Seoul"})
         self.assertEqual(daily_job["sessionTarget"], "session:ratelette-sync-monitor")
         self.assertEqual(daily_job["payload"]["kind"], "agentTurn")
+        self.assertIn("execution_command", daily_job["payload"]["message"])
         self.assertNotIn("model", daily_job["payload"])
 
         delayed_jobs = [request["job"] for request in package["requests"]["delayed_checks"]]
@@ -112,6 +116,14 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertIn("--openclaw-config-path", steps[0]["command"])
         self.assertIn("--recurring-run-root", steps[0]["command"])
         self.assertIn("--recurring-run-archive-root", steps[0]["command"])
+        self.assertEqual(
+            steps[0]["run_rotation"]["workflow_lock_path"],
+            str(Path(steps[0]["run_rotation"]["run_root"]).parent / ".daily-sync-monitor.lock"),
+        )
+        self.assertIn(
+            "--run-scheduler-request",
+            package["requests"]["daily_monitor"]["execution_command"],
+        )
         self.assertEqual(
             Path(steps[0]["run_rotation"]["run_root"]).parent,
             Path(steps[0]["run_rotation"]["archive_root"]).parent,
@@ -187,6 +199,48 @@ class SchedulerRequestTests(unittest.TestCase):
                 (archived / "check-sync" / "sync-check-summary.json").read_text(encoding="utf-8"),
                 "first",
             )
+
+    def test_whole_workflow_lock_rejects_overlapping_invocations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+            first_step_started = threading.Event()
+            release_first_step = threading.Event()
+            commands: list[list[str]] = []
+            outcomes: list[dict[str, object]] = []
+            errors: list[BaseException] = []
+
+            def blocking_runner(command: list[str]) -> int:
+                commands.append(command)
+                if len(commands) == 1:
+                    first_step_started.set()
+                    self.assertTrue(release_first_step.wait(timeout=5))
+                return 0
+
+            def run_first() -> None:
+                try:
+                    outcomes.append(
+                        execute_scheduler_request(request, command_runner=blocking_runner)
+                    )
+                except BaseException as exc:  # pragma: no cover - asserted below
+                    errors.append(exc)
+
+            thread = threading.Thread(target=run_first)
+            thread.start()
+            self.assertTrue(first_step_started.wait(timeout=5))
+            try:
+                with self.assertRaisesRegex(
+                    SchedulerExecutionError,
+                    "^scheduler workflow is already running$",
+                ):
+                    execute_scheduler_request(request, command_runner=lambda _command: 0)
+            finally:
+                release_first_step.set()
+                thread.join(timeout=5)
+
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(errors, [])
+            self.assertEqual(outcomes[0]["status"], "completed")
+            self.assertEqual(len(commands), 3)
 
     def test_writes_package_request_files_and_markdown_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -287,6 +341,76 @@ class SchedulerRequestTests(unittest.TestCase):
             "unsafe-recurring-run-rotation",
             {issue["code"] for issue in report["issues"]},
         )
+
+    def test_readiness_validator_rejects_unlocked_workflow_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        request = package["requests"]["daily_monitor"]
+        request["execution_command"][-1] = "text"
+        request["steps"][0]["run_rotation"]["workflow_lock_path"] += "-other"
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertTrue(
+            {
+                "unsafe-scheduler-execution-command",
+                "unsafe-recurring-run-rotation",
+            }.issubset({issue["code"] for issue in report["issues"]})
+        )
+
+    def test_readiness_rejects_self_consistent_nowistay_output_outside_lock_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        request = package["requests"]["daily_monitor"]
+        step = request["steps"][1]
+        escaped_output = str(Path(step["outputs"][0]).parent.parent / "escaped-nowistay.json")
+        step["outputs"] = [escaped_output]
+        step["contract"]["output_path"] = escaped_output
+        output_option = step["command"].index("--output-state")
+        step["command"][output_option + 1] = escaped_output
+        request["expected_outputs"]["nowistay_state"] = escaped_output
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertIn(
+            "unsafe-scheduler-workflow-binding",
+            {issue["code"] for issue in report["issues"]},
+        )
+
+    def test_readiness_rejects_unbound_or_ambiguous_step_outputs(self):
+        mutations = ("check-sync-output", "duplicate-pricelabs-output")
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                package = self.build_package(Path(tmp)).payload
+                request = package["requests"]["daily_monitor"]
+                if mutation == "check-sync-output":
+                    step = request["steps"][2]
+                    escaped_output = str(
+                        Path(step["outputs"][0]).parent.parent / "escaped-check-sync"
+                    )
+                    step["outputs"] = [escaped_output]
+                    option = step["command"].index("--output-dir")
+                    step["command"][option + 1] = escaped_output
+                    request["expected_outputs"]["check_sync_output_dir"] = escaped_output
+                    request["expected_outputs"]["sync_check_summary"] = str(
+                        Path(escaped_output) / "sync-check-summary.json"
+                    )
+                else:
+                    step = request["steps"][0]
+                    step["command"].extend(["--output-state", step["outputs"][1]])
+
+                report = validate_scheduler_readiness(
+                    package,
+                    now="2026-06-22T10:00:00+09:00",
+                )
+
+                self.assertFalse(report["installable"])
+                self.assertIn(
+                    "unsafe-scheduler-workflow-binding",
+                    {issue["code"] for issue in report["issues"]},
+                )
 
     def test_readiness_validator_rejects_malformed_ratelette_commands_without_raising(self):
         malformed_commands = ("python3", {"0": "python3"}, 7, True, [1], [""])
