@@ -1210,6 +1210,7 @@ def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, st
             "mode": "read-only",
             "writes_enabled": False,
             "provider_writes_enabled": False,
+            "provider_contract": result.as_dict(include_snapshot=False)["provider_contract"],
             "receipts": result.receipts,
             "outputs": outputs,
         }

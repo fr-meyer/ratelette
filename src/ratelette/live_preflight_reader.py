@@ -8,7 +8,7 @@ from ratelette.connectors.pricelabs import PriceLabsClient, PriceLabsError
 from ratelette.nowistay_refresh import normalize_nowistay_current_state
 from ratelette.pricelabs_refresh import fetch_pricelabs_live_refresh
 from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
-from ratelette.ranges import parse_date
+from ratelette.ranges import parse_date, parse_datetime
 
 
 MAX_PREFLIGHT_DATES = 7
@@ -75,17 +75,28 @@ class GcpLivePreflightReader:
                 raise LivePreflightReadError("live preflight date is invalid") from exc
 
         nowistay_items: list[dict[str, Any]] = []
+        nowistay_receipts: list[dict[str, Any]] = []
+        nowistay_observed: datetime | None = None
         for stay_date in exact_dates:
             try:
+                receipt_offset = len(self.nowistay_client.calendar_receipts())
                 payload = self.nowistay_client.calendar(
                     property_id=self.property_id,
                     window=DateWindow(start=stay_date, end=stay_date),
                 )
+                scoped_receipts = self.nowistay_client.calendar_receipts()[receipt_offset:]
+                if not scoped_receipts or not isinstance(scoped_receipts[-1], dict):
+                    raise ValueError("missing scoped calendar receipt")
+                observed = parse_datetime(
+                    scoped_receipts[-1].get("completed_at"), "observed_at"
+                )
+                nowistay_observed = observed
+                nowistay_receipts.extend(scoped_receipts)
                 normalized = normalize_nowistay_current_state(
                     payload,
                     listing_id=self.listing_id,
                     property_id=self.property_id,
-                    observed_at=datetime.now(timezone.utc),
+                    observed_at=observed,
                     default_currency=self.currency,
                     source="nowistay-public-rest",
                     evidence_ref="nowistay-public-rest:calendar",
@@ -105,14 +116,14 @@ class GcpLivePreflightReader:
             "listing_id": self.listing_id,
             "property_id": self.property_id,
             "source": "nowistay-public-rest",
-            "observed_at": datetime.now(timezone.utc).isoformat(),
+            "observed_at": nowistay_observed.isoformat(),
             "mode": "read-only",
             "writes_enabled": False,
             "provider_writes_enabled": False,
             "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
             "errors": [],
             "items": nowistay_items,
-            "receipts": self.nowistay_client.calendar_receipts(),
+            "receipts": nowistay_receipts,
         }
         try:
             pricelabs = fetch_pricelabs_live_refresh(

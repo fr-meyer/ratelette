@@ -320,6 +320,77 @@ class PilotCollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(PilotCollectionError, "^pricelabs-raw-scope-invalid$"):
             self.collect()
 
+    def test_listing_detail_foreign_ids_siblings_and_unsupported_data_are_refused(self):
+        valid = copy.deepcopy(self.opener.responses["/listings/demo"])
+        variants = [
+            {**valid, "id": "other"},
+            {**valid, "pms": "other"},
+            {**valid, "listing_id": "other"},
+            {**valid, "property_id": 42},
+            {"listings": [valid, {**valid, "id": "other"}]},
+            {"listings": [valid], "bookings": [{"guest": "PRIVATE_PROVIDER_DETAIL"}]},
+            {**valid, "properties": [{"id": "other"}]},
+            {**valid, "notes": {"listing_id": "other"}},
+        ]
+        for payload in variants:
+            self.opener.responses["/listings/demo"] = payload
+            with self.subTest(keys=list(payload)), self.assertRaisesRegex(
+                PilotCollectionError, "^pricelabs-raw-scope-invalid$"
+            ):
+                self.collect()
+
+    def test_overrides_foreign_markers_and_ignored_sibling_rows_are_refused(self):
+        valid = copy.deepcopy(self.opener.responses["/listings/demo/overrides"])
+        variants = [
+            {**valid, "id": "other"},
+            {**valid, "listing_id": "other"},
+            {**valid, "pms": "other"},
+            {**valid, "property_id": 42},
+            {**valid, "data": [{"id": "other"}]},
+            {**valid, "bookings": [{"guest": "PRIVATE_PROVIDER_DETAIL"}]},
+        ]
+        for field, value in (
+            ("listing_id", "other"),
+            ("listingId", "other"),
+            ("id", "other"),
+            ("pms", "other"),
+            ("property_id", 42),
+        ):
+            other = {**valid["overrides"][0], "date": "2026-11-22", field: value}
+            variants.append({"overrides": valid["overrides"] + [other]})
+        for payload in variants:
+            self.opener.responses["/listings/demo/overrides"] = payload
+            with self.subTest(keys=list(payload)), self.assertRaisesRegex(
+                PilotCollectionError, "^pricelabs-raw-scope-invalid$"
+            ):
+                self.collect()
+
+    def test_price_groups_private_siblings_or_unknown_controls_are_refused(self):
+        valid = copy.deepcopy(self.opener.responses)
+        variants = [
+            ("listing_prices", {**valid["/listing_prices"], "bookings": []}),
+            ("listing_prices", {"data": [{**valid["/listing_prices"]["data"][0], "data": []}]}),
+        ]
+        for field, value in (
+            ("listing_id", "other"),
+            ("pms", "other"),
+            ("property_id", 42),
+            ("unreviewed_control", True),
+        ):
+            payload = copy.deepcopy(valid["/listing_prices"])
+            payload["data"][0]["prices"][1][field] = value
+            variants.append(("listing_prices", payload))
+        payload = copy.deepcopy(valid["/listings/demo/overrides"])
+        payload["overrides"][0]["unreviewed_control"] = True
+        variants.append(("listings/demo/overrides", payload))
+        for route, payload in variants:
+            self.opener.responses = copy.deepcopy(valid)
+            self.opener.responses["/" + route] = payload
+            with self.subTest(route=route), self.assertRaisesRegex(
+                PilotCollectionError, "^pricelabs-raw-scope-invalid$"
+            ):
+                self.collect()
+
     def test_observed_pricelabs_container_shapes_are_scoped_and_preserved(self):
         detail = self.opener.responses["/listings/demo"]
         detail.update(name="Synthetic property", tags=["synthetic"], notes=None, base=180)

@@ -233,6 +233,29 @@ class LiveWriterPreflightTests(unittest.TestCase):
                 self.nowistay["items"][0][field] = True if field == "available" else "EUR"
         self.assertEqual(self.transport.calls, [])
 
+    def test_live_writer_rejects_noncanonical_provider_contracts(self):
+        mutations = (
+            lambda contract: contract.update(schema_version="untrusted/v1"),
+            lambda contract: contract["allowed_operations"].append("listing.update"),
+            lambda contract: contract["allowed_routes"].append("POST /v1/listings/update"),
+            lambda contract: contract.update(unreviewed_extension=True),
+        )
+        for provider in (self.nowistay, self.pricelabs):
+            original = copy.deepcopy(provider["provider_contract"])
+            for mutation in mutations:
+                with self.subTest(provider=provider["source"], mutation=mutation):
+                    provider["provider_contract"] = copy.deepcopy(original)
+                    mutation(provider["provider_contract"])
+                    with self.assertRaisesRegex(PriceLabsWriteDisabled, "preflight blocked"):
+                        self.writer().add_or_update_overrides(
+                            self.batch,
+                            gate=self.gate,
+                            live_gate_report=self.report,
+                            approved_plan=self.plan,
+                        )
+            provider["provider_contract"] = original
+        self.assertEqual(self.transport.calls, [])
+
     def test_live_writer_rejects_changed_approved_value(self):
         changed_batch = PriceLabsOverrideBatch(
             listing_id="demo-listing",

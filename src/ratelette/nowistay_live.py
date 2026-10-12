@@ -77,8 +77,9 @@ def fetch_nowistay_live_refresh(
     window = DateWindow(start=start_date.isoformat(), end=end_date.isoformat())
     operation = "calendar.get"
     assert_provider_refresh_operation(PROVIDER_NOWISTAY, operation)
+    receipt_offset = len(client.calendar_receipts())
     calendar_payload = client.calendar(property_id=property_id, window=window)
-    receipts = client.calendar_receipts()
+    receipts = client.calendar_receipts()[receipt_offset:]
     if not receipts or not isinstance(receipts[-1], dict):
         raise ValueError("Nowistay calendar receipt is required")
     observed = parse_datetime(receipts[-1].get("completed_at"), "observed_at")
