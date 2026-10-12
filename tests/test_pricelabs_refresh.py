@@ -52,6 +52,7 @@ class PriceLabsRefreshTests(unittest.TestCase):
         payload = result.as_dict()
         self.assertEqual(payload["schema_version"], PRICELABS_CURRENT_STATE_SCHEMA)
         self.assertFalse(payload["writes_enabled"])
+        self.assertFalse(payload["provider_writes_enabled"])
         self.assertEqual(payload["summary"]["items"], 2)
         self.assertEqual(payload["summary"]["current_prices"], 2)
         self.assertEqual(payload["summary"]["date_window"]["start"], "2026-12-01")

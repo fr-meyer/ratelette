@@ -5,6 +5,7 @@ import json
 import os
 import stat
 import sys
+import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -340,6 +341,14 @@ def build_parser() -> argparse.ArgumentParser:
             command_parser.add_argument(
                 "--output-state",
                 help="Write normalized Nowistay current-state JSON to this private path.",
+            )
+            command_parser.add_argument(
+                "--recurring-run-root",
+                help="Private scheduler run directory to rotate before reusing fixed output paths.",
+            )
+            command_parser.add_argument(
+                "--recurring-run-archive-root",
+                help="Private sibling directory that preserves earlier recurring scheduler runs.",
             )
         if command == "approval":
             command_parser.add_argument(
@@ -972,6 +981,91 @@ def write_new_private_text_files(
     return created
 
 
+def recurring_run_roots(
+    *, run_root: str | Path | None, archive_root: str | Path | None
+) -> tuple[Path, Path] | None:
+    """Validate an optional same-parent recurring-run rotation configuration."""
+    if not run_root and not archive_root:
+        return None
+    if not run_root or not archive_root:
+        raise OSError("recurring run root and archive root must be supplied together")
+    current = Path(os.path.abspath(os.fspath(Path(run_root).expanduser())))
+    archive = Path(os.path.abspath(os.fspath(Path(archive_root).expanduser())))
+    if current == archive or current.parent != archive.parent:
+        raise OSError("recurring run root and archive root must be distinct siblings")
+    return current, archive
+
+
+def prepare_recurring_run_root(
+    run_root: str | Path,
+    archive_root: str | Path,
+    *,
+    invocation_id: str | None = None,
+) -> Path | None:
+    """Create a fresh private run root, preserving an earlier run by atomic rename."""
+    roots = recurring_run_roots(run_root=run_root, archive_root=archive_root)
+    if roots is None:  # pragma: no cover - guarded by required arguments
+        raise OSError("recurring run roots are required")
+    current, archive = roots
+
+    def require_private_directory(path: Path, label: str) -> None:
+        info = os.lstat(path)
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & 0o077
+        ):
+            raise OSError(f"unsafe {label}")
+
+    try:
+        os.lstat(current)
+    except FileNotFoundError:
+        current.mkdir(parents=True, mode=0o700, exist_ok=False)
+        require_private_directory(current, "recurring run root")
+        return None
+    require_private_directory(current, "recurring run root")
+
+    try:
+        os.lstat(archive)
+    except FileNotFoundError:
+        archive.mkdir(parents=True, mode=0o700, exist_ok=False)
+    require_private_directory(archive, "recurring run archive root")
+
+    archive_id = invocation_id or (
+        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        + "-"
+        + uuid.uuid4().hex
+    )
+    if (
+        not archive_id
+        or len(archive_id) > 128
+        or any(
+            character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+            for character in archive_id
+        )
+    ):
+        raise OSError("invalid recurring run invocation id")
+    destination = archive / archive_id
+    try:
+        os.lstat(destination)
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError("recurring run archive destination already exists")
+
+    os.rename(current, destination)
+    try:
+        current.mkdir(mode=0o700, exist_ok=False)
+        require_private_directory(current, "recurring run root")
+    except BaseException as exc:
+        try:
+            os.rename(destination, current)
+        except OSError:
+            raise OSError("failed to restore recurring run root after rotation") from exc
+        raise
+    return destination
+
+
 def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(
@@ -1300,6 +1394,23 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
     if not api_key_env:
         stderr.write("ratelette snapshot: --pricelabs-api-key-env must name an environment variable\n")
         return 2
+    try:
+        rotation_roots = recurring_run_roots(
+            run_root=args.recurring_run_root,
+            archive_root=args.recurring_run_archive_root,
+        )
+        if rotation_roots is not None:
+            run_root, _archive_root = rotation_roots
+            output_paths = [
+                Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+                for path in (args.output_current_prices, args.output_state)
+                if path
+            ]
+            if len(output_paths) != 2 or any(path.parent != run_root for path in output_paths):
+                raise OSError("recurring PriceLabs outputs must be direct children of the run root")
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: invalid recurring run rotation: {exc}\n")
+        return 2
     credential = resolve_pricelabs_snapshot_credential(args, api_key_env, stderr)
     if credential is None:
         return 2
@@ -1330,19 +1441,30 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
             stderr.write(f"  row {error.index}: {error.message}\n")
         return 2
 
+    if rotation_roots is not None:
+        try:
+            prepare_recurring_run_root(*rotation_roots)
+        except OSError as exc:
+            stderr.write(f"ratelette snapshot: failed to rotate recurring run outputs: {exc}\n")
+            return 2
+
     outputs: dict[str, str | None] = {"current_prices": None, "state": None}
     try:
-        if args.output_current_prices:
-            outputs["current_prices"] = str(
-                write_text_file(args.output_current_prices, render_current_prices_csv(result.current_prices))
-            )
-        if args.output_state:
-            outputs["state"] = str(
-                write_text_file(
-                    args.output_state,
-                    json.dumps(result.as_dict(include_snapshot=True), indent=2, sort_keys=True) + "\n",
+        current_prices_text = render_current_prices_csv(result.current_prices)
+        state_text = json.dumps(result.as_dict(include_snapshot=True), indent=2, sort_keys=True) + "\n"
+        if rotation_roots is not None:
+            written = write_new_private_text_files([
+                (args.output_current_prices, current_prices_text),
+                (args.output_state, state_text),
+            ])
+            outputs["current_prices"], outputs["state"] = map(str, written)
+        else:
+            if args.output_current_prices:
+                outputs["current_prices"] = str(
+                    write_text_file(args.output_current_prices, current_prices_text)
                 )
-            )
+            if args.output_state:
+                outputs["state"] = str(write_text_file(args.output_state, state_text))
     except OSError as exc:
         stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
         return 2

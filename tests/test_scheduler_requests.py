@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ratelette.cli import prepare_recurring_run_root
 from ratelette.scheduler_requests import (
     NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA,
     OPERATOR_SCHEDULER_REQUESTS_SCHEMA,
@@ -109,6 +110,12 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertIn("pricelabs:le-reubell", steps[0]["command"])
         self.assertIn("--pricelabs-auth-profiles-path", steps[0]["command"])
         self.assertIn("--openclaw-config-path", steps[0]["command"])
+        self.assertIn("--recurring-run-root", steps[0]["command"])
+        self.assertIn("--recurring-run-archive-root", steps[0]["command"])
+        self.assertEqual(
+            Path(steps[0]["run_rotation"]["run_root"]).parent,
+            Path(steps[0]["run_rotation"]["archive_root"]).parent,
+        )
         self.assertNotIn("--observed-at", steps[0]["command"])
         self.assertEqual(steps[1]["name"], "nowistay-rest-read-only-snapshot")
         self.assertEqual(steps[1]["kind"], "ratelette-command")
@@ -141,6 +148,45 @@ class SchedulerRequestTests(unittest.TestCase):
         contract_text = json.dumps(steps[1]["contract"], sort_keys=True)
         self.assertNotIn("update_calendar", contract_text)
         self.assertNotIn("set_rates", contract_text)
+
+    def test_two_consecutive_daily_executions_rotate_and_preserve_the_first_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+            daily = package["requests"]["daily_monitor"]
+            rotation = daily["steps"][0]["run_rotation"]
+            run_root = Path(rotation["run_root"])
+            archive_root = Path(rotation["archive_root"])
+
+            self.assertIsNone(
+                prepare_recurring_run_root(
+                    run_root,
+                    archive_root,
+                    invocation_id="first-execution",
+                )
+            )
+            (run_root / "pricelabs-state.json").write_text("first", encoding="utf-8")
+            (run_root / "nowistay-state.json").write_text("first", encoding="utf-8")
+            check_sync = run_root / "check-sync"
+            check_sync.mkdir()
+            (check_sync / "sync-check-summary.json").write_text("first", encoding="utf-8")
+
+            archived = prepare_recurring_run_root(
+                run_root,
+                archive_root,
+                invocation_id="second-execution",
+            )
+
+            self.assertEqual(archived, archive_root / "second-execution")
+            self.assertTrue(run_root.is_dir())
+            self.assertEqual(list(run_root.iterdir()), [])
+            self.assertEqual(
+                (archived / "nowistay-state.json").read_text(encoding="utf-8"),
+                "first",
+            )
+            self.assertEqual(
+                (archived / "check-sync" / "sync-check-summary.json").read_text(encoding="utf-8"),
+                "first",
+            )
 
     def test_writes_package_request_files_and_markdown_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -227,6 +273,20 @@ class SchedulerRequestTests(unittest.TestCase):
 
         self.assertFalse(report["installable"])
         self.assertIn("bare-ratelette-command", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_validator_rejects_missing_recurring_run_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        step = package["requests"]["daily_monitor"]["steps"][0]
+        del step["run_rotation"]
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertIn(
+            "unsafe-recurring-run-rotation",
+            {issue["code"] for issue in report["issues"]},
+        )
 
     def test_readiness_validator_rejects_malformed_ratelette_commands_without_raising(self):
         malformed_commands = ("python3", {"0": "python3"}, 7, True, [1], [""])

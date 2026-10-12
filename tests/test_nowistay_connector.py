@@ -366,7 +366,8 @@ class NowistayConnectorTests(unittest.TestCase):
     def test_json_and_content_type_are_strict(self):
         duplicate_token = (
             b'{"access_token":"one","access_token":"two","expires_in":3600,'
-            b'"scope":"calendar.read","resource":"https://api.nowistay.com/public/v1"}'
+            b'"token_type":"Bearer","scope":"calendar.read",'
+            b'"resource":"https://api.nowistay.com/public/v1"}'
         )
         cases = (
             [token_response(content_type="application/jsonp")],
@@ -456,8 +457,6 @@ class NowistayConnectorTests(unittest.TestCase):
 
     def test_calendar_rejects_partial_duplicate_cross_property_and_extensions(self):
         duplicate_days = calendar_payload()
-        duplicate_days["from"] = "2026-12-01"
-        duplicate_days["to"] = "2026-12-02"
         duplicate_days["days"] = [duplicate_days["days"][0], duplicate_days["days"][0]]
         inconsistent_stay = calendar_payload()
         inconsistent_stay["days"][0].update(minStay=5, maxStay=2)

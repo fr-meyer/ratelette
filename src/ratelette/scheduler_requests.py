@@ -24,6 +24,7 @@ OPERATOR_SCHEDULER_REQUESTS_SCHEMA = "ratelette.operator.scheduler_requests/v1"
 OPENCLAW_CRON_REQUEST_SCHEMA = "ratelette.openclaw.cron_request/v1"
 SCHEDULER_READINESS_SCHEMA = "ratelette.operator.scheduler_readiness/v1"
 NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA = "ratelette.nowistay.rest_calendar_contract/v3"
+SCHEDULER_RUN_ROTATION_SCHEMA = "ratelette.scheduler.run_rotation/v1"
 
 DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
@@ -303,6 +304,10 @@ def build_scheduler_steps(
         run_paths["pricelabs_current_prices"],
         "--output-state",
         run_paths["pricelabs_state"],
+        "--recurring-run-root",
+        run_paths["run_root"],
+        "--recurring-run-archive-root",
+        run_paths["archive_root"],
         "--format",
         "json",
     ])
@@ -366,6 +371,12 @@ def build_scheduler_steps(
             "name": "pricelabs-read-only-snapshot",
             "kind": "ratelette-command",
             "provider_writes_enabled": False,
+            "run_rotation": {
+                "schema_version": SCHEDULER_RUN_ROTATION_SCHEMA,
+                "strategy": "archive-previous-run-before-reuse",
+                "run_root": run_paths["run_root"],
+                "archive_root": run_paths["archive_root"],
+            },
             "command": pricelabs_command,
             "outputs": [run_paths["pricelabs_current_prices"], run_paths["pricelabs_state"]],
             "note": (
@@ -409,6 +420,7 @@ def ratelette_cli_command_prefix() -> list[str]:
 def build_run_paths(run_root: Path, plan_path: Path) -> dict[str, str]:
     return {
         "run_root": str(run_root),
+        "archive_root": str(run_root.parent / f"{run_root.name}-history"),
         "plan": str(plan_path),
         "pricelabs_current_prices": str(run_root / "current-prices-pricelabs.csv"),
         "pricelabs_state": str(run_root / "pricelabs-state.json"),
@@ -792,6 +804,51 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                     "message": "cron-safe ratelette commands must not depend on a bare ratelette executable on PATH",
                 }
             )
+        if name == "pricelabs-read-only-snapshot":
+            rotation = step.get("run_rotation")
+            safe_rotation = False
+            if isinstance(command, list) and isinstance(rotation, dict):
+                try:
+                    run_root = Path(require_text(rotation.get("run_root"), "run_root"))
+                    archive_root = Path(require_text(rotation.get("archive_root"), "archive_root"))
+                    run_options = [
+                        index for index, value in enumerate(command)
+                        if value == "--recurring-run-root"
+                    ]
+                    archive_options = [
+                        index for index, value in enumerate(command)
+                        if value == "--recurring-run-archive-root"
+                    ]
+                    outputs = step.get("outputs")
+                    safe_rotation = (
+                        set(rotation) == {"schema_version", "strategy", "run_root", "archive_root"}
+                        and rotation.get("schema_version") == SCHEDULER_RUN_ROTATION_SCHEMA
+                        and rotation.get("strategy") == "archive-previous-run-before-reuse"
+                        and run_root.is_absolute()
+                        and archive_root.is_absolute()
+                        and run_root != archive_root
+                        and run_root.parent == archive_root.parent
+                        and len(run_options) == 1
+                        and len(archive_options) == 1
+                        and run_options[0] + 1 < len(command)
+                        and archive_options[0] + 1 < len(command)
+                        and command[run_options[0] + 1] == str(run_root)
+                        and command[archive_options[0] + 1] == str(archive_root)
+                        and isinstance(outputs, list)
+                        and len(outputs) == 2
+                        and all(Path(output).parent == run_root for output in outputs)
+                    )
+                except (TypeError, ValueError):
+                    safe_rotation = False
+            if not safe_rotation:
+                issues.append(
+                    {
+                        "code": "unsafe-recurring-run-rotation",
+                        "request_id": request_id,
+                        "step": name,
+                        "message": "PriceLabs scheduler step must preserve and rotate a fixed recurring run root safely",
+                    }
+                )
         if name == "nowistay-rest-read-only-snapshot":
             contract = step.get("contract")
             expected_command = None
