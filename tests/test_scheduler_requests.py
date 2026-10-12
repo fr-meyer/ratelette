@@ -109,11 +109,16 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertIn("pricelabs:default", steps[0]["command"])
         self.assertIn("--pricelabs-auth-profiles-path", steps[0]["command"])
         self.assertIn("--openclaw-config-path", steps[0]["command"])
+        self.assertNotIn("--observed-at", steps[0]["command"])
         self.assertEqual(steps[1]["name"], "nowistay-rest-read-only-snapshot")
         self.assertEqual(steps[1]["kind"], "ratelette-command")
         self.assertEqual(steps[1]["contract"]["schema_version"], NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA)
         self.assertFalse(steps[1]["contract"]["writes_enabled"])
         self.assertEqual(steps[1]["contract"]["required_operation"], "calendar.get")
+        self.assertEqual(
+            steps[1]["contract"]["observed_at_source"],
+            "calendar-receipt.completed_at",
+        )
         self.assertEqual(steps[1]["contract"]["method"], "GET")
         self.assertEqual(steps[1]["contract"]["route"], "/public/v1/properties/987654/calendar")
         self.assertEqual(
@@ -124,10 +129,12 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertIn("--nowistay-live", steps[1]["command"])
         self.assertIn("--nowistay-client-id-env", steps[1]["command"])
         self.assertIn("--nowistay-client-secret-env", steps[1]["command"])
+        self.assertNotIn("--observed-at", steps[1]["command"])
         self.assertEqual(steps[1]["contract"]["output_path"], steps[1]["outputs"][0])
         self.assertEqual(steps[2]["name"], "ratelette-check-sync")
         self.assertEqual(steps[2]["command"][:5], steps[0]["command"][:5])
         self.assertIn("--check-sync", steps[2]["command"])
+        self.assertNotIn("--generated-at", steps[2]["command"])
         self.assertTrue(all(not step["provider_writes_enabled"] for step in steps))
         for step in steps:
             self.assertNotEqual(step["command"][0], "ratelette")
@@ -243,17 +250,29 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertFalse(report["installable"])
         self.assertIn("unsafe-nowistay-rest-contract", {issue["code"] for issue in report["issues"]})
 
-    def test_readiness_requires_fixed_step_sequence_and_exact_nowistay_command(self):
+    def test_readiness_requires_fixed_step_sequence(self):
         with tempfile.TemporaryDirectory() as tmp:
             package = self.build_package(Path(tmp)).payload
         steps = package["requests"]["daily_monitor"]["steps"]
         steps[1]["name"] = "renamed-nowistay-step"
-        steps[1]["command"][6] = "--nowistay-input"
 
         report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
 
         self.assertFalse(report["installable"])
         self.assertIn("invalid-step-sequence", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_requires_exact_nowistay_command_with_valid_step_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        step = package["requests"]["daily_monitor"]["steps"][1]
+        option = step["command"].index("--nowistay-live")
+        step["command"][option] = "--nowistay-input"
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertNotIn("invalid-step-sequence", {issue["code"] for issue in report["issues"]})
+        self.assertIn("unsafe-nowistay-rest-contract", {issue["code"] for issue in report["issues"]})
 
     def test_scheduler_rejects_secret_shaped_env_name_before_artifact_build(self):
         with tempfile.TemporaryDirectory() as tmp:

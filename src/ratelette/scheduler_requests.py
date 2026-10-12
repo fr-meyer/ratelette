@@ -23,7 +23,7 @@ from ratelette.ranges import parse_date, parse_datetime
 OPERATOR_SCHEDULER_REQUESTS_SCHEMA = "ratelette.operator.scheduler_requests/v1"
 OPENCLAW_CRON_REQUEST_SCHEMA = "ratelette.openclaw.cron_request/v1"
 SCHEDULER_READINESS_SCHEMA = "ratelette.operator.scheduler_readiness/v1"
-NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA = "ratelette.nowistay.rest_calendar_contract/v2"
+NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA = "ratelette.nowistay.rest_calendar_contract/v3"
 
 DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
@@ -108,7 +108,6 @@ def build_operator_scheduler_request_package(
         pricelabs_auth_profile=pricelabs_auth_profile,
         pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
         openclaw_config_path=openclaw_config_path,
-        observed_at=parsed_observed_at,
         request_artifact=outputs["daily_monitor_cron_request_json"],
         delete_after_run=False,
     )
@@ -134,7 +133,6 @@ def build_operator_scheduler_request_package(
                 pricelabs_auth_profile=pricelabs_auth_profile,
                 pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
                 openclaw_config_path=openclaw_config_path,
-                observed_at=run_at,
                 request_artifact=outputs[f"delayed_{slug}_cron_request_json"],
                 delete_after_run=True,
             )
@@ -218,7 +216,6 @@ def build_cron_request(
     pricelabs_auth_profile: str | None,
     pricelabs_auth_profiles_path: str | Path | None,
     openclaw_config_path: str | Path | None,
-    observed_at: datetime,
     request_artifact: str,
     delete_after_run: bool,
 ) -> dict[str, Any]:
@@ -234,7 +231,6 @@ def build_cron_request(
         pricelabs_auth_profile=pricelabs_auth_profile,
         pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
         openclaw_config_path=openclaw_config_path,
-        observed_at=observed_at,
     )
     job = {
         "name": name,
@@ -288,7 +284,6 @@ def build_scheduler_steps(
     pricelabs_auth_profile: str | None,
     pricelabs_auth_profiles_path: str | Path | None,
     openclaw_config_path: str | Path | None,
-    observed_at: datetime,
 ) -> list[dict[str, Any]]:
     pricelabs_command = [
         *ratelette_cli_command_prefix(),
@@ -302,8 +297,6 @@ def build_scheduler_steps(
         "--pricelabs-live",
         "--pms",
         pms,
-        "--observed-at",
-        observed_at.isoformat(),
         "--pricelabs-api-key-env",
         pricelabs_api_key_env,
         "--output-current-prices",
@@ -327,7 +320,6 @@ def build_scheduler_steps(
         listing_id=listing_id,
         property_id=property_id,
         plan_summary=plan_summary,
-        observed_at=observed_at,
         nowistay_client_id_env=nowistay_client_id_env,
         nowistay_client_secret_env=nowistay_client_secret_env,
     )
@@ -343,8 +335,6 @@ def build_scheduler_steps(
         date_window["start"],
         "--end-date",
         date_window["end"],
-        "--observed-at",
-        observed_at.isoformat(),
         "--nowistay-client-id-env",
         require_text(nowistay_client_id_env, "nowistay_client_id_env"),
         "--nowistay-client-secret-env",
@@ -367,8 +357,6 @@ def build_scheduler_steps(
         run_paths["nowistay_state"],
         "--output-dir",
         run_paths["check_sync_output_dir"],
-        "--generated-at",
-        observed_at.isoformat(),
         "--format",
         "json",
     ]
@@ -604,7 +592,6 @@ def nowistay_rest_calendar_contract(
     listing_id: str,
     property_id: str | None,
     plan_summary: dict[str, Any],
-    observed_at: datetime,
     nowistay_client_id_env: str,
     nowistay_client_secret_env: str,
 ) -> dict[str, Any]:
@@ -629,7 +616,7 @@ def nowistay_rest_calendar_contract(
         "listing_id": listing_id,
         "property_id": property_ref,
         "date_window": date_window,
-        "observed_at": observed_at.isoformat(),
+        "observed_at_source": "calendar-receipt.completed_at",
         "required_operation": operation,
         "required_scope": "calendar.read",
         "credential_env_names": {
@@ -849,8 +836,6 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                         start_value,
                         "--end-date",
                         end_value,
-                        "--observed-at",
-                        require_text(contract.get("observed_at"), "observed_at"),
                         "--nowistay-client-id-env",
                         require_env_name(credential_envs.get("client_id"), "client_id"),
                         "--nowistay-client-secret-env",
@@ -865,7 +850,7 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
             expected_keys = {
                 "schema_version", "provider", "mode", "transport", "writes_enabled",
                 "generic_invocation_allowed", "listing_id", "property_id", "date_window",
-                "observed_at", "required_operation", "required_scope",
+                "observed_at_source", "required_operation", "required_scope",
                 "credential_env_names", "method", "origin", "route", "query",
                 "output_path", "receipt_fields", "normalized_schema",
                 "provider_refresh_contract", "forbidden_actions",
@@ -881,6 +866,7 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                 and contract.get("method") == "GET"
                 and contract.get("required_operation") == "calendar.get"
                 and contract.get("required_scope") == "calendar.read"
+                and contract.get("observed_at_source") == "calendar-receipt.completed_at"
                 and contract.get("generic_invocation_allowed") is False
                 and contract.get("writes_enabled") is False
                 and expected_command is not None

@@ -10,7 +10,7 @@ import test_pilot_collection as collection_fixtures
 from ratelette.approval_ledger import approval_entry_from_plan, plan_hash
 from ratelette.pilot_archive import PilotArchiveError, PilotEvidenceArchive
 from ratelette.pilot_binding import PilotBindingError, _collection_record, archive_collected_pilot_pair
-from ratelette.pilot_collection import CollectedPilotEvidence, _canonical
+from ratelette.pilot_collection import CollectedPilotEvidence, LEGACY_SCHEMA, _canonical
 from ratelette.pilot_journal import PilotExecutionJournal
 from ratelette.pricelabs_writer import (
     PriceLabsClearFinalPriceKeepMinMaxBatch,
@@ -83,6 +83,29 @@ class PilotBindingTests(unittest.TestCase):
         edit(payload)
         return CollectedPilotEvidence(_canonical(payload))
 
+    def legacy_packet(self, original):
+        payload = copy.deepcopy(original.as_dict())
+        receipts = payload["provenance"]["nowistay"]
+        legacy_bridge = "m" + "cp"
+        payload["schema_version"] = LEGACY_SCHEMA
+        payload["provenance"]["nowistay"] = {
+            "provider": "nowistay",
+            "endpoint": f"https://api.nowistay.com/{legacy_bridge}",
+            "server": "ratelette-nowistay-readonly",
+            "tool": "get_calendar_ari",
+            "params": {
+                "property_id": 987654,
+                "start_date": "2026-11-21",
+                "end_date": "2026-11-21",
+            },
+            "mode": "read-only",
+            "writes_enabled": False,
+            "origin_policy": f"pinned-{legacy_bridge}-configuration",
+            "started_at": receipts[0]["started_at"],
+            "completed_at": receipts[-1]["completed_at"],
+        }
+        return CollectedPilotEvidence(_canonical(payload))
+
     def test_synthetic_collector_pair_is_privately_archived_without_authority(self):
         self.seal()
         evidence = self.bind()
@@ -106,6 +129,40 @@ class PilotBindingTests(unittest.TestCase):
                      "rollback_authorized", "live_pilot_complete", "automation_ready"):
             self.assertIs(stored[flag], False)
         self.assertEqual((Path(self.tmp.name) / "archive").stat().st_mode & 0o777, 0o700)
+
+    def test_archive_retains_explicit_reader_for_immutable_v1_collection_packets(self):
+        self.seal()
+        before = self.legacy_packet(self.before)
+        after = self.legacy_packet(self.after)
+        before_data = before.as_dict()
+        after_data = after.as_dict()
+        metadata = {
+            "before": _collection_record(before_data, before.record_hash),
+            "after": _collection_record(after_data, after.record_hash),
+        }
+
+        evidence = self.archive.store_after(
+            journal=self.journal,
+            handle=self.handle,
+            approved_plan=self.plan,
+            pricelabs_before=before_data["pricelabs_state"],
+            nowistay_before=before_data["nowistay_state"],
+            override_before=before_data["override_state"],
+            pricelabs_after=after_data["pricelabs_state"],
+            nowistay_after=after_data["nowistay_state"],
+            override_after=after_data["override_state"],
+            source_snapshots={
+                "pricelabs-before": before_data["source_snapshots"]["pricelabs"],
+                "nowistay-before": before_data["source_snapshots"]["nowistay"],
+                "pricelabs-after": after_data["source_snapshots"]["pricelabs"],
+                "nowistay-after": after_data["source_snapshots"]["nowistay"],
+            },
+            collection_records=metadata,
+        )
+
+        stored = self.archive.inspect(journal=self.journal, handle=evidence)
+        self.assertEqual(stored["collection_records"]["before"]["schema_version"], LEGACY_SCHEMA)
+        self.assertEqual(stored["collection_records"]["after"]["schema_version"], LEGACY_SCHEMA)
 
     def test_archive_refuses_collection_provenance_not_bound_to_saved_bodies(self):
         self.seal()

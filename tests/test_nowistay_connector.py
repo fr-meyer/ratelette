@@ -1,9 +1,15 @@
+import http.client
+import io
 import json
 import math
 import urllib.error
 import urllib.parse
+import urllib.request
+import urllib.response
 import unittest
 from datetime import datetime, timezone
+from email.message import Message
+from unittest.mock import patch
 
 from ratelette.connectors.nowistay import (
     DateWindow,
@@ -13,6 +19,7 @@ from ratelette.connectors.nowistay import (
     NowistayCredentials,
     NowistayError,
     UnsafeNowistayOperation,
+    _RejectRedirects,
     assert_read_only_operation,
     assert_read_only_route,
 )
@@ -96,6 +103,23 @@ class FakeOpener:
         return response
 
 
+class RedirectingHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self):
+        super().__init__()
+        self.requests = []
+
+    def https_open(self, request):
+        self.requests.append(request)
+        headers = Message()
+        headers["Location"] = "https://example.invalid/forwarded"
+        headers["Content-Type"] = "application/json"
+        response = urllib.response.addinfourl(
+            io.BytesIO(b""), headers, request.full_url, 302
+        )
+        response.msg = "Found"
+        return response
+
+
 def token_response(payload=None, **kwargs):
     return FakeResponse(
         payload or token_payload(),
@@ -139,6 +163,8 @@ class NowistayConnectorTests(unittest.TestCase):
         self.assertEqual(token_request.method, "POST")
         form = urllib.parse.parse_qs(token_request.data.decode("utf-8"))
         self.assertEqual(form["grant_type"], ["client_credentials"])
+        self.assertEqual(form["client_id"], ["client-id"])
+        self.assertEqual(form["client_secret"], ["client-secret"])
         self.assertEqual(form["scope"], ["calendar.read"])
         self.assertEqual(form["resource"], [NOWISTAY_RESOURCE])
         calendar_request = opener.requests[1][0]
@@ -263,6 +289,77 @@ class NowistayConnectorTests(unittest.TestCase):
                 message = str(failure.exception)
                 self.assertNotIn("client-secret", message)
                 self.assertNotIn("private", message)
+
+    def test_default_opener_installs_redirect_refusal_handler(self):
+        captured = FakeOpener([])
+        with patch(
+            "ratelette.connectors.nowistay.urllib.request.build_opener",
+            return_value=captured,
+        ) as build_opener:
+            NowistayClient(
+                NowistayCredentials("client-id", "client-secret"),
+                allowed_property_ids={987654},
+            )
+
+        redirect_handler = next(
+            handler for handler in build_opener.call_args.args
+            if isinstance(handler, _RejectRedirects)
+        )
+        self.assertIsInstance(redirect_handler, _RejectRedirects)
+
+    def test_redirect_policy_blocks_token_and_calendar_secrets_before_forwarding(self):
+        transport = RedirectingHTTPSHandler()
+        opener = urllib.request.build_opener(_RejectRedirects(), transport)
+        client = NowistayClient(
+            NowistayCredentials("client-id", "client-secret"),
+            allowed_property_ids={987654},
+            opener=opener,
+        )
+        requests = (
+            lambda: client._request_json(
+                "POST",
+                "/public/oauth/token",
+                form={
+                    "grant_type": "client_credentials",
+                    "client_id": "client-id",
+                    "client_secret": "client-secret",
+                    "scope": "calendar.read",
+                    "resource": NOWISTAY_RESOURCE,
+                },
+            ),
+            lambda: client._request_json(
+                "GET",
+                "/public/v1/properties/987654/calendar",
+                query={"from": DAY, "to": DAY},
+                bearer_token="secret-access-token",
+            ),
+        )
+        for request in requests:
+            with self.assertRaisesRegex(NowistayError, "redirect refused"):
+                request()
+
+        self.assertEqual(len(transport.requests), 2)
+        self.assertTrue(all(
+            request.full_url.startswith(NOWISTAY_ORIGIN + "/")
+            for request in transport.requests
+        ))
+        self.assertTrue(all(
+            "example.invalid" not in request.full_url
+            for request in transport.requests
+        ))
+
+    def test_truncated_and_deeply_nested_responses_fail_safely(self):
+        deeply_nested = b'{"value":' + b"[" * 2000 + b"0" + b"]" * 2000 + b"}"
+        cases = (
+            [http.client.IncompleteRead(b'{"access_token":', 20)],
+            [token_response(raw=deeply_nested)],
+        )
+        for responses in cases:
+            with self.subTest(case=type(responses[0]).__name__):
+                client, _ = self.client(responses)
+                with self.assertRaises(NowistayError) as failure:
+                    client.calendar(property_id=987654, window=DateWindow(DAY, DAY))
+                self.assertNotIn("client-secret", str(failure.exception))
 
     def test_json_and_content_type_are_strict(self):
         duplicate_token = (

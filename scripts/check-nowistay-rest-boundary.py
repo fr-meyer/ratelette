@@ -23,7 +23,6 @@ FORBIDDEN = (
     "nowistay__get_calendar_ari",
     "https://api.nowistay.com/" + LEGACY_ACRONYM,
 )
-
 failures: list[str] = []
 for root_name in SEARCH_ROOTS:
     root = ROOT / root_name

@@ -49,6 +49,23 @@ class RecordingNowistayRestClient:
 
 
 class NowistayLiveTests(unittest.TestCase):
+    def test_live_refresh_uses_calendar_receipt_completion_when_observation_is_omitted(self):
+        client = RecordingNowistayRestClient()
+
+        result = fetch_nowistay_live_refresh(
+            client,
+            property_id="987654",
+            listing_id="demo-listing",
+            start="2026-12-01",
+            end="2026-12-01",
+        )
+
+        self.assertEqual(result.observed_at.isoformat(), "2026-06-22T10:00:01+00:00")
+        self.assertEqual(
+            result.current_state.items[0].observed_at,
+            "2026-06-22T10:00:01+00:00",
+        )
+
     def test_live_refresh_uses_only_calendar_rest_operation(self):
         client = RecordingNowistayRestClient()
 

@@ -63,7 +63,7 @@ def fetch_nowistay_live_refresh(
     listing_id: str,
     start: str,
     end: str,
-    observed_at: str | datetime,
+    observed_at: str | datetime | None = None,
     default_currency: str = "EUR",
     evidence_ref: str = "nowistay-public-rest:calendar",
 ) -> NowistayLiveRefreshResult:
@@ -76,11 +76,14 @@ def fetch_nowistay_live_refresh(
     if end_date < start_date:
         raise ValueError("end must not precede start")
     window = DateWindow(start=start_date.isoformat(), end=end_date.isoformat())
-    observed = parse_datetime(observed_at, "observed_at")
-
     operation = "calendar.get"
     assert_provider_refresh_operation(PROVIDER_NOWISTAY, operation)
     calendar_payload = client.calendar(property_id=property_id, window=window)
+    receipts = client.calendar_receipts()
+    if not receipts or not isinstance(receipts[-1], dict):
+        raise ValueError("Nowistay calendar receipt is required")
+    observed_source = observed_at if observed_at is not None else receipts[-1].get("completed_at")
+    observed = parse_datetime(observed_source, "observed_at")
     snapshot = {
         "schema_version": NOWISTAY_LIVE_SNAPSHOT_SCHEMA,
         "source": "nowistay-public-rest",
@@ -90,7 +93,7 @@ def fetch_nowistay_live_refresh(
         "property_id": property_id,
         "window": {"start": window.start, "end": window.end},
         "calendar": calendar_payload,
-        "receipts": client.calendar_receipts(),
+        "receipts": receipts,
     }
     current_state = normalize_nowistay_current_state(
         calendar_payload,
@@ -111,5 +114,5 @@ def fetch_nowistay_live_refresh(
         snapshot=snapshot,
         current_state=current_state,
         asserted_operations=[operation],
-        receipts=client.calendar_receipts(),
+        receipts=receipts,
     )
