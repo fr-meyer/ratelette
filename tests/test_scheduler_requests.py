@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from ratelette.scheduler_requests import (
-    NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA,
+    NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA,
     OPERATOR_SCHEDULER_REQUESTS_SCHEMA,
     build_operator_scheduler_request_package,
     render_operator_scheduler_request_text,
@@ -53,7 +53,7 @@ class SchedulerRequestTests(unittest.TestCase):
         self.write_plan(plan)
         return build_operator_scheduler_request_package(
             listing_id="demo-listing",
-            property_id="demo-property",
+            property_id="987654",
             plan_path=plan,
             work_dir=root / "runs",
             output_dir=root / "scheduler",
@@ -109,35 +109,27 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertIn("pricelabs:default", steps[0]["command"])
         self.assertIn("--pricelabs-auth-profiles-path", steps[0]["command"])
         self.assertIn("--openclaw-config-path", steps[0]["command"])
-        self.assertEqual(steps[1]["name"], "nowistay-read-only-export")
-        self.assertEqual(steps[1]["kind"], "openclaw-readonly-tool-contract")
-        self.assertEqual(steps[1]["contract"]["schema_version"], NOWISTAY_READ_ONLY_EXPORT_CONTRACT_SCHEMA)
+        self.assertEqual(steps[1]["name"], "nowistay-rest-read-only-snapshot")
+        self.assertEqual(steps[1]["kind"], "ratelette-command")
+        self.assertEqual(steps[1]["contract"]["schema_version"], NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA)
         self.assertFalse(steps[1]["contract"]["writes_enabled"])
         self.assertEqual(steps[1]["contract"]["required_operation"], "calendar.get")
-        self.assertEqual(steps[1]["contract"]["required_mcp_tool"], "nowistay__get_calendar_ari")
+        self.assertEqual(steps[1]["contract"]["method"], "GET")
+        self.assertEqual(steps[1]["contract"]["route"], "/public/v1/properties/987654/calendar")
         self.assertEqual(
-            steps[1]["contract"]["tool_params"],
-            {"property_id": "demo-property", "start_date": "2026-12-01", "end_date": "2026-12-01"},
+            steps[1]["contract"]["query"],
+            {"from": "2026-12-01", "to": "2026-12-01"},
         )
-        self.assertEqual(steps[1]["command"][0], "node")
-        self.assertTrue(Path(steps[1]["command"][1]).is_absolute())
-        self.assertEqual(Path(steps[1]["command"][1]).name, "openclaw-nowistay-readonly-call.mjs")
-        self.assertEqual(steps[1]["command"][2:4], ["tool", "get_calendar_ari"])
-        self.assertEqual(json.loads(steps[1]["command"][4]), steps[1]["contract"]["tool_params"])
-        self.assertEqual(steps[1]["command"][5], steps[1]["contract"]["output_path"])
+        self.assertEqual(steps[1]["command"][:5], steps[0]["command"][:5])
+        self.assertIn("--nowistay-live", steps[1]["command"])
+        self.assertIn("--nowistay-client-id-env", steps[1]["command"])
+        self.assertIn("--nowistay-client-secret-env", steps[1]["command"])
         self.assertEqual(steps[1]["contract"]["output_path"], steps[1]["outputs"][0])
-        self.assertEqual(
-            steps[1]["contract"]["output_schema_hint"]["normalized_output_path"],
-            package["requests"]["daily_monitor"]["expected_outputs"]["nowistay_state"],
-        )
-        self.assertEqual(steps[2]["name"], "nowistay-normalize-export")
+        self.assertEqual(steps[2]["name"], "ratelette-check-sync")
         self.assertEqual(steps[2]["command"][:5], steps[0]["command"][:5])
-        self.assertIn("--nowistay-export", steps[2]["command"])
-        self.assertEqual(steps[3]["name"], "ratelette-check-sync")
-        self.assertEqual(steps[3]["command"][:5], steps[0]["command"][:5])
-        self.assertIn("--check-sync", steps[3]["command"])
+        self.assertIn("--check-sync", steps[2]["command"])
         self.assertTrue(all(not step["provider_writes_enabled"] for step in steps))
-        for step in (steps[0], steps[2], steps[3]):
+        for step in steps:
             self.assertNotEqual(step["command"][0], "ratelette")
         contract_text = json.dumps(steps[1]["contract"], sort_keys=True)
         self.assertNotIn("update_calendar", contract_text)
@@ -170,7 +162,7 @@ class SchedulerRequestTests(unittest.TestCase):
             self.write_plan(plan)
             package = build_operator_scheduler_request_package(
                 listing_id="demo-listing",
-                property_id="demo-property",
+                property_id="987654",
                 plan_path=plan,
                 work_dir=root / "runs",
                 output_dir=root / "scheduler",
@@ -199,7 +191,7 @@ class SchedulerRequestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             package = self.build_package(Path(tmp)).payload
         package["requests"]["daily_monitor"]["steps"][1] = {
-            "name": "nowistay-read-only-export",
+            "name": "nowistay-external-read-only-input",
             "kind": "external-read-only-input",
             "provider_writes_enabled": False,
         }
@@ -209,7 +201,7 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertFalse(report["installable"])
         self.assertIn("external-input-placeholder", {issue["code"] for issue in report["issues"]})
 
-    def test_readiness_validator_rejects_missing_readonly_helper_command(self):
+    def test_readiness_validator_rejects_missing_nowistay_rest_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             package = self.build_package(Path(tmp)).payload
         del package["requests"]["daily_monitor"]["steps"][1]["command"]
@@ -217,7 +209,7 @@ class SchedulerRequestTests(unittest.TestCase):
         report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
 
         self.assertFalse(report["installable"])
-        self.assertIn("missing-readonly-helper-command", {issue["code"] for issue in report["issues"]})
+        self.assertIn("missing-command", {issue["code"] for issue in report["issues"]})
 
     def test_readiness_validator_rejects_bare_ratelette_command(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -241,15 +233,65 @@ class SchedulerRequestTests(unittest.TestCase):
                 self.assertFalse(report["installable"])
                 self.assertIn("invalid-command", {issue["code"] for issue in report["issues"]})
 
-    def test_readiness_validator_rejects_relative_readonly_helper_command(self):
+    def test_readiness_validator_rejects_generic_nowistay_invocation(self):
         with tempfile.TemporaryDirectory() as tmp:
             package = self.build_package(Path(tmp)).payload
-        package["requests"]["daily_monitor"]["steps"][1]["command"][1] = "scripts/openclaw-nowistay-readonly-call.mjs"
+        package["requests"]["daily_monitor"]["steps"][1]["contract"]["generic_invocation_allowed"] = True
 
         report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
 
         self.assertFalse(report["installable"])
-        self.assertIn("relative-readonly-helper-command", {issue["code"] for issue in report["issues"]})
+        self.assertIn("unsafe-nowistay-rest-contract", {issue["code"] for issue in report["issues"]})
+
+    def test_readiness_requires_fixed_step_sequence_and_exact_nowistay_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        steps = package["requests"]["daily_monitor"]["steps"]
+        steps[1]["name"] = "renamed-nowistay-step"
+        steps[1]["command"][6] = "--nowistay-input"
+
+        report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
+
+        self.assertFalse(report["installable"])
+        self.assertIn("invalid-step-sequence", {issue["code"] for issue in report["issues"]})
+
+    def test_scheduler_rejects_secret_shaped_env_name_before_artifact_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = root / "plan.json"
+            self.write_plan(plan)
+            with self.assertRaisesRegex(ValueError, "environment variable name"):
+                build_operator_scheduler_request_package(
+                    listing_id="demo-listing",
+                    property_id="987654",
+                    plan_path=plan,
+                    work_dir=root / "runs",
+                    output_dir=root / "scheduler",
+                    nowistay_client_secret_env="not an env name",
+                    run_date="2026-06-22",
+                    observed_at="2026-06-22T10:00:00+09:00",
+                    generated_at="2026-06-22T10:00:00+09:00",
+                    post_write_at="2026-06-22T10:00:00+09:00",
+                )
+
+    def test_scheduler_rejects_noncanonical_property_id_before_artifact_build(self):
+        for property_id in ("0987654", "٠٩٨٧٦٥٤"):
+            with self.subTest(property_id=property_id), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                plan = root / "plan.json"
+                self.write_plan(plan)
+                with self.assertRaisesRegex(ValueError, "positive integer"):
+                    build_operator_scheduler_request_package(
+                        listing_id="demo-listing",
+                        property_id=property_id,
+                        plan_path=plan,
+                        work_dir=root / "runs",
+                        output_dir=root / "scheduler",
+                        run_date="2026-06-22",
+                        observed_at="2026-06-22T10:00:00+09:00",
+                        generated_at="2026-06-22T10:00:00+09:00",
+                        post_write_at="2026-06-22T10:00:00+09:00",
+                    )
 
     def test_non_plan_envelope_is_rejected_before_package_build(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,7 +302,7 @@ class SchedulerRequestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "plan_envelope"):
                 build_operator_scheduler_request_package(
                     listing_id="demo-listing",
-                    property_id="demo-property",
+                    property_id="987654",
                     plan_path=plan,
                     work_dir=root / "runs",
                     output_dir=root / "scheduler",
@@ -276,7 +318,7 @@ class SchedulerRequestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "listing mismatch"):
                 build_operator_scheduler_request_package(
                     listing_id="demo-listing",
-                    property_id="demo-property",
+                    property_id="987654",
                     plan_path=plan,
                     work_dir=root / "runs",
                     output_dir=root / "scheduler",

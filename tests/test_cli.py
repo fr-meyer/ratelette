@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ratelette.approval_ledger import approval_entry_from_plan
-from ratelette.cli import main
+from ratelette.cli import main, resolve_private_value
 
 
 class CliTests(unittest.TestCase):
@@ -72,13 +72,13 @@ class CliTests(unittest.TestCase):
         self.assertFalse(payload["writes_enabled"])
         self.assertEqual(payload["listing"], "demo-listing")
 
-    def test_snapshot_nowistay_export_writes_normalized_outputs(self):
+    def test_snapshot_nowistay_input_writes_normalized_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            export_path = root / "nowistay.json"
+            input_path = root / "nowistay.json"
             current_prices_path = root / "current-prices.csv"
             state_path = root / "nowistay-state.json"
-            export_path.write_text(
+            input_path.write_text(
                 json.dumps(
                     {
                         "calendar_ari": {
@@ -103,8 +103,8 @@ class CliTests(unittest.TestCase):
                 "demo-listing",
                 "--property-id",
                 "demo-property",
-                "--nowistay-export",
-                str(export_path),
+                "--nowistay-input",
+                str(input_path),
                 "--observed-at",
                 "2026-06-22T10:00:00Z",
                 "--output-current-prices",
@@ -124,10 +124,164 @@ class CliTests(unittest.TestCase):
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["summary"]["items"], 1)
 
-    def test_snapshot_nowistay_export_requires_listing_and_observed_at(self):
+    def test_snapshot_nowistay_live_uses_rest_credentials_and_writes_private_outputs(self):
+        captured = {}
+
+        class FakeNowistayClient:
+            def __init__(self, credentials, *, allowed_property_ids):
+                captured["client_id"] = credentials.client_id
+                captured["client_secret"] = credentials.client_secret
+                captured["properties"] = allowed_property_ids
+
+            def calendar(self, *, property_id, window):
+                captured["request"] = (property_id, window.start, window.end)
+                return {
+                    "propertyId": int(property_id),
+                    "from": window.start,
+                    "to": window.end,
+                    "currency": "EUR",
+                    "days": [{
+                        "date": window.start,
+                        "availability": 1,
+                        "rate": 180,
+                        "minStay": 2,
+                        "maxStay": 30,
+                        "stopSell": False,
+                        "closedToArrival": False,
+                        "closedToDeparture": False,
+                        "restricted": False,
+                        "restrictionReasons": [],
+                    }],
+                }
+
+            def calendar_receipts(self):
+                return [{
+                    "method": "GET",
+                    "route": "/public/v1/properties/987654/calendar",
+                    "query": {"from": "2026-12-01", "to": "2026-12-01"},
+                    "status": 200,
+                    "started_at": "2026-06-22T10:00:00+00:00",
+                    "completed_at": "2026-06-22T10:00:01+00:00",
+                    "response_sha256": "a" * 64,
+                }]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current_prices_path = root / "current-prices.csv"
+            state_path = root / "nowistay-state.json"
+            with patch.dict(
+                os.environ,
+                {
+                    "RATELETTE_TEST_NOWISTAY_ID": "client-id",
+                    "RATELETTE_TEST_NOWISTAY_SECRET": "client-secret",
+                },
+                clear=True,
+            ), patch("ratelette.cli.NowistayClient", FakeNowistayClient):
+                code, output = self.run_cli(
+                    "snapshot",
+                    "--nowistay-live",
+                    "--listing", "demo-listing",
+                    "--property-id", "987654",
+                    "--start-date", "2026-12-01",
+                    "--end-date", "2026-12-01",
+                    "--observed-at", "2026-06-22T10:00:00Z",
+                    "--nowistay-client-id-env", "RATELETTE_TEST_NOWISTAY_ID",
+                    "--nowistay-client-secret-env", "RATELETTE_TEST_NOWISTAY_SECRET",
+                    "--output-current-prices", str(current_prices_path),
+                    "--output-state", str(state_path),
+                    "--format", "json",
+                )
+
+            self.assertEqual(code, 0)
+            self.assertEqual(captured["client_id"], "client-id")
+            self.assertEqual(captured["client_secret"], "client-secret")
+            self.assertEqual(captured["properties"], {987654})
+            self.assertEqual(captured["request"], ("987654", "2026-12-01", "2026-12-01"))
+            self.assertNotIn("client-id", output)
+            self.assertNotIn("client-secret", output)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["items"][0]["min_stay"], 2)
+            self.assertEqual(state_path.stat().st_mode & 0o777, 0o600)
+            state = state_path.read_text(encoding="utf-8")
+            self.assertNotIn("client-secret", state)
+            self.assertIn("nowistay-public-rest", state)
+            self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
+
+    def test_nowistay_private_file_credentials_require_owner_private_regular_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            private_file = root / "credential"
+            private_file.write_text("private-value\n", encoding="utf-8")
+            private_file.chmod(0o600)
+            stderr = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(
+                    resolve_private_value(
+                        label="Nowistay client secret",
+                        env_name="RATELETTE_TEST_MISSING_PRIVATE_VALUE",
+                        file_path=str(private_file),
+                        stderr=stderr,
+                    ),
+                    "private-value",
+                )
+
+            private_file.chmod(0o644)
+            stderr = io.StringIO()
+            self.assertIsNone(
+                resolve_private_value(
+                    label="Nowistay client secret",
+                    env_name="RATELETTE_TEST_MISSING_PRIVATE_VALUE",
+                    file_path=str(private_file),
+                    stderr=stderr,
+                )
+            )
+            self.assertNotIn("private-value", stderr.getvalue())
+            self.assertNotIn(str(private_file), stderr.getvalue())
+
+            private_file.chmod(0o600)
+            link = root / "credential-link"
+            link.symlink_to(private_file)
+            stderr = io.StringIO()
+            self.assertIsNone(
+                resolve_private_value(
+                    label="Nowistay client secret",
+                    env_name="RATELETTE_TEST_MISSING_PRIVATE_VALUE",
+                    file_path=str(link),
+                    stderr=stderr,
+                )
+            )
+            self.assertNotIn(str(link), stderr.getvalue())
+
+    def test_snapshot_nowistay_live_requires_scope_credentials_and_refuses_overwrite(self):
+        code, _output, stderr = self.run_cli_with_stderr("snapshot", "--nowistay-live")
+        self.assertEqual(code, 2)
+        for option in ("--listing", "--property-id", "--start-date", "--end-date", "--observed-at"):
+            self.assertIn(option, stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state.json"
+            state_path.write_text("preserve", encoding="utf-8")
+            with patch.dict(os.environ, {}, clear=True):
+                code, _output, stderr = self.run_cli_with_stderr(
+                    "snapshot", "--nowistay-live",
+                    "--listing", "demo-listing", "--property-id", "987654",
+                    "--start-date", "2026-12-01", "--end-date", "2026-12-01",
+                    "--observed-at", "2026-06-22T10:00:00Z",
+                    "--nowistay-client-id-env", "MISSING_ID",
+                    "--nowistay-client-secret-env", "MISSING_SECRET",
+                    "--output-state", str(state_path),
+                )
+            self.assertEqual(code, 2)
+            self.assertIn("missing Nowistay client ID env var", stderr)
+            self.assertIn("missing Nowistay client secret env var", stderr)
+            self.assertEqual(state_path.read_text(encoding="utf-8"), "preserve")
+
+    def test_snapshot_nowistay_input_requires_listing_and_observed_at(self):
         code, _output, stderr = self.run_cli_with_stderr(
             "snapshot",
-            "--nowistay-export",
+            "--nowistay-input",
             "nowistay.json",
         )
 
@@ -135,10 +289,10 @@ class CliTests(unittest.TestCase):
         self.assertIn("--listing", stderr)
         self.assertIn("--observed-at", stderr)
 
-    def test_snapshot_nowistay_export_reports_bad_rows(self):
+    def test_snapshot_nowistay_input_reports_bad_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
-            export_path = Path(tmp) / "nowistay.json"
-            export_path.write_text(
+            input_path = Path(tmp) / "nowistay.json"
+            input_path.write_text(
                 json.dumps({"days": [{"date": "not-a-date", "rate": 180}]}),
                 encoding="utf-8",
             )
@@ -147,8 +301,8 @@ class CliTests(unittest.TestCase):
                 "snapshot",
                 "--listing",
                 "demo-listing",
-                "--nowistay-export",
-                str(export_path),
+                "--nowistay-input",
+                str(input_path),
                 "--observed-at",
                 "2026-06-22T10:00:00Z",
             )
@@ -162,7 +316,7 @@ class CliTests(unittest.TestCase):
             "snapshot",
             "--listing",
             "demo-listing",
-            "--nowistay-export",
+            "--nowistay-input",
             "nowistay.json",
             "--pricelabs-live",
         )
@@ -1011,7 +1165,7 @@ class CliTests(unittest.TestCase):
                 "--listing",
                 "demo-listing",
                 "--property-id",
-                "demo-property",
+                "987654",
                 "--work-dir",
                 str(root / "runs"),
                 "--plan",

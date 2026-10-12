@@ -1,14 +1,30 @@
-# Daily read-only review command
+# Daily Read-Only Review Command
 
-The daily GCP OpenClaw job should run `scripts/six-month-review-cron.py` as a command payload once this code is merged and staged in an immutable runtime. Set `RATELETTE_RUN_ROOT` to the dedicated review-artifact root and `RATELETTE_NOWISTAY_MCP_SERVER=ratelette-nowistay-readonly`. Keep the existing 20:05 Asia/Seoul schedule, WhatsApp destination, and failure alert.
+After merge and immutable staging, the daily GCP job should invoke
+`scripts/six-month-review-cron.py`. Keep the existing 20:05 Asia/Seoul
+schedule, delivery destination, timeout, and failure-alert policy.
 
-The wrapper runs the existing read-only six-month script. It checks its exit status and verifies that the JSON summary, review, approval package, Markdown report, and WhatsApp summary are present in one run directory. The summary and both JSON artifacts must keep their write flags false. On success, the command prints only the prepared WhatsApp summary. On failure, it prints a short safe error and exits nonzero, so the scheduler records a failed run and triggers its failure alert. It does not print raw provider output or guest data on errors.
+Configure the runtime with `RATELETTE_RUN_ROOT` and the credential source names
+`NOWISTAY_CLIENT_ID_ENV` and `NOWISTAY_CLIENT_SECRET_ENV`. Optional private file paths
+may be supplied through `NOWISTAY_CLIENT_ID_FILE` and
+`NOWISTAY_CLIENT_SECRET_FILE`; each final file must be an owner-held, single-link regular
+file with no group or other permissions. Final symlinks are refused. Do not place
+credential values in scheduler artifacts.
+
+The shell runner performs a one-date provider canary, a PriceLabs read-only snapshot,
+a Nowistay public REST calendar snapshot, and the six-month review. Partial run
+directories are removed on failure. A successful run requires the JSON summary,
+review, approval package, Markdown report, and message summary, all with both write
+flags false.
 
 Rollout sequence:
 
-1. Run the wrapper's tests and a live read-only canary from the reviewed immutable runtime on GCP.
-2. Change only the existing daily Ratelette job from `agentTurn` to a command payload invoking that pinned wrapper; preserve schedule, delivery, timeout, and failure alert.
-3. Use a bounded fake script to verify that a nonzero child exit produces scheduler status `error`, then verify a successful read-only run and its delivery. Do not use provider writes for either test.
-4. Keep the superseded older job disabled.
+1. Pass unit, static, architecture, and shell checks from the reviewed immutable source.
+2. Pass a one-property, one-date read-only canary.
+3. Pass one complete six-month read-only review.
+4. Replace only the disabled job payload and runtime path while preserving schedule,
+   destination, timeout, and alerts.
+5. Run one bounded visible read-only proof before enabling the recurring job.
 
-This command does not enable any PriceLabs, Nowistay, Airbnb, availability, rate, booking, or guest-message write. A future provider-write workflow still needs its own exact approval package and production pilot.
+Provider writes, availability or minimum-stay changes, and opening the restricted period remain
+separate approval gates.

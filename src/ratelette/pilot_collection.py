@@ -4,32 +4,38 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
 import re
 import ssl
-import stat
-import tempfile
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
+from ratelette.connectors.nowistay import (
+    CALENDAR_PATH_TEMPLATE,
+    NOWISTAY_ORIGIN,
+    REQUIRED_CALENDAR_SCOPE,
+    TOKEN_PATH,
+    DateWindow,
+    NowistayClient,
+    NowistayError,
+    validate_calendar_response,
+)
 from ratelette.connectors.pricelabs import PriceLabsClient, PriceLabsCredentials, quote_path_part
-from ratelette.live_preflight_reader import NOWISTAY_HELPER, NOWISTAY_READONLY_SERVER, run_nowistay_helper
 from ratelette.nowistay_refresh import normalize_nowistay_current_state
 from ratelette.pricelabs_refresh import normalize_pricelabs_snapshot, iter_price_rows
 from ratelette.pricelabs_writer import authoritative_live_override_rows, override_row_date
+from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
 from ratelette.ranges import parse_date
 from ratelette.pilot_verification import OVERRIDE_SCHEMA
 
 SCHEMA = "ratelette.pilot_collection/v1"
 MAX_BYTES = 1_048_576
 PL_ORIGIN = "https://api.pricelabs.co/v1"
-NS_ENDPOINT = "https://api.nowistay.com/mcp"
+NS_ORIGIN = NOWISTAY_ORIGIN
 _SECRET_KEYS = {"auth", "authentication", "bearer", "jwt", "pwd"}
 _SECRET_SUFFIXES = ("authorization", "authorizationheader", "credential", "credentials",
                     "token", "secret", "password", "passwd", "passwordhash",
@@ -84,7 +90,7 @@ def _freeze(value):
             for child in item:
                 check(child, depth + 1)
         elif isinstance(item, str) and item.lstrip().startswith(("{", "[")):
-            # MCP text blocks may carry JSON inside a string.
+            # Nested evidence strings may carry JSON that must receive the same checks.
             check(_loads(item), depth + 1)
     try:
         check(value)
@@ -97,73 +103,55 @@ def _freeze(value):
 
 
 def _assert_nowistay_raw_scope(raw, *, property_id, stay_date):
-    """Accept the observed ARI shape only, never ignored sibling private data."""
+    """Accept only the exact public REST calendar object for one property/day."""
     try:
-        bodies = []
-        if "days" in raw:
-            bodies.append(raw)
-        else:
-            if not set(raw) <= {"content", "structuredContent", "isError"}:
-                raise ValueError()
-            if "structuredContent" in raw:
-                bodies.append(raw["structuredContent"])
-            if "content" in raw:
-                content = raw["content"]
-                if (not isinstance(content, list) or len(content) != 1
-                    or not isinstance(content[0], dict) or set(content[0]) != {"type", "text"}
-                    or content[0]["type"] != "text" or not isinstance(content[0]["text"], str)):
-                    raise ValueError()
-                bodies.append(_loads(content[0]["text"]))
-        if not bodies or any(body != bodies[0] for body in bodies[1:]):
-            raise ValueError()
-        allowed = {"date", "property_id", "price", "rate", "currency", "min_stay", "max_stay",
-                   "available", "availability", "total_inventory", "stop_sell",
-                   "closed_to_arrival", "closed_to_departure", "is_restricted",
-                   "restriction_reasons", "status"}
-        reasons = {"min_stay", "max_stay", "closed_to_arrival", "closed_to_departure",
-                   "stop_sell", "unavailable", "no_inventory", "sold_out", "rate_missing",
-                   "closed", "booked"}
-        for body in bodies:
-            if (not isinstance(body, dict)
-                or set(body) != {"property_id", "start_date", "end_date", "days"}
-                or type(body["property_id"]) is not int or body["property_id"] != int(property_id)
-                or body["start_date"] != stay_date or body["end_date"] != stay_date
-                or not isinstance(body["days"], list) or len(body["days"]) != 1):
-                raise ValueError()
-            row = body["days"][0]
-            if (not isinstance(row, dict) or not set(row) <= allowed
-                or row.get("date") != stay_date):
-                raise ValueError()
-            if "property_id" in row and (type(row["property_id"]) is not int
-                                        or row["property_id"] != int(property_id)):
-                raise ValueError()
-            for key in ("price", "rate"):
-                if key in row and row[key] is not None:
-                    value = row[key]
-                    if (type(value) not in (int, float, str)
-                        or isinstance(value, str) and not re.fullmatch(r"[0-9]{1,12}(?:[.][0-9]{1,6})?", value)
-                        or not math.isfinite(float(value)) or float(value) < 0):
-                        raise ValueError()
-            for key in ("min_stay", "max_stay", "availability", "total_inventory"):
-                if key in row and row[key] is not None:
-                    if type(row[key]) is not int or not 0 <= row[key] <= 1_000_000:
-                        raise ValueError()
-            for key in ("available", "stop_sell", "closed_to_arrival", "closed_to_departure", "is_restricted"):
-                if key in row and type(row[key]) is not bool:
-                    raise ValueError()
-            if "currency" in row and (not isinstance(row["currency"], str)
-                                       or not re.fullmatch(r"[A-Z]{3}", row["currency"])):
-                raise ValueError()
-            if "restriction_reasons" in row:
-                values = row["restriction_reasons"]
-                if (not isinstance(values, list) or len(values) > len(reasons)
-                    or any(not isinstance(value, str) or value not in reasons for value in values)):
-                    raise ValueError()
-            if "status" in row and row["status"] not in ("open", "available", "closed", "blocked", "unavailable"):
-                raise ValueError()
-    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        day = parse_date(stay_date, "stay_date")
+        validate_calendar_response(
+            raw,
+            property_id=int(property_id),
+            start=day,
+            end=day,
+        )
+    except (NowistayError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
         raise PilotCollectionError("nowistay-raw-scope-invalid") from None
 
+
+def _assert_nowistay_receipts(
+    receipts, *, property_id: str, stay_date: str,
+    started: datetime, completed: datetime,
+) -> datetime:
+    """Validate a fresh optional token exchange followed by one calendar GET."""
+    keys = {
+        "method", "route", "query", "status", "started_at", "completed_at",
+        "response_sha256",
+    }
+    if not isinstance(receipts, list) or len(receipts) not in (1, 2):
+        raise ValueError()
+    route = CALENDAR_PATH_TEMPLATE.format(property_id=int(property_id))
+    expected = []
+    if len(receipts) == 2:
+        expected.append(("POST", TOKEN_PATH, {}))
+    expected.append(("GET", route, {"from": stay_date, "to": stay_date}))
+    previous = started
+    for receipt, (method, expected_route, query) in zip(receipts, expected):
+        if (
+            not isinstance(receipt, dict)
+            or set(receipt) != keys
+            or receipt.get("method") != method
+            or receipt.get("route") != expected_route
+            or receipt.get("query") != query
+            or type(receipt.get("status")) is not int
+            or receipt["status"] != 200
+            or not isinstance(receipt.get("response_sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", receipt["response_sha256"])
+        ):
+            raise ValueError()
+        receipt_started = _stamp(receipt["started_at"])
+        receipt_completed = _stamp(receipt["completed_at"])
+        if not previous <= receipt_started <= receipt_completed <= completed:
+            raise ValueError()
+        previous = receipt_completed
+    return previous
 
 
 def _assert_pricelabs_raw_scope(snapshot, *, listing_id, pms, property_id):
@@ -360,14 +348,17 @@ class _PinnedPriceLabsClient(PriceLabsClient):
 
 class GcpPilotEvidenceCollector:
     """Pinned read-only collection only; no ledger/journal reservation or writes."""
-    def __init__(self, *, credentials: PriceLabsCredentials, listing_id: str,
-                 pms: str, property_id: str, repo_root: str | Path,
-                 currency="EUR", node_binary="node", timeout_seconds=60.0):
+    def __init__(self, *, credentials: PriceLabsCredentials,
+                 nowistay_client: NowistayClient, listing_id: str,
+                 pms: str, property_id: str, currency="EUR",
+                 timeout_seconds=60.0):
         try:
             if (type(credentials) is not PriceLabsCredentials
                 or not isinstance(credentials.credential, str) or not credentials.credential
                 or len(credentials.credential) > 4096
                 or any(ord(char) < 32 for char in credentials.credential)):
+                raise ValueError()
+            if not isinstance(nowistay_client, NowistayClient):
                 raise ValueError()
             if any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value)
                    for value in (listing_id, pms)):
@@ -376,18 +367,20 @@ class GcpPilotEvidenceCollector:
                 or not property_id.isdecimal() or not 0 < int(property_id) <= 1_000_000_000
                 or str(int(property_id)) != property_id):
                 raise ValueError()
+            if (nowistay_client.allowed_property_ids != frozenset({int(property_id)})
+                or nowistay_client.required_scopes != frozenset({REQUIRED_CALENDAR_SCOPE})):
+                raise ValueError()
             if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
                 raise ValueError()
-            if (not isinstance(node_binary, str) or not node_binary.strip()
-                or type(timeout_seconds) not in (int, float)
+            if (type(timeout_seconds) not in (int, float)
                 or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 120):
                 raise ValueError()
-            self.helper = Path(repo_root).expanduser().resolve() / NOWISTAY_HELPER
         except (ValueError, TypeError, OSError):
             raise PilotCollectionError("invalid-configuration") from None
         self.credentials = credentials
+        self.nowistay_client = nowistay_client
         self.listing_id, self.pms, self.property_id = listing_id, pms, property_id
-        self.currency, self.node_binary, self.timeout = currency, node_binary, timeout_seconds
+        self.currency, self.timeout = currency, timeout_seconds
         self._lock = threading.Lock()
 
     def collect(self, *, stay_date: str, phase: str) -> CollectedPilotEvidence:
@@ -412,60 +405,50 @@ class GcpPilotEvidenceCollector:
         started = _now()
         scope = {"listing_id": self.listing_id, "pms": self.pms,
                  "property_id": self.property_id, "currency": self.currency, "stay_date": stay_date}
-        params = {"property_id": int(self.property_id), "start_date": stay_date, "end_date": stay_date}
-        if not self.helper.is_file():
-            raise PilotCollectionError("nowistay-helper-unavailable")
+        receipt_offset = len(self.nowistay_client.calendar_receipts())
         try:
-            with tempfile.TemporaryDirectory(prefix="ratelette-pilot-collection-") as temporary:
-                output = Path(temporary) / "nowistay.json"
-                environment = os.environ.copy()
-                environment["RATELETTE_NOWISTAY_MCP_SERVER"] = NOWISTAY_READONLY_SERVER
-                code = run_nowistay_helper(
-                    [self.node_binary, str(self.helper), "pilot-evidence", "get_calendar_ari",
-                     json.dumps(params, separators=(",", ":")), str(output)],
-                    cwd=self.helper.parent.parent, environment=environment, timeout_seconds=self.timeout)
-                if code != 0:
-                    raise PilotCollectionError("nowistay-read-unavailable")
-                fd = os.open(output, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-                try:
-                    info = os.fstat(fd)
-                    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-                        or info.st_nlink != 1 or info.st_mode & 0o777 != 0o600 or info.st_size > MAX_BYTES):
-                        raise PilotCollectionError("nowistay-response-unsafe")
-                    with os.fdopen(fd, "rb", closefd=False) as stream:
-                        raw = stream.read(MAX_BYTES + 1)
-                finally:
-                    os.close(fd)
-                if len(raw) > MAX_BYTES:
-                    raise PilotCollectionError("nowistay-response-too-large")
-                envelope = _freeze(_loads(raw.decode("utf-8")))
-            received = _now()
-            if (not isinstance(envelope, dict)
-                or set(envelope) != {"schema_version", "provenance", "response"}
-                or envelope["schema_version"] != "ratelette.nowistay.pilot_read/v1"):
-                raise ValueError()
-            ns_receipt, ns_raw = envelope["provenance"], envelope["response"]
-            expected = {"provider": "nowistay", "endpoint": NS_ENDPOINT,
-                        "server": NOWISTAY_READONLY_SERVER, "tool": "get_calendar_ari",
-                        "params": params, "mode": "read-only", "writes_enabled": False,
-                        "origin_policy": "pinned-mcp-configuration"}
-            if (not isinstance(ns_receipt, dict)
-                or set(ns_receipt) != set(expected) | {"started_at", "completed_at"}
-                or any(ns_receipt[key] != value for key, value in expected.items())
-                or ns_receipt["writes_enabled"] is not False
-                or not started <= _stamp(ns_receipt["started_at"]) <= _stamp(ns_receipt["completed_at"]) <= received
-                or not isinstance(ns_raw, dict)
-                or ("isError" in ns_raw and ns_raw["isError"] is not False)):
-                raise ValueError()
-            _assert_nowistay_raw_scope(ns_raw, property_id=self.property_id, stay_date=stay_date)
+            ns_raw = _freeze(self.nowistay_client.calendar(
+                property_id=self.property_id,
+                window=DateWindow(start=stay_date, end=stay_date),
+            ))
+        except (NowistayError, OSError, ValueError, TypeError, KeyError):
+            raise PilotCollectionError("nowistay-read-unavailable") from None
+        received = _now()
+        try:
+            ns_receipts = _freeze(
+                self.nowistay_client.calendar_receipts()[receipt_offset:]
+            )
+            ns_completed = _assert_nowistay_receipts(
+                ns_receipts,
+                property_id=self.property_id,
+                stay_date=stay_date,
+                started=started,
+                completed=received,
+            )
+            _assert_nowistay_raw_scope(
+                ns_raw, property_id=self.property_id, stay_date=stay_date
+            )
             nowistay = normalize_nowistay_current_state(
-                ns_raw, listing_id=self.listing_id, property_id=self.property_id,
-                observed_at=ns_receipt["completed_at"], default_currency=self.currency,
-                source="nowistay-readonly", evidence_ref="nowistay-mcp:pilot-collection")
+                ns_raw,
+                listing_id=self.listing_id,
+                property_id=self.property_id,
+                observed_at=ns_completed.isoformat(),
+                default_currency=self.currency,
+                source="nowistay-public-rest",
+                evidence_ref="nowistay-public-rest:pilot-collection",
+            )
             if (not nowistay.ok or len(nowistay.items) != 1
                 or nowistay.items[0].stay_date != stay_date
                 or nowistay.items[0].currency != self.currency):
                 raise ValueError()
+            nowistay_state = nowistay.as_dict()
+            nowistay_state.update({
+                "mode": "read-only",
+                "writes_enabled": False,
+                "provider_writes_enabled": False,
+                "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
+                "receipts": ns_receipts,
+            })
         except PilotCollectionError:
             raise
         except Exception:
@@ -486,6 +469,7 @@ class GcpPilotEvidenceCollector:
             if not pricelabs.ok:
                 raise ValueError()
             pl_state = pricelabs.as_dict(include_snapshot=False)
+            pl_state["provider_writes_enabled"] = False
             pl_state["items"] = [row for row in pl_state["items"] if row["stay_date"] == stay_date]
             if len(pl_state["items"]) != 1 or pl_state["items"][0]["currency"] != self.currency:
                 raise ValueError()
@@ -508,12 +492,12 @@ class GcpPilotEvidenceCollector:
             packet = _freeze({"schema_version": SCHEMA, "mode": "read-only", "phase": phase,
                 "scope": scope, "collection_started_at": started.isoformat(),
                 "collection_completed_at": finished.isoformat(),
-                "nowistay_state": nowistay.as_dict(), "pricelabs_state": pl_state,
+                "nowistay_state": nowistay_state, "pricelabs_state": pl_state,
                 "override_state": override_state,
                 "source_snapshots": {"pricelabs": snapshot, "nowistay": ns_raw},
-                "provenance": {"pricelabs": client.receipts, "nowistay": ns_receipt},
+                "provenance": {"pricelabs": client.receipts, "nowistay": ns_receipts},
                 "snapshot_hashes": {"pricelabs": _digest(snapshot), "nowistay": _digest(ns_raw),
-                                    "pricelabs_state": _digest(pl_state), "nowistay_state": _digest(nowistay.as_dict()),
+                                    "pricelabs_state": _digest(pl_state), "nowistay_state": _digest(nowistay_state),
                                     "override_state": _digest(override_state)},
                 "writes_enabled": False, "provider_writes_enabled": False,
                 "source_authentication_proven": False, "live_pilot_complete": False,
