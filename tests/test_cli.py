@@ -137,9 +137,19 @@ class CliTests(unittest.TestCase):
                 captured["client_id"] = credentials.client_id
                 captured["client_secret"] = credentials.client_secret
                 captured["properties"] = allowed_property_ids
+                self.receipts = []
 
             def calendar(self, *, property_id, window):
                 captured["request"] = (property_id, window.start, window.end)
+                self.receipts.append({
+                    "method": "GET",
+                    "route": "/public/v1/properties/987654/calendar",
+                    "query": {"from": window.start, "to": window.end},
+                    "status": 200,
+                    "started_at": "2026-06-22T10:00:00+00:00",
+                    "completed_at": "2026-06-22T10:00:01+00:00",
+                    "response_sha256": "a" * 64,
+                })
                 return {
                     "propertyId": int(property_id),
                     "from": window.start,
@@ -160,15 +170,7 @@ class CliTests(unittest.TestCase):
                 }
 
             def calendar_receipts(self):
-                return [{
-                    "method": "GET",
-                    "route": "/public/v1/properties/987654/calendar",
-                    "query": {"from": "2026-12-01", "to": "2026-12-01"},
-                    "status": 200,
-                    "started_at": "2026-06-22T10:00:00+00:00",
-                    "completed_at": "2026-06-22T10:00:01+00:00",
-                    "response_sha256": "a" * 64,
-                }]
+                return list(self.receipts)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -207,6 +209,14 @@ class CliTests(unittest.TestCase):
             payload = json.loads(output)
             self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
             self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["provider_contract"]["provider"], "nowistay")
+            self.assertEqual(
+                payload["provider_contract"]["allowed_routes"],
+                [
+                    "GET /public/v1/properties/{property_id}/calendar",
+                    "POST /public/oauth/token",
+                ],
+            )
             self.assertEqual(payload["observed_at"], "2026-06-22T10:00:01+00:00")
             self.assertEqual(payload["items"][0]["min_stay"], 2)
             self.assertEqual(state_path.stat().st_mode & 0o777, 0o600)
@@ -215,6 +225,7 @@ class CliTests(unittest.TestCase):
             self.assertIn("nowistay-public-rest", state_text)
             state = json.loads(state_text)
             self.assertNotIn("snapshot", state)
+            self.assertEqual(payload["provider_contract"], state["provider_contract"])
             self.assertEqual(state["receipts"][0]["response_sha256"], "a" * 64)
             self.assertEqual(state["items"][0]["price"], "180")
             self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))

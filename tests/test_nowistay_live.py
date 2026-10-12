@@ -10,9 +10,21 @@ from ratelette.nowistay_live import (
 class RecordingNowistayRestClient:
     def __init__(self):
         self.calls = []
+        self.receipts = []
 
     def calendar(self, *, property_id, window):
         self.calls.append((property_id, window))
+        self.receipts.append(
+            {
+                "method": "GET",
+                "route": "/public/v1/properties/987654/calendar",
+                "query": {"from": window.start, "to": window.end},
+                "status": 200,
+                "response_sha256": "a" * 64,
+                "started_at": "2026-06-22T10:00:00+00:00",
+                "completed_at": "2026-06-22T10:00:01+00:00",
+            }
+        )
         return {
             "propertyId": int(property_id),
             "from": window.start,
@@ -35,17 +47,7 @@ class RecordingNowistayRestClient:
         }
 
     def calendar_receipts(self):
-        return [
-            {
-                "method": "GET",
-                "route": "/public/v1/properties/987654/calendar",
-                "query": {"from": "2026-12-01", "to": "2026-12-01"},
-                "status": 200,
-                "response_sha256": "a" * 64,
-                "started_at": "2026-06-22T10:00:00+00:00",
-                "completed_at": "2026-06-22T10:00:01+00:00",
-            }
-        ]
+        return list(self.receipts)
 
 
 class NowistayLiveTests(unittest.TestCase):
@@ -90,6 +92,26 @@ class NowistayLiveTests(unittest.TestCase):
         self.assertEqual(payload["current_state"]["items"][0]["min_stay"], 2)
         self.assertTrue(payload["current_state"]["items"][0]["available"])
         self.assertEqual(payload["receipts"][0]["response_sha256"], "a" * 64)
+
+    def test_reused_client_keeps_each_live_snapshot_receipts_request_scoped(self):
+        client = RecordingNowistayRestClient()
+        first = fetch_nowistay_live_refresh(
+            client,
+            property_id="987654",
+            listing_id="demo-listing",
+            start="2026-12-01",
+            end="2026-12-01",
+        )
+        second = fetch_nowistay_live_refresh(
+            client,
+            property_id="987654",
+            listing_id="demo-listing",
+            start="2026-12-01",
+            end="2026-12-01",
+        )
+        self.assertEqual(len(client.calendar_receipts()), 2)
+        self.assertEqual(len(first.receipts), 1)
+        self.assertEqual(len(second.receipts), 1)
 
     def test_live_refresh_marks_restricted_calendar_rows_unavailable(self):
         client = RecordingNowistayRestClient()

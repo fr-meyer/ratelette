@@ -78,6 +78,21 @@ class ProviderCanaryTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         build_provider_canary(reader, **self.args)
 
+    def test_noncanonical_provider_contract_is_rejected(self):
+        mutations = (
+            lambda contract: contract.update(schema_version="untrusted/v1"),
+            lambda contract: contract["allowed_operations"].append("booking.create"),
+            lambda contract: contract["allowed_routes"].append("POST /public/v1/bookings"),
+            lambda contract: contract.update(unreviewed_extension=True),
+        )
+        for provider in (0, 1):
+            for mutation in mutations:
+                with self.subTest(provider=provider, mutation=mutation):
+                    reader = Reader()
+                    mutation(reader.states[provider]["provider_contract"])
+                    with self.assertRaises(ValueError):
+                        build_provider_canary(reader, **self.args)
+
     def test_pricelabs_missing_or_null_currency_creates_no_proof(self):
         import io
         for missing in (True, False):

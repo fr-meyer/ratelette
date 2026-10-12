@@ -34,11 +34,24 @@ class RecordingNowistayClient:
     def __init__(self):
         self.calls = []
         self.mode = "ok"
+        self.receipts = [{
+            "method": "GET", "route": "/public/v1/properties/999/calendar",
+            "query": {"from": "2026-01-01", "to": "2026-01-01"}, "status": 200,
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "completed_at": "2026-01-01T00:00:01+00:00", "response_sha256": "f" * 64,
+        }]
 
     def calendar(self, *, property_id, window):
         self.calls.append((property_id, window.start, window.end))
         if self.mode == "error":
             raise NowistayError("private provider detail")
+        observed = datetime.now(timezone.utc).isoformat()
+        self.receipts.append({
+            "method": "GET", "route": f"/public/v1/properties/{property_id}/calendar",
+            "query": {"from": window.start, "to": window.end}, "status": 200,
+            "started_at": observed, "completed_at": observed,
+            "response_sha256": "a" * 64,
+        })
         day = "2026-12-31" if self.mode == "wrong-date" else window.start
         return {
             "propertyId": int(property_id),
@@ -60,11 +73,7 @@ class RecordingNowistayClient:
         }
 
     def calendar_receipts(self):
-        return [{
-            "method": "GET", "route": "/public/v1/properties/987654/calendar",
-            "query": {}, "status": 200, "started_at": "2026-12-01T00:00:00Z",
-            "completed_at": "2026-12-01T00:00:01Z", "response_sha256": "a" * 64,
-        }]
+        return list(self.receipts)
 
 
 class GcpLivePreflightReaderTests(unittest.TestCase):
@@ -93,6 +102,10 @@ class GcpLivePreflightReaderTests(unittest.TestCase):
         )
         self.assertEqual(nowistay["source"], "nowistay-public-rest")
         self.assertEqual(nowistay["receipts"][0]["response_sha256"], "a" * 64)
+        self.assertEqual(len(nowistay["receipts"]), len(DATES))
+        self.assertEqual(
+            [receipt["query"]["from"] for receipt in nowistay["receipts"]], DATES
+        )
         self.assertTrue(
             check_provider_preflight(
                 nowistay_state=nowistay,
@@ -110,6 +123,7 @@ class GcpLivePreflightReaderTests(unittest.TestCase):
         for listing, pms, dates in (
             ("other", "channex", DATES),
             ("demo-listing", "other", DATES),
+            ("demo-listing", "channex", []),
             ("demo-listing", "channex", DATES * 4),
             ("demo-listing", "channex", [DATES[0], DATES[0]]),
             ("demo-listing", "channex", ["bad-date"]),

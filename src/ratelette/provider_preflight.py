@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from ratelette.provider_contracts import provider_refresh_contract
 from ratelette.ranges import parse_datetime, parse_reference_date
 
 
@@ -56,11 +57,8 @@ def check_provider_preflight(
             and state.get("writes_enabled") is False
             and state.get("provider_writes_enabled") is False
             and isinstance(contract, dict)
-            and contract.get("provider") == provider
-            and contract.get("transport") == "https-rest"
-            and contract.get("writes_enabled") is False
-            and contract.get("generic_invocation_allowed") is False,
-            "fixed read-only HTTPS provider contract",
+            and contract == provider_refresh_contract(provider).as_dict(),
+            "exact canonical read-only HTTPS provider contract",
         )
         observed_at[provider] = state.get("observed_at") if isinstance(state.get("observed_at"), str) else None
         check(

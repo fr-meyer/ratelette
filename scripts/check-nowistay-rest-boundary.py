@@ -6,7 +6,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SEARCH_ROOTS = ("src", "scripts", "tests", "docs", ".github")
-TEXT_SUFFIXES = {".py", ".sh", ".md", ".json", ".yaml", ".yml", ".toml"}
+TEXT_SUFFIXES = {
+    ".py", ".sh", ".js", ".mjs", ".cjs", ".md", ".json", ".yaml", ".yml", ".toml",
+}
 THIS_FILE = Path(__file__).resolve()
 LEGACY_ACRONYM = "m" + "cp"
 FORBIDDEN = (

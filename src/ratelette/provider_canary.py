@@ -14,6 +14,7 @@ from ratelette.cli import resolve_pricelabs_snapshot_credential, resolve_private
 from ratelette.connectors.nowistay import NowistayClient, NowistayCredentials
 from ratelette.connectors.pricelabs import PriceLabsClient, PriceLabsCredentials
 from ratelette.live_preflight_reader import GcpLivePreflightReader
+from ratelette.provider_contracts import provider_refresh_contract
 from ratelette.ranges import parse_date, parse_datetime
 
 CANARY_SCHEMA = "ratelette.provider_access_canary/v1"
@@ -54,10 +55,7 @@ def build_provider_canary(
             or state.get("writes_enabled") is not False
             or state.get("provider_writes_enabled") is not False
             or not isinstance(contract, dict)
-            or contract.get("provider") != name
-            or contract.get("transport") != "https-rest"
-            or contract.get("writes_enabled") is not False
-            or contract.get("generic_invocation_allowed") is not False
+            or contract != provider_refresh_contract(name).as_dict()
             or state.get("errors")
             or len(state.get("items", [])) != 1
         ):

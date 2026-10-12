@@ -4,7 +4,9 @@ import hashlib
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import test_pilot_collection as collection_fixtures
 from ratelette.approval_ledger import approval_entry_from_plan, plan_hash
@@ -83,29 +85,6 @@ class PilotBindingTests(unittest.TestCase):
         edit(payload)
         return CollectedPilotEvidence(_canonical(payload))
 
-    def legacy_packet(self, original):
-        payload = copy.deepcopy(original.as_dict())
-        receipts = payload["provenance"]["nowistay"]
-        legacy_bridge = "m" + "cp"
-        payload["schema_version"] = LEGACY_SCHEMA
-        payload["provenance"]["nowistay"] = {
-            "provider": "nowistay",
-            "endpoint": f"https://api.nowistay.com/{legacy_bridge}",
-            "server": "ratelette-nowistay-readonly",
-            "tool": "get_calendar_ari",
-            "params": {
-                "property_id": 987654,
-                "start_date": "2026-11-21",
-                "end_date": "2026-11-21",
-            },
-            "mode": "read-only",
-            "writes_enabled": False,
-            "origin_policy": f"pinned-{legacy_bridge}-configuration",
-            "started_at": receipts[0]["started_at"],
-            "completed_at": receipts[-1]["completed_at"],
-        }
-        return CollectedPilotEvidence(_canonical(payload))
-
     def test_synthetic_collector_pair_is_privately_archived_without_authority(self):
         self.seal()
         evidence = self.bind()
@@ -130,20 +109,55 @@ class PilotBindingTests(unittest.TestCase):
             self.assertIs(stored[flag], False)
         self.assertEqual((Path(self.tmp.name) / "archive").stat().st_mode & 0o777, 0o700)
 
-    def test_archive_retains_explicit_reader_for_immutable_v1_collection_packets(self):
-        self.seal()
-        before = self.legacy_packet(self.before)
-        after = self.legacy_packet(self.after)
-        before_data = before.as_dict()
-        after_data = after.as_dict()
-        metadata = {
-            "before": _collection_record(before_data, before.record_hash),
-            "after": _collection_record(after_data, after.record_hash),
-        }
+    def test_archive_reads_authentic_immutable_v1_collection_packets(self):
+        fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            fixture["fixture_format"],
+            "synthetic-pilot-collection-v1",
+        )
+        packets = {phase: fixture[phase]["packet"] for phase in ("before", "after")}
+        for phase, packet in packets.items():
+            self.assertEqual(packet["schema_version"], LEGACY_SCHEMA)
+            self.assertEqual(
+                hashlib.sha256(_canonical(packet)).hexdigest(),
+                fixture[phase]["record_hash"],
+            )
+            self.assertEqual(packet["nowistay_state"]["source"], "nowistay-readonly")
+            self.assertIn("property_id", packet["source_snapshots"]["nowistay"])
+            self.assertNotIn("propertyId", packet["source_snapshots"]["nowistay"])
 
-        evidence = self.archive.store_after(
-            journal=self.journal,
-            handle=self.handle,
+        legacy_gate = replace(self.gate, execution_id="synthetic-legacy-binding")
+        legacy_journal = PilotExecutionJournal(Path(self.tmp.name) / "legacy-journal")
+        with patch(
+            "ratelette.pilot_journal._now",
+            side_effect=(
+                "2026-09-28T00:00:20+00:00",
+                "2026-09-28T00:00:30+00:00",
+                "2026-09-28T00:00:40+00:00",
+            ),
+        ):
+            legacy_handle = legacy_journal.reserve(
+                batch=self.batch,
+                gate=legacy_gate,
+                approved_plan=self.plan,
+                approval_entry=self.entry,
+            )
+            legacy_journal.start_dispatch(legacy_handle)
+            legacy_journal.record_receipt(
+                legacy_handle,
+                outcome="accepted",
+                http_status=200,
+            )
+        legacy_archive = PilotEvidenceArchive(Path(self.tmp.name) / "legacy-archive")
+        metadata = {
+            phase: _collection_record(packets[phase], fixture[phase]["record_hash"])
+            for phase in ("before", "after")
+        }
+        before_data, after_data = packets["before"], packets["after"]
+        evidence = legacy_archive.store_after(
+            journal=legacy_journal,
+            handle=legacy_handle,
             approved_plan=self.plan,
             pricelabs_before=before_data["pricelabs_state"],
             nowistay_before=before_data["nowistay_state"],
@@ -159,10 +173,13 @@ class PilotBindingTests(unittest.TestCase):
             },
             collection_records=metadata,
         )
-
-        stored = self.archive.inspect(journal=self.journal, handle=evidence)
+        stored = legacy_archive.inspect(journal=legacy_journal, handle=evidence)
         self.assertEqual(stored["collection_records"]["before"]["schema_version"], LEGACY_SCHEMA)
         self.assertEqual(stored["collection_records"]["after"]["schema_version"], LEGACY_SCHEMA)
+        self.assertEqual(
+            stored["collection_records"]["before"]["record_hash"],
+            fixture["before"]["record_hash"],
+        )
 
     def test_archive_refuses_collection_provenance_not_bound_to_saved_bodies(self):
         self.seal()
