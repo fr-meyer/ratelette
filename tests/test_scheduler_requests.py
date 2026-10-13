@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ratelette.cli import prepare_recurring_run_root
 from ratelette.scheduler_requests import (
@@ -419,14 +420,24 @@ class SchedulerRequestTests(unittest.TestCase):
                 '{"value":' + "[" * 2_000 + "0" + "]" * 2_000 + "}",
                 encoding="utf-8",
             )
-            with self.assertRaisesRegex(
-                SchedulerExecutionError,
-                "scheduler request artifact is invalid JSON",
-            ):
+            with self.assertRaises(SchedulerExecutionError):
                 execute_scheduler_request_artifact(
                     deeply_nested,
                     expected_execution_sha256=trusted_digest,
                 )
+
+            with patch(
+                "ratelette.scheduler_requests.json.loads",
+                side_effect=RecursionError,
+            ):
+                with self.assertRaisesRegex(
+                    SchedulerExecutionError,
+                    "scheduler request artifact is invalid JSON",
+                ):
+                    execute_scheduler_request_artifact(
+                        deeply_nested,
+                        expected_execution_sha256=trusted_digest,
+                    )
 
     def test_execution_uses_immutable_plan_copy_after_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
