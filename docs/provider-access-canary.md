@@ -12,8 +12,8 @@ or error text.
 
 The canary binds both observations to the configured listing, PMS, property, date,
 and currency. It rejects normalization errors, incomplete coverage, stale or future
-observations, and currency mismatch. PriceLabs must report the configured currency.
-An availability-only Nowistay row may omit currency.
+observations, and currency mismatch. Both providers must report the configured
+uppercase three-letter currency.
 
 Success creates a new mode-0600 `provider-canary.json` using exclusive creation. The
 proof contains only sanitized scope and freshness metadata, with both write flags

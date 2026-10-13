@@ -359,7 +359,7 @@ class GcpPilotEvidenceCollector:
                 or len(credentials.credential) > 4096
                 or any(ord(char) < 32 for char in credentials.credential)):
                 raise ValueError()
-            if not isinstance(nowistay_client, NowistayClient):
+            if type(nowistay_client) is not NowistayClient:
                 raise ValueError()
             if any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value)
                    for value in (listing_id, pms)):
@@ -379,7 +379,13 @@ class GcpPilotEvidenceCollector:
         except (ValueError, TypeError, OSError):
             raise PilotCollectionError("invalid-configuration") from None
         self.credentials = credentials
-        self.nowistay_client = nowistay_client
+        try:
+            self.nowistay_client = nowistay_client.bounded_copy(
+                timeout_seconds=float(timeout_seconds),
+                max_response_bytes=MAX_BYTES,
+            )
+        except (ValueError, TypeError, AttributeError):
+            raise PilotCollectionError("invalid-configuration") from None
         self.listing_id, self.pms, self.property_id = listing_id, pms, property_id
         self.currency, self.timeout = currency, timeout_seconds
         self._lock = threading.Lock()

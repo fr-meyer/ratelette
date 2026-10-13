@@ -683,13 +683,18 @@ class CliTests(unittest.TestCase):
                 "--run-scheduler-request",
                 "--scheduler-request",
                 "/private/daily-monitor.json",
+                "--scheduler-request-sha256",
+                "a" * 64,
                 "--format",
                 "json",
             )
 
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output), completed)
-        execute.assert_called_once_with("/private/daily-monitor.json")
+        execute.assert_called_once_with(
+            "/private/daily-monitor.json",
+            expected_execution_sha256="a" * 64,
+        )
 
     def test_operator_scheduler_request_requires_artifact_path(self):
         code, _output, stderr = self.run_cli_with_stderr(
@@ -699,6 +704,7 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(code, 2)
         self.assertIn("--scheduler-request required", stderr)
+        self.assertIn("--scheduler-request-sha256 required", stderr)
 
     def test_operator_six_month_review_writes_approval_package(self):
         with tempfile.TemporaryDirectory() as tmp:

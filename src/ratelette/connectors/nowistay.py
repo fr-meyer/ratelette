@@ -205,6 +205,24 @@ class NowistayClient:
         self._token: _CachedAccessToken | None = None
         self.receipts: list[NowistayReceipt] = []
 
+    def bounded_copy(
+        self,
+        *,
+        timeout_seconds: float,
+        max_response_bytes: int,
+    ) -> "NowistayClient":
+        """Return a fresh client with tighter caller-owned transport bounds."""
+        return NowistayClient(
+            self.credentials,
+            allowed_property_ids=self.allowed_property_ids,
+            required_scopes=self.required_scopes,
+            timeout_seconds=min(self.timeout_seconds, timeout_seconds),
+            max_response_bytes=min(self.max_response_bytes, max_response_bytes),
+            opener=self._opener,
+            monotonic=self._monotonic,
+            now=self._now,
+        )
+
     def calendar(self, *, property_id: str | int, window: DateWindow) -> dict[str, Any]:
         normalized_property_id = _parse_property_id(property_id)
         if normalized_property_id not in self.allowed_property_ids:

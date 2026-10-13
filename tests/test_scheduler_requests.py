@@ -1,3 +1,4 @@
+import copy
 import json
 import sys
 import tempfile
@@ -11,8 +12,10 @@ from ratelette.scheduler_requests import (
     OPERATOR_SCHEDULER_REQUESTS_SCHEMA,
     SchedulerExecutionError,
     build_operator_scheduler_request_package,
+    build_scheduler_steps,
     execute_scheduler_request,
     render_operator_scheduler_request_text,
+    scheduler_execution_contract_sha256,
     validate_scheduler_readiness,
     write_operator_scheduler_request_package,
 )
@@ -89,7 +92,11 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertEqual(daily_job["schedule"], {"kind": "cron", "expr": "15 9,21 * * *", "tz": "Asia/Seoul"})
         self.assertEqual(daily_job["sessionTarget"], "session:ratelette-sync-monitor")
         self.assertEqual(daily_job["payload"]["kind"], "agentTurn")
-        self.assertIn("execution_command", daily_job["payload"]["message"])
+        self.assertIn("--scheduler-request-sha256", daily_job["payload"]["message"])
+        self.assertIn(
+            package["requests"]["daily_monitor"]["execution_contract_sha256"],
+            daily_job["payload"]["message"],
+        )
         self.assertNotIn("model", daily_job["payload"])
 
         delayed_jobs = [request["job"] for request in package["requests"]["delayed_checks"]]
@@ -122,6 +129,10 @@ class SchedulerRequestTests(unittest.TestCase):
         )
         self.assertIn(
             "--run-scheduler-request",
+            package["requests"]["daily_monitor"]["execution_command"],
+        )
+        self.assertIn(
+            "--scheduler-request-sha256",
             package["requests"]["daily_monitor"]["execution_command"],
         )
         self.assertEqual(
@@ -219,7 +230,13 @@ class SchedulerRequestTests(unittest.TestCase):
             def run_first() -> None:
                 try:
                     outcomes.append(
-                        execute_scheduler_request(request, command_runner=blocking_runner)
+                        execute_scheduler_request(
+                            request,
+                            expected_execution_sha256=request[
+                                "execution_contract_sha256"
+                            ],
+                            command_runner=blocking_runner,
+                        )
                     )
                 except BaseException as exc:  # pragma: no cover - asserted below
                     errors.append(exc)
@@ -232,7 +249,13 @@ class SchedulerRequestTests(unittest.TestCase):
                     SchedulerExecutionError,
                     "^scheduler workflow is already running$",
                 ):
-                    execute_scheduler_request(request, command_runner=lambda _command: 0)
+                    execute_scheduler_request(
+                        request,
+                        expected_execution_sha256=request[
+                            "execution_contract_sha256"
+                        ],
+                        command_runner=lambda _command: 0,
+                    )
             finally:
                 release_first_step.set()
                 thread.join(timeout=5)
@@ -241,6 +264,100 @@ class SchedulerRequestTests(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertEqual(outcomes[0]["status"], "completed")
             self.assertEqual(len(commands), 3)
+
+    def test_trusted_digest_rejects_rehashed_scope_and_credential_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+        trusted_digest = request["execution_contract_sha256"]
+        attempted_commands: list[list[str]] = []
+        mutations = (
+            ("listing", ("listing_id", "other-listing")),
+            ("property", ("property_id", "42")),
+            ("pms", ("pms", "airbnb")),
+            (
+                "date-window",
+                (
+                    "plan.date_window",
+                    {"start": "2026-12-02", "end": "2026-12-02"},
+                ),
+            ),
+            ("plan", ("run_paths.plan", "/private/other-plan.json")),
+            ("pricelabs-key", ("pricelabs.api_key_env", "AWS_ACCESS_KEY_ID")),
+            ("pricelabs-profile", ("pricelabs.auth_profile", "other-profile")),
+            (
+                "pricelabs-profile-path",
+                ("pricelabs.auth_profiles_path", "/private/other-auth.json"),
+            ),
+            ("nowistay-client", ("nowistay.client_id_env", "AWS_ACCESS_KEY_ID")),
+            ("nowistay-secret", ("nowistay.client_secret_env", "AWS_SECRET_ACCESS_KEY")),
+        )
+        for label, (path, value) in mutations:
+            with self.subTest(label=label):
+                tampered = copy.deepcopy(request)
+                target = tampered["execution_scope"]
+                parts = path.split(".")
+                for part in parts[:-1]:
+                    target = target[part]
+                target[parts[-1]] = value
+                scope = tampered["execution_scope"]
+                tampered["steps"] = build_scheduler_steps(
+                    run_paths=scope["run_paths"],
+                    listing_id=scope["listing_id"],
+                    property_id=scope["property_id"],
+                    plan_summary=scope["plan"],
+                    pms=scope["pms"],
+                    pricelabs_api_key_env=scope["pricelabs"]["api_key_env"],
+                    nowistay_client_id_env=scope["nowistay"]["client_id_env"],
+                    nowistay_client_secret_env=scope["nowistay"]["client_secret_env"],
+                    pricelabs_auth_profile=scope["pricelabs"]["auth_profile"],
+                    pricelabs_auth_profiles_path=scope["pricelabs"][
+                        "auth_profiles_path"
+                    ],
+                    openclaw_config_path=scope["pricelabs"][
+                        "openclaw_config_path"
+                    ],
+                )
+                tampered["execution_contract_sha256"] = (
+                    scheduler_execution_contract_sha256(tampered)
+                )
+                digest_index = tampered["execution_command"].index(
+                    "--scheduler-request-sha256"
+                )
+                tampered["execution_command"][digest_index + 1] = tampered[
+                    "execution_contract_sha256"
+                ]
+
+                with self.assertRaisesRegex(
+                    SchedulerExecutionError,
+                    "^scheduler execution contract digest mismatch$",
+                ):
+                    execute_scheduler_request(
+                        tampered,
+                        expected_execution_sha256=trusted_digest,
+                        command_runner=lambda command: attempted_commands.append(command) or 0,
+                    )
+
+        self.assertEqual(attempted_commands, [])
+
+    def test_plan_content_change_is_rejected_before_any_provider_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = self.build_package(root).payload["requests"]["daily_monitor"]
+            trusted_digest = request["execution_contract_sha256"]
+            self.write_plan(root / "plan.json", listing_id="other-listing")
+            attempted_commands: list[list[str]] = []
+
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "unsafe-scheduler-workflow-binding",
+            ):
+                execute_scheduler_request(
+                    request,
+                    expected_execution_sha256=trusted_digest,
+                    command_runner=lambda command: attempted_commands.append(command) or 0,
+                )
+
+        self.assertEqual(attempted_commands, [])
 
     def test_writes_package_request_files_and_markdown_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
