@@ -39,6 +39,8 @@ DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
 DEFAULT_RATELETTE_SRC = Path(__file__).resolve().parents[1]
+DEFAULT_ENV_EXECUTABLE = Path("/usr/bin/env")
+DEFAULT_SCHEDULER_PATH = "/usr/bin:/bin"
 EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command"})
 EXPECTED_STEP_NAMES = (
     "pricelabs-read-only-snapshot",
@@ -500,11 +502,33 @@ def build_scheduler_steps(
     ]
 
 
+def _trusted_scheduler_executable(executable: str | Path, label: str) -> str:
+    candidate = Path(executable)
+    if not candidate.is_absolute():
+        raise SchedulerExecutionError(f"scheduler {label} executable must be absolute")
+    try:
+        trusted = candidate.resolve(strict=True)
+        info = trusted.stat()
+    except OSError as exc:
+        raise SchedulerExecutionError(
+            f"scheduler {label} executable is unavailable"
+        ) from exc
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid not in {0, os.getuid()}
+        or info.st_mode & 0o022
+        or not os.access(trusted, os.X_OK)
+    ):
+        raise SchedulerExecutionError(f"scheduler {label} executable is unsafe")
+    return str(trusted)
+
+
 def ratelette_cli_command_prefix() -> list[str]:
     return [
-        "env",
+        _trusted_scheduler_executable(DEFAULT_ENV_EXECUTABLE, "environment"),
+        f"PATH={DEFAULT_SCHEDULER_PATH}",
         f"PYTHONPATH={DEFAULT_RATELETTE_SRC}",
-        sys.executable,
+        _trusted_scheduler_executable(sys.executable, "Python"),
         "-m",
         "ratelette.cli",
     ]
@@ -565,7 +589,7 @@ def cron_prompt(
             + json.dumps(execution_command, ensure_ascii=False, separators=(",", ":")),
             "The scheduler-request SHA-256 argument is the trusted integrity binding for the provider scope and credential names. Do not replace it with a digest read from the request artifact.",
             "The command holds one nonblocking workflow lock while executing the embedded read-only steps in order; do not execute those steps separately.",
-            "Do not substitute a bare `ratelette` executable; generated Ratelette CLI commands use `env PYTHONPATH=... python3 -m ratelette.cli` so isolated cron sessions do not depend on PATH.",
+            "Do not substitute any executable; generated Ratelette CLI commands pin validated absolute `env` and Python executables plus a trusted PATH and PYTHONPATH.",
             f"After the check-sync command step, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
             "If required evidence is unavailable, report the blocker and stop; do not improvise pricing logic in the cron prompt.",
         ]
@@ -954,6 +978,8 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
         )
     if kind == "ratelette-command":
         command = step.get("command")
+        command_prefix = ratelette_cli_command_prefix()
+        command_offset = len(command_prefix)
         if command is None:
             issues.append(
                 {
@@ -985,7 +1011,7 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                     "message": "cron-safe ratelette commands must not depend on a bare ratelette executable on PATH",
                 }
             )
-        elif command[:5] != ratelette_cli_command_prefix():
+        elif command[:command_offset] != command_prefix:
             issues.append(
                 {
                     "code": "unsafe-ratelette-command-prefix",
@@ -995,7 +1021,7 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                 }
             )
         elif name == "pricelabs-read-only-snapshot" and (
-            command[5:6] != ["snapshot"]
+            command[command_offset : command_offset + 1] != ["snapshot"]
             or "--pricelabs-live" not in command
             or "--output-state" not in command
         ):
@@ -1007,7 +1033,9 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
                     "message": "PriceLabs scheduler step must use the read-only snapshot mode",
                 }
             )
-        elif name == "ratelette-check-sync" and command[5:7] != ["operator", "--check-sync"]:
+        elif name == "ratelette-check-sync" and command[
+            command_offset : command_offset + 2
+        ] != ["operator", "--check-sync"]:
             issues.append(
                 {
                     "code": "unsafe-check-sync-command",
