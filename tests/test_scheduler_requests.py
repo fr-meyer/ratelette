@@ -1,5 +1,7 @@
 import copy
 import json
+import os
+import stat
 import sys
 import tempfile
 import threading
@@ -14,6 +16,7 @@ from ratelette.scheduler_requests import (
     build_operator_scheduler_request_package,
     build_scheduler_steps,
     execute_scheduler_request,
+    execute_scheduler_request_artifact,
     render_operator_scheduler_request_text,
     scheduler_execution_contract_sha256,
     validate_scheduler_readiness,
@@ -358,6 +361,112 @@ class SchedulerRequestTests(unittest.TestCase):
                 )
 
         self.assertEqual(attempted_commands, [])
+
+    def test_scheduler_artifact_reader_rejects_unsafe_or_unbounded_inputs(self):
+        trusted_digest = "0" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b"x" * (1_048_576 + 1))
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler request artifact is unsafe",
+            ):
+                execute_scheduler_request_artifact(
+                    oversized,
+                    expected_execution_sha256=trusted_digest,
+                )
+
+            target = root / "target.json"
+            target.write_text("{}", encoding="utf-8")
+            symlink = root / "symlink.json"
+            symlink.symlink_to(target)
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler request artifact is unreadable",
+            ):
+                execute_scheduler_request_artifact(
+                    symlink,
+                    expected_execution_sha256=trusted_digest,
+                )
+
+            writable = root / "group-writable.json"
+            writable.write_text("{}", encoding="utf-8")
+            writable.chmod(0o660)
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler request artifact is unsafe",
+            ):
+                execute_scheduler_request_artifact(
+                    writable,
+                    expected_execution_sha256=trusted_digest,
+                )
+
+            fifo = root / "artifact.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler request artifact is unsafe",
+            ):
+                execute_scheduler_request_artifact(
+                    fifo,
+                    expected_execution_sha256=trusted_digest,
+                )
+
+            deeply_nested = root / "deep.json"
+            deeply_nested.write_text(
+                '{"value":' + "[" * 2_000 + "0" + "]" * 2_000 + "}",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler request artifact is invalid JSON",
+            ):
+                execute_scheduler_request_artifact(
+                    deeply_nested,
+                    expected_execution_sha256=trusted_digest,
+                )
+
+    def test_execution_uses_immutable_plan_copy_after_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = self.build_package(root).payload["requests"]["daily_monitor"]
+            original_plan_path = root / "plan.json"
+            original_plan = original_plan_path.read_bytes()
+            attempted_commands: list[list[str]] = []
+            observed_copy: list[Path] = []
+
+            def replace_original_after_first_step(command: list[str]) -> int:
+                attempted_commands.append(command)
+                if len(attempted_commands) == 1:
+                    self.write_plan(original_plan_path, listing_id="other-listing")
+                if "--plan" in command:
+                    plan_index = command.index("--plan") + 1
+                    plan_copy = Path(command[plan_index])
+                    observed_copy.append(plan_copy)
+                    self.assertNotEqual(plan_copy, original_plan_path)
+                    self.assertEqual(plan_copy.read_bytes(), original_plan)
+                    self.assertEqual(stat.S_IMODE(plan_copy.stat().st_mode), 0o400)
+                    self.assertEqual(stat.S_IMODE(plan_copy.parent.stat().st_mode), 0o500)
+                return 0
+
+            result = execute_scheduler_request(
+                request,
+                expected_execution_sha256=request["execution_contract_sha256"],
+                command_runner=replace_original_after_first_step,
+            )
+
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(len(attempted_commands), 3)
+            self.assertEqual(len(observed_copy), 1)
+            self.assertFalse(observed_copy[0].exists())
+            self.assertEqual(
+                json.loads(original_plan_path.read_text(encoding="utf-8"))["changes"][0][
+                    "listing_id"
+                ],
+                "other-listing",
+            )
 
     def test_writes_package_request_files_and_markdown_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
