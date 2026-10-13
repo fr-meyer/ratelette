@@ -215,7 +215,10 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertFalse(marker.exists())
 
     def test_scheduler_command_prefix_rejects_relative_python(self):
-        with patch("ratelette.scheduler_requests.sys.executable", "python3"):
+        with patch(
+            "ratelette.scheduler_requests.DEFAULT_SCHEDULER_PYTHON",
+            Path("python3"),
+        ):
             with self.assertRaisesRegex(
                 SchedulerExecutionError,
                 "scheduler Python executable must be absolute",
@@ -228,8 +231,8 @@ class SchedulerRequestTests(unittest.TestCase):
             executable.write_bytes(b"unsafe")
             executable.chmod(0o777)
             with patch(
-                "ratelette.scheduler_requests.sys.executable",
-                str(executable),
+                "ratelette.scheduler_requests.DEFAULT_SCHEDULER_PYTHON",
+                executable,
             ):
                 with self.assertRaisesRegex(
                     SchedulerExecutionError,
