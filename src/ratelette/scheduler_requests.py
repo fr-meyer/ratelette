@@ -8,7 +8,6 @@ import os
 import re
 import stat
 import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
@@ -39,6 +38,7 @@ DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
 DEFAULT_RATELETTE_SRC = Path(__file__).resolve().parents[1]
+DEFAULT_SCHEDULER_PYTHON = Path("/usr/bin/python3")
 DEFAULT_SCHEDULER_PATH = "/usr/bin:/bin"
 EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command"})
 EXPECTED_STEP_NAMES = (
@@ -535,7 +535,7 @@ def ratelette_cli_command_prefix() -> list[str]:
         "runpy.run_module('ratelette.cli',run_name='__main__')"
     )
     return [
-        _trusted_scheduler_executable(sys.executable, "Python"),
+        _trusted_scheduler_executable(DEFAULT_SCHEDULER_PYTHON, "Python"),
         "-I",
         "-c",
         bootstrap,
