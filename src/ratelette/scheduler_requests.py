@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -25,11 +27,12 @@ from ratelette.ranges import parse_date, parse_datetime
 
 
 OPERATOR_SCHEDULER_REQUESTS_SCHEMA = "ratelette.operator.scheduler_requests/v1"
-OPENCLAW_CRON_REQUEST_SCHEMA = "ratelette.openclaw.cron_request/v1"
+OPENCLAW_CRON_REQUEST_SCHEMA = "ratelette.openclaw.cron_request/v2"
 SCHEDULER_READINESS_SCHEMA = "ratelette.operator.scheduler_readiness/v1"
 NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA = "ratelette.nowistay.rest_calendar_contract/v3"
 SCHEDULER_RUN_ROTATION_SCHEMA = "ratelette.scheduler.run_rotation/v1"
 SCHEDULER_EXECUTION_SCHEMA = "ratelette.scheduler.execution/v1"
+SCHEDULER_EXECUTION_SCOPE_SCHEMA = "ratelette.scheduler.execution_scope/v1"
 
 DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
@@ -42,6 +45,19 @@ EXPECTED_STEP_NAMES = (
     "ratelette-check-sync",
 )
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
+_SHA256 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+_EXECUTION_CONTRACT_FIELDS = (
+    "schema_version",
+    "id",
+    "kind",
+    "writes_enabled",
+    "provider_writes_enabled",
+    "request_artifact",
+    "execution_scope",
+    "steps",
+    "expected_outputs",
+    "safety",
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +67,19 @@ class SchedulerRequestPackage:
 
 class SchedulerExecutionError(ValueError):
     """The reviewed read-only scheduler workflow could not run safely."""
+
+
+def scheduler_execution_contract_sha256(request: dict[str, Any]) -> str:
+    """Hash the complete provider-facing scope independently of mutable job metadata."""
+    payload = {field: request[field] for field in _EXECUTION_CONTRACT_FIELDS}
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def build_operator_scheduler_request_package(
@@ -229,6 +258,17 @@ def build_cron_request(
     request_artifact: str,
     delete_after_run: bool,
 ) -> dict[str, Any]:
+    auth_profile = optional_text(pricelabs_auth_profile)
+    auth_profiles_path = (
+        str(pricelabs_auth_profiles_path)
+        if auth_profile and pricelabs_auth_profiles_path is not None
+        else None
+    )
+    config_path = (
+        str(openclaw_config_path)
+        if auth_profile and openclaw_config_path is not None
+        else None
+    )
     steps = build_scheduler_steps(
         run_paths=run_paths,
         listing_id=listing_id,
@@ -238,36 +278,37 @@ def build_cron_request(
         pricelabs_api_key_env=pricelabs_api_key_env,
         nowistay_client_id_env=nowistay_client_id_env,
         nowistay_client_secret_env=nowistay_client_secret_env,
-        pricelabs_auth_profile=pricelabs_auth_profile,
-        pricelabs_auth_profiles_path=pricelabs_auth_profiles_path,
-        openclaw_config_path=openclaw_config_path,
+        pricelabs_auth_profile=auth_profile,
+        pricelabs_auth_profiles_path=auth_profiles_path,
+        openclaw_config_path=config_path,
     )
-    job = {
-        "name": name,
-        "schedule": schedule,
-        "sessionTarget": session_target,
-        "enabled": True,
-        "deleteAfterRun": delete_after_run,
-        "payload": {
-            "kind": "agentTurn",
-            "message": cron_prompt(
-                request_id=request_id,
-                request_artifact=request_artifact,
-                run_paths=run_paths,
-            ),
+    execution_scope = {
+        "schema_version": SCHEDULER_EXECUTION_SCOPE_SCHEMA,
+        "listing_id": listing_id,
+        "property_id": require_text(property_id, "property_id"),
+        "pms": pms,
+        "plan": plan_summary,
+        "run_paths": dict(run_paths),
+        "pricelabs": {
+            "api_key_env": pricelabs_api_key_env,
+            "auth_profile": auth_profile,
+            "auth_profiles_path": auth_profiles_path,
+            "openclaw_config_path": config_path,
         },
-        "delivery": {"mode": "announce", "bestEffort": True},
+        "nowistay": {
+            "client_id_env": nowistay_client_id_env,
+            "client_secret_env": nowistay_client_secret_env,
+        },
     }
-    execution_command = [
-        *ratelette_cli_command_prefix(),
-        "operator",
-        "--run-scheduler-request",
-        "--scheduler-request",
-        request_artifact,
-        "--format",
-        "json",
-    ]
-    return {
+    expected_outputs = {
+        "pricelabs_state": run_paths["pricelabs_state"],
+        "nowistay_state": run_paths["nowistay_state"],
+        "check_sync_output_dir": run_paths["check_sync_output_dir"],
+        "sync_check_summary": str(
+            Path(run_paths["check_sync_output_dir"]) / "sync-check-summary.json"
+        ),
+    }
+    request = {
         "schema_version": OPENCLAW_CRON_REQUEST_SCHEMA,
         "id": request_id,
         "kind": kind,
@@ -278,17 +319,47 @@ def build_cron_request(
         "writes_enabled": False,
         "provider_writes_enabled": False,
         "request_artifact": request_artifact,
-        "execution_command": execution_command,
-        "job": job,
+        "execution_scope": execution_scope,
         "steps": steps,
-        "expected_outputs": {
-            "pricelabs_state": run_paths["pricelabs_state"],
-            "nowistay_state": run_paths["nowistay_state"],
-            "check_sync_output_dir": run_paths["check_sync_output_dir"],
-            "sync_check_summary": str(Path(run_paths["check_sync_output_dir"]) / "sync-check-summary.json"),
-        },
+        "expected_outputs": expected_outputs,
         "safety": safety_contract(),
     }
+    execution_sha256 = scheduler_execution_contract_sha256(request)
+    execution_command = [
+        *ratelette_cli_command_prefix(),
+        "operator",
+        "--run-scheduler-request",
+        "--scheduler-request",
+        request_artifact,
+        "--scheduler-request-sha256",
+        execution_sha256,
+        "--format",
+        "json",
+    ]
+    request.update(
+        {
+            "execution_contract_sha256": execution_sha256,
+            "execution_command": execution_command,
+            "job": {
+                "name": name,
+                "schedule": schedule,
+                "sessionTarget": session_target,
+                "enabled": True,
+                "deleteAfterRun": delete_after_run,
+                "payload": {
+                    "kind": "agentTurn",
+                    "message": cron_prompt(
+                        request_id=request_id,
+                        request_artifact=request_artifact,
+                        run_paths=run_paths,
+                        execution_command=execution_command,
+                    ),
+                },
+                "delivery": {"mode": "announce", "bestEffort": True},
+            },
+        },
+    )
+    return request
 
 
 def build_scheduler_steps(
@@ -477,12 +548,21 @@ def delayed_run_times(post_write_at: datetime, local_zone: ZoneInfo) -> list[tup
     ]
 
 
-def cron_prompt(*, request_id: str, request_artifact: str, run_paths: dict[str, str]) -> str:
+def cron_prompt(
+    *,
+    request_id: str,
+    request_artifact: str,
+    run_paths: dict[str, str],
+    execution_command: list[str],
+) -> str:
     return "\n".join(
         [
             f"Run Ratelette scheduler request `{request_id}` from `{request_artifact}`.",
             "Safety boundary: read-only sync checking only. Do not approve prices, do not write PriceLabs, Nowistay, Airbnb, availability, min-stay, restrictions, bookings, or guest messages.",
-            "Run only the request's top-level `execution_command` array once. It holds one nonblocking workflow lock while executing the embedded read-only steps in order; do not execute those steps separately.",
+            "Run only this exact reviewed command array once: "
+            + json.dumps(execution_command, ensure_ascii=False, separators=(",", ":")),
+            "The scheduler-request SHA-256 argument is the trusted integrity binding for the provider scope and credential names. Do not replace it with a digest read from the request artifact.",
+            "The command holds one nonblocking workflow lock while executing the embedded read-only steps in order; do not execute those steps separately.",
             "Do not substitute a bare `ratelette` executable; generated Ratelette CLI commands use `env PYTHONPATH=... python3 -m ratelette.cli` so isolated cron sessions do not depend on PATH.",
             f"After the check-sync command step, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
             "If required evidence is unavailable, report the blocker and stop; do not improvise pricing logic in the cron prompt.",
@@ -731,12 +811,34 @@ def validate_scheduler_readiness(
                     "message": "scheduler request steps must be the fixed read-only sequence",
                 }
             )
+        execution_sha256 = request.get("execution_contract_sha256")
+        try:
+            if (
+                not isinstance(execution_sha256, str)
+                or not _SHA256.fullmatch(execution_sha256)
+                or not hmac.compare_digest(
+                    execution_sha256,
+                    scheduler_execution_contract_sha256(request),
+                )
+            ):
+                raise ValueError("execution contract digest mismatch")
+        except (KeyError, TypeError, ValueError, OverflowError):
+            issues.append(
+                {
+                    "code": "unsafe-scheduler-execution-contract",
+                    "request_id": request_id,
+                    "message": "scheduler request execution scope digest is invalid",
+                }
+            )
+            execution_sha256 = ""
         expected_execution_command = [
             *ratelette_cli_command_prefix(),
             "operator",
             "--run-scheduler-request",
             "--scheduler-request",
             str(request.get("request_artifact") or ""),
+            "--scheduler-request-sha256",
+            execution_sha256,
             "--format",
             "json",
         ]
@@ -746,6 +848,36 @@ def validate_scheduler_readiness(
                     "code": "unsafe-scheduler-execution-command",
                     "request_id": request_id,
                     "message": "scheduler request must use the reviewed whole-workflow executor",
+                }
+            )
+        scope = request.get("execution_scope")
+        job = request.get("job")
+        run_paths = scope.get("run_paths") if isinstance(scope, dict) else None
+        expected_prompt = None
+        if isinstance(run_paths, dict) and all(
+            isinstance(key, str) and isinstance(value, str)
+            for key, value in run_paths.items()
+        ):
+            try:
+                expected_prompt = cron_prompt(
+                    request_id=str(request_id),
+                    request_artifact=str(request.get("request_artifact") or ""),
+                    run_paths=run_paths,
+                    execution_command=expected_execution_command,
+                )
+            except (KeyError, TypeError, ValueError):
+                expected_prompt = None
+        if (
+            expected_prompt is None
+            or not isinstance(job, dict)
+            or job.get("payload")
+            != {"kind": "agentTurn", "message": expected_prompt}
+        ):
+            issues.append(
+                {
+                    "code": "unsafe-scheduler-job-payload",
+                    "request_id": request_id,
+                    "message": "scheduler job must carry the exact trusted execution command",
                 }
             )
         for step in steps:
@@ -1036,103 +1168,107 @@ def validate_scheduler_workflow_binding(
     request_id: str,
     request: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Require every mutable workflow output to stay under the locked run root."""
+    """Rebuild the complete provider workflow from its digest-bound execution scope."""
     try:
-        steps = request["steps"]
+        scope = request["execution_scope"]
+        if not isinstance(scope, dict) or set(scope) != {
+            "schema_version",
+            "listing_id",
+            "property_id",
+            "pms",
+            "plan",
+            "run_paths",
+            "pricelabs",
+            "nowistay",
+        }:
+            raise ValueError("invalid execution scope")
+        if scope.get("schema_version") != SCHEDULER_EXECUTION_SCOPE_SCHEMA:
+            raise ValueError("invalid execution scope schema")
+        listing_id = require_text(scope.get("listing_id"), "listing_id")
+        property_id = require_text(scope.get("property_id"), "property_id")
+        pms = require_text(scope.get("pms"), "pms")
+        plan_summary = scope.get("plan")
+        run_paths = scope.get("run_paths")
+        pricelabs = scope.get("pricelabs")
+        nowistay = scope.get("nowistay")
         if (
-            not isinstance(steps, list)
-            or len(steps) != len(EXPECTED_STEP_NAMES)
-            or any(not isinstance(step, dict) for step in steps)
+            not isinstance(plan_summary, dict)
+            or not isinstance(run_paths, dict)
+            or set(run_paths)
+            != {
+                "run_root",
+                "archive_root",
+                "workflow_lock_path",
+                "plan",
+                "pricelabs_current_prices",
+                "pricelabs_state",
+                "nowistay_state",
+                "check_sync_output_dir",
+            }
+            or any(not isinstance(value, str) or not value for value in run_paths.values())
+            or not isinstance(pricelabs, dict)
+            or set(pricelabs)
+            != {
+                "api_key_env",
+                "auth_profile",
+                "auth_profiles_path",
+                "openclaw_config_path",
+            }
+            or not isinstance(nowistay, dict)
+            or set(nowistay) != {"client_id_env", "client_secret_env"}
         ):
-            raise ValueError("invalid steps")
-        pricelabs_step, nowistay_step, check_step = steps
-        rotation = pricelabs_step["run_rotation"]
-        run_root = Path(require_text(rotation["run_root"], "run_root"))
-        if not run_root.is_absolute():
-            raise ValueError("run root must be absolute")
+            raise ValueError("invalid execution scope fields")
+        if any(not Path(run_paths[key]).is_absolute() for key in run_paths):
+            raise ValueError("execution paths must be absolute")
 
-        pricelabs_outputs = pricelabs_step.get("outputs")
-        nowistay_outputs = nowistay_step.get("outputs")
-        check_outputs = check_step.get("outputs")
-        expected_pricelabs_outputs = [
-            str(run_root / "current-prices-pricelabs.csv"),
-            str(run_root / "pricelabs-state.json"),
-        ]
-        expected_nowistay_outputs = [str(run_root / "nowistay-state.json")]
-        expected_check_outputs = [str(run_root / "check-sync")]
-        if (
-            pricelabs_outputs != expected_pricelabs_outputs
-            or nowistay_outputs != expected_nowistay_outputs
-            or check_outputs != expected_check_outputs
-        ):
-            raise ValueError("workflow outputs are not bound to the run root")
+        current_plan = load_scheduler_plan_summary(
+            Path(run_paths["plan"]),
+            listing_id=listing_id,
+        )
+        if current_plan != plan_summary:
+            raise ValueError("scheduler plan changed after review")
 
-        def option_value(command: Any, option: str) -> str:
-            if not isinstance(command, list):
-                raise ValueError("invalid command")
-            indexes = [index for index, value in enumerate(command) if value == option]
-            if len(indexes) != 1 or indexes[0] + 1 >= len(command):
-                raise ValueError(f"invalid {option}")
-            return require_text(command[indexes[0] + 1], option)
-
-        pricelabs_command = pricelabs_step.get("command")
-        if (
-            option_value(pricelabs_command, "--output-current-prices")
-            != expected_pricelabs_outputs[0]
-            or option_value(pricelabs_command, "--output-state")
-            != expected_pricelabs_outputs[1]
-            or option_value(pricelabs_command, "--recurring-run-root") != str(run_root)
-            or option_value(pricelabs_command, "--recurring-run-archive-root")
-            != require_text(rotation.get("archive_root"), "archive_root")
-        ):
-            raise ValueError("PriceLabs command outputs are not bound")
-
-        nowistay_contract = nowistay_step.get("contract")
-        if (
-            not isinstance(nowistay_contract, dict)
-            or nowistay_contract.get("output_path") != expected_nowistay_outputs[0]
-        ):
-            raise ValueError("Nowistay command output is not bound")
-
-        check_command = check_step.get("command")
-        plan_path = option_value(check_command, "--plan")
-        if not Path(plan_path).is_absolute():
-            raise ValueError("plan path must be absolute")
-        expected_check_command = [
-            *ratelette_cli_command_prefix(),
-            "operator",
-            "--check-sync",
-            "--plan",
-            plan_path,
-            "--pricelabs-state",
-            expected_pricelabs_outputs[1],
-            "--nowistay-state",
-            expected_nowistay_outputs[0],
-            "--output-dir",
-            expected_check_outputs[0],
-            "--format",
-            "json",
-        ]
-        if check_command != expected_check_command:
-            raise ValueError("sync-check command is not bound")
+        expected_steps = build_scheduler_steps(
+            run_paths=run_paths,
+            listing_id=listing_id,
+            property_id=property_id,
+            plan_summary=plan_summary,
+            pms=pms,
+            pricelabs_api_key_env=require_env_name(
+                pricelabs.get("api_key_env"), "pricelabs_api_key_env"
+            ),
+            nowistay_client_id_env=require_env_name(
+                nowistay.get("client_id_env"), "nowistay_client_id_env"
+            ),
+            nowistay_client_secret_env=require_env_name(
+                nowistay.get("client_secret_env"), "nowistay_client_secret_env"
+            ),
+            pricelabs_auth_profile=optional_text(pricelabs.get("auth_profile")),
+            pricelabs_auth_profiles_path=optional_text(
+                pricelabs.get("auth_profiles_path")
+            ),
+            openclaw_config_path=optional_text(pricelabs.get("openclaw_config_path")),
+        )
+        if request.get("steps") != expected_steps:
+            raise ValueError("scheduler commands differ from reviewed execution scope")
 
         expected_outputs = {
-            "pricelabs_state": expected_pricelabs_outputs[1],
-            "nowistay_state": expected_nowistay_outputs[0],
-            "check_sync_output_dir": expected_check_outputs[0],
+            "pricelabs_state": run_paths["pricelabs_state"],
+            "nowistay_state": run_paths["nowistay_state"],
+            "check_sync_output_dir": run_paths["check_sync_output_dir"],
             "sync_check_summary": str(
-                Path(expected_check_outputs[0]) / "sync-check-summary.json"
+                Path(run_paths["check_sync_output_dir"]) / "sync-check-summary.json"
             ),
         }
         if request.get("expected_outputs") != expected_outputs:
             raise ValueError("declared outputs are not bound")
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, OSError, TypeError, ValueError):
         return [
             {
                 "code": "unsafe-scheduler-workflow-binding",
                 "request_id": request_id,
                 "message": (
-                    "scheduler request inputs and outputs must remain inside one locked run root"
+                    "scheduler request must match its reviewed scope, plan, credentials, and outputs"
                 ),
             }
         ]
@@ -1186,9 +1322,24 @@ def _default_scheduler_command_runner(command: list[str]) -> int:
 def execute_scheduler_request(
     request: dict[str, Any],
     *,
+    expected_execution_sha256: str,
     command_runner: Callable[[list[str]], int] = _default_scheduler_command_runner,
 ) -> dict[str, Any]:
     """Execute one reviewed read-only request while holding its workflow lock."""
+    try:
+        stored_execution_sha256 = request.get("execution_contract_sha256")
+        computed_execution_sha256 = scheduler_execution_contract_sha256(request)
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise SchedulerExecutionError("scheduler execution contract is invalid") from exc
+    if (
+        not isinstance(expected_execution_sha256, str)
+        or not _SHA256.fullmatch(expected_execution_sha256)
+        or not isinstance(stored_execution_sha256, str)
+        or not _SHA256.fullmatch(stored_execution_sha256)
+        or not hmac.compare_digest(expected_execution_sha256, stored_execution_sha256)
+        or not hmac.compare_digest(expected_execution_sha256, computed_execution_sha256)
+    ):
+        raise SchedulerExecutionError("scheduler execution contract digest mismatch")
     if request.get("schema_version") != OPENCLAW_CRON_REQUEST_SCHEMA:
         raise SchedulerExecutionError("scheduler request schema is not recognized")
     if request.get("writes_enabled") is not False or request.get("provider_writes_enabled") is not False:
@@ -1269,7 +1420,11 @@ def execute_scheduler_request(
     }
 
 
-def execute_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
+def execute_scheduler_request_artifact(
+    path: str | Path,
+    *,
+    expected_execution_sha256: str,
+) -> dict[str, Any]:
     source = Path(path).expanduser().resolve()
     request = _load_scheduler_request_artifact(source)
     expected_execution_command = [
@@ -1278,6 +1433,8 @@ def execute_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
         "--run-scheduler-request",
         "--scheduler-request",
         str(source),
+        "--scheduler-request-sha256",
+        expected_execution_sha256,
         "--format",
         "json",
     ]
@@ -1285,7 +1442,10 @@ def execute_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
         raise SchedulerExecutionError("scheduler request artifact path does not match its contract")
     if request.get("execution_command") != expected_execution_command:
         raise SchedulerExecutionError("scheduler request execution command is invalid")
-    return execute_scheduler_request(request)
+    return execute_scheduler_request(
+        request,
+        expected_execution_sha256=expected_execution_sha256,
+    )
 
 
 def iter_scheduler_requests(package: dict[str, Any]) -> list[dict[str, Any]]:

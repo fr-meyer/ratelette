@@ -604,6 +604,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to the reviewed scheduler request artifact for --run-scheduler-request.",
     )
     operator_parser.add_argument(
+        "--scheduler-request-sha256",
+        help=(
+            "Trusted SHA-256 of the reviewed scheduler execution contract for "
+            "--run-scheduler-request."
+        ),
+    )
+    operator_parser.add_argument(
         "--evidence-manifest",
         help="Path to a private local evidence manifest JSON file.",
     )
@@ -1798,13 +1805,23 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     if args.run_scheduler_request:
+        missing = []
         if not args.scheduler_request:
+            missing.append("--scheduler-request")
+        if not args.scheduler_request_sha256:
+            missing.append("--scheduler-request-sha256")
+        if missing:
             stderr.write(
-                "ratelette operator: --scheduler-request required with --run-scheduler-request\n"
+                "ratelette operator: "
+                + " required; ".join(missing)
+                + " required with --run-scheduler-request\n"
             )
             return 2
         try:
-            payload = execute_scheduler_request_artifact(args.scheduler_request)
+            payload = execute_scheduler_request_artifact(
+                args.scheduler_request,
+                expected_execution_sha256=args.scheduler_request_sha256,
+            )
         except (OSError, SchedulerExecutionError) as exc:
             stderr.write(f"ratelette operator: scheduler request blocked: {exc}\n")
             return 2

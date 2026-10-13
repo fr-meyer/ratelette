@@ -229,6 +229,26 @@ class PilotCollectionTests(unittest.TestCase):
         self.assertEqual([row["method"] for row in packet["provenance"]["nowistay"]], ["GET"])
         self.assertEqual(packet["provenance"]["nowistay"][0]["query"], {"from": DAY, "to": DAY})
 
+    def test_collector_constructs_a_client_with_its_stricter_transport_bounds(self):
+        opener = NowistayOpener()
+        supplied = NowistayClient(
+            NowistayCredentials("client-id", "PRIVATE_CLIENT_SECRET"),
+            allowed_property_ids={987654},
+            opener=opener,
+            timeout_seconds=90,
+            max_response_bytes=2_000_000,
+        )
+        collector = GcpPilotEvidenceCollector(
+            **{**self.options, "nowistay_client": supplied, "timeout_seconds": 5}
+        )
+
+        collector.collect(stay_date=DAY, phase="before")
+
+        self.assertEqual([call["timeout"] for call in opener.calls], [5.0, 5.0])
+        self.assertEqual(collector.nowistay_client.max_response_bytes, MAX_BYTES)
+        self.assertEqual(supplied.timeout_seconds, 90.0)
+        self.assertEqual(supplied.max_response_bytes, 2_000_000)
+
     def test_extra_override_and_price_controls_are_preserved_without_certification(self):
         self.opener.responses["/listings/demo/overrides"]["overrides"][0]["min_stay"] = 4
         self.opener.responses["/listing_prices"]["data"][0]["prices"][0]["update_children"] = False
