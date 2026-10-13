@@ -39,7 +39,6 @@ DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
 DEFAULT_RATELETTE_SRC = Path(__file__).resolve().parents[1]
-DEFAULT_ENV_EXECUTABLE = Path("/usr/bin/env")
 DEFAULT_SCHEDULER_PATH = "/usr/bin:/bin"
 EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command"})
 EXPECTED_STEP_NAMES = (
@@ -524,13 +523,22 @@ def _trusted_scheduler_executable(executable: str | Path, label: str) -> str:
 
 
 def ratelette_cli_command_prefix() -> list[str]:
+    controlled_environment = {
+        "PATH": DEFAULT_SCHEDULER_PATH,
+        "PYTHONPATH": str(DEFAULT_RATELETTE_SRC),
+    }
+    bootstrap = (
+        "import os,runpy,sys;"
+        f"os.environ.update({controlled_environment!r});"
+        f"sys.path.insert(0,{str(DEFAULT_RATELETTE_SRC)!r});"
+        "sys.argv=['ratelette.cli',*sys.argv[1:]];"
+        "runpy.run_module('ratelette.cli',run_name='__main__')"
+    )
     return [
-        _trusted_scheduler_executable(DEFAULT_ENV_EXECUTABLE, "environment"),
-        f"PATH={DEFAULT_SCHEDULER_PATH}",
-        f"PYTHONPATH={DEFAULT_RATELETTE_SRC}",
         _trusted_scheduler_executable(sys.executable, "Python"),
-        "-m",
-        "ratelette.cli",
+        "-I",
+        "-c",
+        bootstrap,
     ]
 
 
@@ -589,7 +597,7 @@ def cron_prompt(
             + json.dumps(execution_command, ensure_ascii=False, separators=(",", ":")),
             "The scheduler-request SHA-256 argument is the trusted integrity binding for the provider scope and credential names. Do not replace it with a digest read from the request artifact.",
             "The command holds one nonblocking workflow lock while executing the embedded read-only steps in order; do not execute those steps separately.",
-            "Do not substitute any executable; generated Ratelette CLI commands pin validated absolute `env` and Python executables plus a trusted PATH and PYTHONPATH.",
+            "Do not substitute any executable; generated Ratelette CLI commands invoke a validated absolute Python interpreter directly in isolated mode and set trusted PATH/PYTHONPATH values before loading Ratelette.",
             f"After the check-sync command step, summarize `{Path(run_paths['check_sync_output_dir']) / 'sync-check-summary.json'}` compactly.",
             "If required evidence is unavailable, report the blocker and stop; do not improvise pricing logic in the cron prompt.",
         ]
