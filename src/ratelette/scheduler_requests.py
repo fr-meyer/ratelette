@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
@@ -46,6 +47,7 @@ EXPECTED_STEP_NAMES = (
 )
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
 _SHA256 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+_MAX_SCHEDULER_FILE_BYTES = 1_048_576
 _EXECUTION_CONTRACT_FIELDS = (
     "schema_version",
     "id",
@@ -651,8 +653,9 @@ def render_operator_scheduler_request_markdown(package: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def load_scheduler_plan_summary(plan_path: Path, *, listing_id: str) -> dict[str, Any]:
-    payload = load_plan_payload(plan_path)
+def _scheduler_plan_summary_from_payload(
+    payload: dict[str, Any], *, listing_id: str
+) -> dict[str, Any]:
     if payload.get("schema_version") != PLAN_ENVELOPE_SCHEMA:
         raise ValueError(
             "operator scheduler requests require a ratelette.plan_envelope/v1 plan; convert legacy/manual plans before scheduling"
@@ -697,6 +700,13 @@ def load_scheduler_plan_summary(plan_path: Path, *, listing_id: str) -> dict[str
         "date_window": {"start": min(dates), "end": max(dates)},
         "targets": targets,
     }
+
+
+def load_scheduler_plan_summary(plan_path: Path, *, listing_id: str) -> dict[str, Any]:
+    return _scheduler_plan_summary_from_payload(
+        load_plan_payload(plan_path),
+        listing_id=listing_id,
+    )
 
 
 def nowistay_rest_calendar_contract(
@@ -822,7 +832,7 @@ def validate_scheduler_readiness(
                 )
             ):
                 raise ValueError("execution contract digest mismatch")
-        except (KeyError, TypeError, ValueError, OverflowError):
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             issues.append(
                 {
                     "code": "unsafe-scheduler-execution-contract",
@@ -1167,6 +1177,8 @@ def validate_scheduler_step_readiness(request_id: str, step: dict[str, Any]) -> 
 def validate_scheduler_workflow_binding(
     request_id: str,
     request: dict[str, Any],
+    *,
+    current_plan: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Rebuild the complete provider workflow from its digest-bound execution scope."""
     try:
@@ -1221,11 +1233,15 @@ def validate_scheduler_workflow_binding(
         if any(not Path(run_paths[key]).is_absolute() for key in run_paths):
             raise ValueError("execution paths must be absolute")
 
-        current_plan = load_scheduler_plan_summary(
-            Path(run_paths["plan"]),
-            listing_id=listing_id,
+        loaded_plan = (
+            load_scheduler_plan_summary(
+                Path(run_paths["plan"]),
+                listing_id=listing_id,
+            )
+            if current_plan is None
+            else current_plan
         )
-        if current_plan != plan_summary:
+        if loaded_plan != plan_summary:
             raise ValueError("scheduler plan changed after review")
 
         expected_steps = build_scheduler_steps(
@@ -1262,7 +1278,7 @@ def validate_scheduler_workflow_binding(
         }
         if request.get("expected_outputs") != expected_outputs:
             raise ValueError("declared outputs are not bound")
-    except (KeyError, OSError, TypeError, ValueError):
+    except (KeyError, OSError, TypeError, ValueError, RecursionError):
         return [
             {
                 "code": "unsafe-scheduler-workflow-binding",
@@ -1275,14 +1291,57 @@ def validate_scheduler_workflow_binding(
     return []
 
 
-def _load_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
-    source = Path(path).expanduser().resolve()
+def _absolute_path_without_resolving_symlinks(path: str | Path) -> Path:
+    return Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+
+
+def _read_owned_regular_file(
+    path: str | Path,
+    *,
+    label: str,
+    max_bytes: int = _MAX_SCHEDULER_FILE_BYTES,
+) -> bytes:
+    source = _absolute_path_without_resolving_symlinks(path)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    descriptor: int | None = None
     try:
-        raw = source.read_bytes()
+        descriptor = os.open(source, flags)
+        before = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid()
+            or before.st_nlink != 1
+            or before.st_mode & 0o022
+            or before.st_size < 1
+            or before.st_size > max_bytes
+        ):
+            raise SchedulerExecutionError(f"{label} is unsafe")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(max_bytes + 1)
+        after = os.fstat(descriptor)
+        identity = lambda info: (
+            info.st_dev,
+            info.st_ino,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+        if (
+            len(raw) > max_bytes
+            or len(raw) != before.st_size
+            or identity(before) != identity(after)
+        ):
+            raise SchedulerExecutionError(f"{label} changed while being read")
+        return raw
     except OSError as exc:
-        raise SchedulerExecutionError("scheduler request artifact is unreadable") from exc
-    if not raw or len(raw) > 1_048_576:
-        raise SchedulerExecutionError("scheduler request artifact size is invalid")
+        raise SchedulerExecutionError(f"{label} is unreadable") from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def _load_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
+    raw = _read_owned_regular_file(path, label="scheduler request artifact")
 
     def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         value: dict[str, Any] = {}
@@ -1301,11 +1360,94 @@ def _load_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
             object_pairs_hook=unique_object,
             parse_constant=invalid_constant,
         )
-    except (UnicodeError, json.JSONDecodeError) as exc:
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise SchedulerExecutionError("scheduler request artifact is invalid JSON") from exc
     if not isinstance(payload, dict):
         raise SchedulerExecutionError("scheduler request artifact must contain an object")
     return payload
+
+
+def _load_scheduler_plan_snapshot(
+    path: str | Path, *, listing_id: str
+) -> tuple[bytes, dict[str, Any]]:
+    raw = _read_owned_regular_file(path, label="scheduler plan")
+    try:
+        payload = json.loads(raw.decode("utf-8", errors="strict"))
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise SchedulerExecutionError("scheduler plan is invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise SchedulerExecutionError("scheduler plan must contain an object")
+    try:
+        summary = _scheduler_plan_summary_from_payload(payload, listing_id=listing_id)
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise SchedulerExecutionError("scheduler plan is invalid") from exc
+    return raw, summary
+
+
+def _create_private_plan_copy(raw: bytes, *, parent: Path) -> tuple[Path, Path]:
+    copy_dir: Path | None = None
+    copy_path: Path | None = None
+    descriptor: int | None = None
+    try:
+        copy_dir = Path(tempfile.mkdtemp(prefix=".ratelette-scheduler-plan-", dir=parent))
+        os.chmod(copy_dir, 0o700)
+        copy_path = copy_dir / "plan.json"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(copy_path, flags, 0o600)
+        with os.fdopen(descriptor, "wb", closefd=False) as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        info = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or info.st_size != len(raw)
+        ):
+            raise OSError("unsafe scheduler plan copy")
+        os.fchmod(descriptor, 0o400)
+        os.close(descriptor)
+        descriptor = None
+        os.chmod(copy_dir, 0o500)
+        return copy_dir, copy_path
+    except OSError as exc:
+        if descriptor is not None:
+            os.close(descriptor)
+        if copy_dir is not None:
+            try:
+                os.chmod(copy_dir, 0o700)
+                if copy_path is not None:
+                    copy_path.unlink(missing_ok=True)
+                copy_dir.rmdir()
+            except OSError:
+                pass
+        raise SchedulerExecutionError("could not create immutable scheduler plan copy") from exc
+
+
+def _remove_private_plan_copy(copy_dir: Path, copy_path: Path) -> None:
+    try:
+        os.chmod(copy_dir, 0o700)
+        os.unlink(copy_path)
+        os.rmdir(copy_dir)
+    except OSError as exc:
+        raise SchedulerExecutionError("could not remove immutable scheduler plan copy") from exc
+
+
+def _command_with_plan_copy(
+    command: list[str], *, original_plan: str, plan_copy: Path
+) -> list[str]:
+    rewritten = list(command)
+    indexes = [index for index, value in enumerate(rewritten) if value == "--plan"]
+    if not indexes:
+        return rewritten
+    if len(indexes) != 1 or indexes[0] + 1 >= len(rewritten):
+        raise SchedulerExecutionError("scheduler plan command is invalid")
+    value_index = indexes[0] + 1
+    if rewritten[value_index] != original_plan:
+        raise SchedulerExecutionError("scheduler plan command is not bound")
+    rewritten[value_index] = str(plan_copy)
+    return rewritten
 
 
 def _default_scheduler_command_runner(command: list[str]) -> int:
@@ -1329,7 +1471,7 @@ def execute_scheduler_request(
     try:
         stored_execution_sha256 = request.get("execution_contract_sha256")
         computed_execution_sha256 = scheduler_execution_contract_sha256(request)
-    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise SchedulerExecutionError("scheduler execution contract is invalid") from exc
     if (
         not isinstance(expected_execution_sha256, str)
@@ -1356,9 +1498,6 @@ def execute_scheduler_request(
         for step in steps
         for issue in validate_scheduler_step_readiness(str(request.get("id") or "unknown"), step)
     ]
-    issues.extend(
-        validate_scheduler_workflow_binding(str(request.get("id") or "unknown"), request)
-    )
     if issues:
         raise SchedulerExecutionError(
             "scheduler request is not executable: " + ", ".join(issue["code"] for issue in issues)
@@ -1382,6 +1521,8 @@ def execute_scheduler_request(
 
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     lock_fd = os.open(lock_path, flags, 0o600)
+    plan_copy_dir: Path | None = None
+    plan_copy_path: Path | None = None
     try:
         lock_info = os.fstat(lock_fd)
         if (
@@ -1396,9 +1537,45 @@ def execute_scheduler_request(
         except BlockingIOError:
             raise SchedulerExecutionError("scheduler workflow is already running") from None
 
+        scope = request.get("execution_scope")
+        run_paths = scope.get("run_paths") if isinstance(scope, dict) else None
+        listing_id = scope.get("listing_id") if isinstance(scope, dict) else None
+        if not isinstance(run_paths, dict) or not isinstance(listing_id, str):
+            raise SchedulerExecutionError(
+                "scheduler request is not executable: unsafe-scheduler-workflow-binding"
+            )
+        try:
+            plan_raw, current_plan = _load_scheduler_plan_snapshot(
+                run_paths["plan"],
+                listing_id=listing_id,
+            )
+        except (KeyError, SchedulerExecutionError):
+            raise SchedulerExecutionError(
+                "scheduler request is not executable: unsafe-scheduler-workflow-binding"
+            ) from None
+        binding_issues = validate_scheduler_workflow_binding(
+            str(request.get("id") or "unknown"),
+            request,
+            current_plan=current_plan,
+        )
+        if binding_issues:
+            raise SchedulerExecutionError(
+                "scheduler request is not executable: "
+                + ", ".join(issue["code"] for issue in binding_issues)
+            )
+        plan_copy_dir, plan_copy_path = _create_private_plan_copy(
+            plan_raw,
+            parent=lock_parent,
+        )
+
         completed: list[dict[str, Any]] = []
         for step in steps:
-            code = command_runner(list(step["command"]))
+            command = _command_with_plan_copy(
+                list(step["command"]),
+                original_plan=run_paths["plan"],
+                plan_copy=plan_copy_path,
+            )
+            code = command_runner(command)
             if isinstance(code, bool) or not isinstance(code, int):
                 raise SchedulerExecutionError("scheduler command runner returned an invalid status")
             if code != 0:
@@ -1407,7 +1584,11 @@ def execute_scheduler_request(
                 )
             completed.append({"name": step["name"], "status": "completed"})
     finally:
-        os.close(lock_fd)
+        try:
+            if plan_copy_dir is not None and plan_copy_path is not None:
+                _remove_private_plan_copy(plan_copy_dir, plan_copy_path)
+        finally:
+            os.close(lock_fd)
 
     return {
         "schema_version": SCHEDULER_EXECUTION_SCHEMA,
@@ -1425,7 +1606,7 @@ def execute_scheduler_request_artifact(
     *,
     expected_execution_sha256: str,
 ) -> dict[str, Any]:
-    source = Path(path).expanduser().resolve()
+    source = _absolute_path_without_resolving_symlinks(path)
     request = _load_scheduler_request_artifact(source)
     expected_execution_command = [
         *ratelette_cli_command_prefix(),
