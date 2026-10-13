@@ -2,7 +2,7 @@ import copy
 import json
 import os
 import stat
-import sys
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -18,6 +18,7 @@ from ratelette.scheduler_requests import (
     build_scheduler_steps,
     execute_scheduler_request,
     execute_scheduler_request_artifact,
+    ratelette_cli_command_prefix,
     render_operator_scheduler_request_text,
     scheduler_execution_contract_sha256,
     validate_scheduler_readiness,
@@ -117,9 +118,13 @@ class SchedulerRequestTests(unittest.TestCase):
             package = self.build_package(Path(tmp)).payload
 
         steps = package["requests"]["daily_monitor"]["steps"]
+        command_prefix = ratelette_cli_command_prefix()
         self.assertEqual(steps[0]["name"], "pricelabs-read-only-snapshot")
-        self.assertEqual(steps[0]["command"][:5], ["env", steps[0]["command"][1], sys.executable, "-m", "ratelette.cli"])
-        self.assertTrue(steps[0]["command"][1].startswith("PYTHONPATH="))
+        self.assertEqual(steps[0]["command"][: len(command_prefix)], command_prefix)
+        self.assertTrue(Path(command_prefix[0]).is_absolute())
+        self.assertEqual(command_prefix[1], "PATH=/usr/bin:/bin")
+        self.assertTrue(command_prefix[2].startswith("PYTHONPATH="))
+        self.assertTrue(Path(command_prefix[3]).is_absolute())
         self.assertIn("--pricelabs-live", steps[0]["command"])
         self.assertIn("--pricelabs-auth-profile", steps[0]["command"])
         self.assertIn("pricelabs:le-reubell", steps[0]["command"])
@@ -159,14 +164,20 @@ class SchedulerRequestTests(unittest.TestCase):
             steps[1]["contract"]["query"],
             {"from": "2026-12-01", "to": "2026-12-01"},
         )
-        self.assertEqual(steps[1]["command"][:5], steps[0]["command"][:5])
+        self.assertEqual(
+            steps[1]["command"][: len(command_prefix)],
+            steps[0]["command"][: len(command_prefix)],
+        )
         self.assertIn("--nowistay-live", steps[1]["command"])
         self.assertIn("--nowistay-client-id-env", steps[1]["command"])
         self.assertIn("--nowistay-client-secret-env", steps[1]["command"])
         self.assertNotIn("--observed-at", steps[1]["command"])
         self.assertEqual(steps[1]["contract"]["output_path"], steps[1]["outputs"][0])
         self.assertEqual(steps[2]["name"], "ratelette-check-sync")
-        self.assertEqual(steps[2]["command"][:5], steps[0]["command"][:5])
+        self.assertEqual(
+            steps[2]["command"][: len(command_prefix)],
+            steps[0]["command"][: len(command_prefix)],
+        )
         self.assertIn("--check-sync", steps[2]["command"])
         self.assertNotIn("--generated-at", steps[2]["command"])
         self.assertTrue(all(not step["provider_writes_enabled"] for step in steps))
@@ -175,6 +186,55 @@ class SchedulerRequestTests(unittest.TestCase):
         contract_text = json.dumps(steps[1]["contract"], sort_keys=True)
         self.assertNotIn("update_calendar", contract_text)
         self.assertNotIn("set_rates", contract_text)
+
+    def test_scheduler_command_prefix_ignores_hostile_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            marker = root / "path-executable-invoked"
+            for name in ("env", "python3"):
+                executable = root / name
+                executable.write_text(
+                    "#!/bin/sh\nprintf invoked > " + str(marker) + "\nexit 99\n",
+                    encoding="utf-8",
+                )
+                executable.chmod(0o700)
+
+            with patch.dict(os.environ, {"PATH": str(root)}, clear=False):
+                command = [*ratelette_cli_command_prefix(), "--help"]
+                result = subprocess.run(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    env=os.environ.copy(),
+                )
+
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(marker.exists())
+
+    def test_scheduler_command_prefix_rejects_relative_python(self):
+        with patch("ratelette.scheduler_requests.sys.executable", "python3"):
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler Python executable must be absolute",
+            ):
+                ratelette_cli_command_prefix()
+
+    def test_scheduler_command_prefix_rejects_writable_python(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "python3"
+            executable.write_bytes(b"unsafe")
+            executable.chmod(0o777)
+            with patch(
+                "ratelette.scheduler_requests.sys.executable",
+                str(executable),
+            ):
+                with self.assertRaisesRegex(
+                    SchedulerExecutionError,
+                    "scheduler Python executable is unsafe",
+                ):
+                    ratelette_cli_command_prefix()
 
     def test_two_consecutive_daily_executions_rotate_and_preserve_the_first_run(self):
         with tempfile.TemporaryDirectory() as tmp:
