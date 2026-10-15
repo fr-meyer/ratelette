@@ -61,6 +61,13 @@ _EXECUTION_CONTRACT_FIELDS = (
     "expected_outputs",
     "safety",
 )
+_EXECUTION_CONTRACT_JOB_FIELDS = (
+    "schedule",
+    "sessionTarget",
+    "enabled",
+    "deleteAfterRun",
+    "delivery",
+)
 
 
 @dataclass(frozen=True)
@@ -73,8 +80,10 @@ class SchedulerExecutionError(ValueError):
 
 
 def scheduler_execution_contract_sha256(request: dict[str, Any]) -> str:
-    """Hash the complete provider-facing scope independently of mutable job metadata."""
+    """Hash provider scope plus non-circular scheduler invocation metadata."""
     payload = {field: request[field] for field in _EXECUTION_CONTRACT_FIELDS}
+    job = request["job"]
+    payload["job"] = {field: job[field] for field in _EXECUTION_CONTRACT_JOB_FIELDS}
     encoded = json.dumps(
         payload,
         sort_keys=True,
@@ -326,6 +335,14 @@ def build_cron_request(
         "steps": steps,
         "expected_outputs": expected_outputs,
         "safety": safety_contract(),
+        "job": {
+            "name": name,
+            "schedule": schedule,
+            "sessionTarget": session_target,
+            "enabled": True,
+            "deleteAfterRun": delete_after_run,
+            "delivery": {"mode": "announce", "bestEffort": True},
+        },
     }
     execution_sha256 = scheduler_execution_contract_sha256(request)
     execution_command = [
@@ -343,25 +360,17 @@ def build_cron_request(
         {
             "execution_contract_sha256": execution_sha256,
             "execution_command": execution_command,
-            "job": {
-                "name": name,
-                "schedule": schedule,
-                "sessionTarget": session_target,
-                "enabled": True,
-                "deleteAfterRun": delete_after_run,
-                "payload": {
-                    "kind": "agentTurn",
-                    "message": cron_prompt(
-                        request_id=request_id,
-                        request_artifact=request_artifact,
-                        run_paths=run_paths,
-                        execution_command=execution_command,
-                    ),
-                },
-                "delivery": {"mode": "announce", "bestEffort": True},
-            },
         },
     )
+    request["job"]["payload"] = {
+        "kind": "agentTurn",
+        "message": cron_prompt(
+            request_id=request_id,
+            request_artifact=request_artifact,
+            run_paths=run_paths,
+            execution_command=execution_command,
+        ),
+    }
     return request
 
 

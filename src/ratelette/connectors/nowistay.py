@@ -23,6 +23,7 @@ REQUIRED_CALENDAR_SCOPE = "calendar.read"
 READ_ONLY_USER_AGENT = "ratelette-nowistay-rest-readonly/1"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RESPONSE_BYTES = 2_000_000
+RESPONSE_READ_CHUNK_BYTES = 64 * 1024
 TOKEN_RENEWAL_MARGIN_SECONDS = 30
 MAX_CALENDAR_DAYS = 730
 MAX_CREDENTIAL_COMPONENT_LENGTH = 4096
@@ -128,7 +129,7 @@ class ResponseLike(Protocol):
     status: int
     headers: Mapping[str, str]
 
-    def read(self, amount: int = -1) -> bytes: ...
+    def read1(self, amount: int = -1) -> bytes: ...
 
     def geturl(self) -> str: ...
 
@@ -320,8 +321,12 @@ class NowistayClient:
 
         request = urllib.request.Request(url, data=body, headers=headers, method=normalized_method)
         started_at = _utc_iso(self._now())
+        deadline = self._monotonic() + self.timeout_seconds
         try:
-            with self._opener.open(request, timeout=self.timeout_seconds) as response:
+            with self._opener.open(
+                request,
+                timeout=_remaining_request_seconds(deadline, self._monotonic),
+            ) as response:
                 status = int(response.status)
                 final_url = response.geturl()
                 if final_url != url:
@@ -332,7 +337,12 @@ class NowistayClient:
                 media_type = content_type.split(";", 1)[0].strip().lower()
                 if media_type != "application/json":
                     raise NowistayError("Nowistay response content type is not JSON")
-                raw = response.read(self.max_response_bytes + 1)
+                raw = _read_response_with_deadline(
+                    response,
+                    deadline=deadline,
+                    monotonic=self._monotonic,
+                    max_response_bytes=self.max_response_bytes,
+                )
         except urllib.error.HTTPError as exc:
             if 300 <= exc.code < 400:
                 raise NowistayError("Nowistay redirect refused") from exc
@@ -363,6 +373,66 @@ class NowistayClient:
             response_sha256=hashlib.sha256(raw).hexdigest(),
         )
         return payload, receipt
+
+
+def _remaining_request_seconds(
+    deadline: float,
+    monotonic: Callable[[], float],
+) -> float:
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise NowistayError("Nowistay request exceeded configured deadline")
+    return remaining
+
+
+def _set_response_socket_timeout(response: ResponseLike, timeout_seconds: float) -> None:
+    candidates: tuple[tuple[str, ...], ...] = (
+        ("fp", "raw", "_sock"),
+        ("fp", "fp", "raw", "_sock"),
+        ("fp", "_sock"),
+        ("_sock",),
+    )
+    for path in candidates:
+        candidate: Any = response
+        for attribute in path:
+            candidate = getattr(candidate, attribute, None)
+            if candidate is None:
+                break
+        setter = getattr(candidate, "settimeout", None)
+        if callable(setter):
+            setter(timeout_seconds)
+            return
+    raise NowistayError("Nowistay response does not expose a bounded read transport")
+
+
+def _read_response_with_deadline(
+    response: ResponseLike,
+    *,
+    deadline: float,
+    monotonic: Callable[[], float],
+    max_response_bytes: int,
+) -> bytes:
+    reader = getattr(response, "read1", None)
+    if not callable(reader):
+        raise NowistayError("Nowistay response does not support bounded streaming")
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        remaining = _remaining_request_seconds(deadline, monotonic)
+        _set_response_socket_timeout(response, remaining)
+        amount = min(RESPONSE_READ_CHUNK_BYTES, max_response_bytes + 1 - total)
+        chunk = reader(amount)
+        if monotonic() > deadline:
+            raise NowistayError("Nowistay request exceeded configured deadline")
+        if not isinstance(chunk, (bytes, bytearray, memoryview)):
+            raise NowistayError("Nowistay response body is invalid")
+        data = bytes(chunk)
+        if not data:
+            return b"".join(chunks)
+        chunks.append(data)
+        total += len(data)
+        if total > max_response_bytes:
+            raise NowistayError("Nowistay response exceeds configured size limit")
 
 
 def assert_read_only_operation(operation: str) -> None:
