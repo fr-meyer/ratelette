@@ -1376,6 +1376,90 @@ def _read_owned_regular_file(
             os.close(descriptor)
 
 
+def _safe_scheduler_output_identity(path: str | Path, *, label: str) -> tuple[int, ...]:
+    source = _absolute_path_without_resolving_symlinks(path)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    descriptor: int | None = None
+    try:
+        descriptor = os.open(source, flags)
+        before = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid()
+            or before.st_nlink != 1
+            or before.st_mode & 0o077
+            or before.st_size < 1
+            or before.st_size > _MAX_SCHEDULER_FILE_BYTES
+        ):
+            raise SchedulerExecutionError(f"{label} is unsafe")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(_MAX_SCHEDULER_FILE_BYTES + 1)
+        after = os.fstat(descriptor)
+        stable_fields = lambda info: (
+            info.st_dev,
+            info.st_ino,
+            info.st_mode,
+            info.st_uid,
+            info.st_nlink,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+        if (
+            len(raw) > _MAX_SCHEDULER_FILE_BYTES
+            or len(raw) != before.st_size
+            or stable_fields(before) != stable_fields(after)
+        ):
+            raise SchedulerExecutionError(f"{label} changed while being validated")
+        return (
+            after.st_dev,
+            after.st_ino,
+            after.st_size,
+            after.st_mtime_ns,
+            after.st_ctime_ns,
+        )
+    except OSError as exc:
+        raise SchedulerExecutionError(f"{label} is unreadable") from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def _scheduler_output_identity_if_present(path: str | Path) -> tuple[int, ...] | None:
+    source = _absolute_path_without_resolving_symlinks(path)
+    try:
+        info = os.stat(source, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise SchedulerExecutionError("scheduler step output identity is unreadable") from exc
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
+
+def _scheduler_step_output_paths(
+    step: dict[str, Any], expected_outputs: dict[str, Any]
+) -> list[Path]:
+    if step.get("name") == "ratelette-check-sync":
+        outputs = [expected_outputs.get("sync_check_summary")]
+    else:
+        outputs = step.get("outputs")
+    if (
+        not isinstance(outputs, list)
+        or not outputs
+        or any(not isinstance(output, str) or not output for output in outputs)
+    ):
+        raise SchedulerExecutionError(
+            "scheduler request is not executable: unsafe-scheduler-workflow-binding"
+        )
+    return [_absolute_path_without_resolving_symlinks(output) for output in outputs]
+
+
 def _load_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
     raw = _read_owned_regular_file(path, label="scheduler request artifact")
 
@@ -1604,8 +1688,18 @@ def execute_scheduler_request(
             parent=lock_parent,
         )
 
+        expected_outputs = request.get("expected_outputs")
+        if not isinstance(expected_outputs, dict):
+            raise SchedulerExecutionError(
+                "scheduler request is not executable: unsafe-scheduler-workflow-binding"
+            )
         completed: list[dict[str, Any]] = []
         for step in steps:
+            output_paths = _scheduler_step_output_paths(step, expected_outputs)
+            output_identities = {
+                output: _scheduler_output_identity_if_present(output)
+                for output in output_paths
+            }
             command = _command_with_plan_copy(
                 list(step["command"]),
                 original_plan=run_paths["plan"],
@@ -1618,6 +1712,11 @@ def execute_scheduler_request(
                 raise SchedulerExecutionError(
                     f"scheduler step {step['name']} failed with exit status {code}"
                 )
+            for output in output_paths:
+                label = f"scheduler step {step['name']} output"
+                current_identity = _safe_scheduler_output_identity(output, label=label)
+                if output_identities[output] == current_identity:
+                    raise SchedulerExecutionError(f"{label} was not refreshed")
             completed.append({"name": step["name"], "status": "completed"})
     finally:
         try:
