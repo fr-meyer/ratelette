@@ -7,10 +7,13 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ratelette.cli import prepare_recurring_run_root
 from ratelette.scheduler_requests import (
+    _MAX_SCHEDULER_FILE_BYTES,
+    _safe_scheduler_output_identity,
     NOWISTAY_REST_CALENDAR_CONTRACT_SCHEMA,
     OPERATOR_SCHEDULER_REQUESTS_SCHEMA,
     SchedulerExecutionError,
@@ -76,6 +79,19 @@ class SchedulerRequestTests(unittest.TestCase):
             pms="channex",
             pricelabs_api_key_env="RATELETTE_TEST_PRICELABS_KEY",
         )
+
+    def write_step_outputs(self, request: dict, step_index: int) -> None:
+        step = request["steps"][step_index]
+        outputs = (
+            [request["expected_outputs"]["sync_check_summary"]]
+            if step["name"] == "ratelette-check-sync"
+            else step["outputs"]
+        )
+        for output in outputs:
+            path = Path(output)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}\n", encoding="utf-8")
+            path.chmod(0o600)
 
     def test_builds_openclaw_cron_request_drafts_without_installing_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -289,10 +305,12 @@ class SchedulerRequestTests(unittest.TestCase):
             errors: list[BaseException] = []
 
             def blocking_runner(command: list[str]) -> int:
+                step_index = len(commands)
                 commands.append(command)
                 if len(commands) == 1:
                     first_step_started.set()
                     self.assertTrue(release_first_step.wait(timeout=5))
+                self.write_step_outputs(request, step_index)
                 return 0
 
             def run_first() -> None:
@@ -503,6 +521,121 @@ class SchedulerRequestTests(unittest.TestCase):
                         expected_execution_sha256=trusted_digest,
                     )
 
+    def test_execution_rejects_zero_exit_when_a_step_omits_its_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+            attempted_commands: list[list[str]] = []
+
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler step pricelabs-read-only-snapshot output is unreadable",
+            ):
+                execute_scheduler_request(
+                    request,
+                    expected_execution_sha256=request["execution_contract_sha256"],
+                    command_runner=lambda command: attempted_commands.append(command) or 0,
+                )
+
+        self.assertEqual(len(attempted_commands), 1)
+
+    def test_execution_rejects_zero_exit_when_output_is_not_refreshed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+            output = Path(request["steps"][0]["outputs"][0])
+            run_root = Path(request["steps"][0]["run_rotation"]["run_root"])
+            run_root.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            run_root.parent.chmod(0o700)
+            run_root.mkdir(mode=0o700, exist_ok=True)
+            output.write_text("{}\n", encoding="utf-8")
+            output.chmod(0o600)
+
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler step pricelabs-read-only-snapshot output was not refreshed",
+            ):
+                execute_scheduler_request(
+                    request,
+                    expected_execution_sha256=request["execution_contract_sha256"],
+                    command_runner=lambda _command: 0,
+                )
+
+    def test_scheduler_output_reader_rejects_unsafe_or_unbounded_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            safe = root / "safe.json"
+            safe.write_text("{}\n", encoding="utf-8")
+            safe.chmod(0o600)
+            self.assertEqual(
+                _safe_scheduler_output_identity(safe, label="scheduler output")[:2],
+                (safe.stat().st_dev, safe.stat().st_ino),
+            )
+
+            empty = root / "empty.json"
+            empty.touch(mode=0o600)
+            directory = root / "directory"
+            directory.mkdir(mode=0o700)
+            public = root / "public.json"
+            public.write_text("{}\n", encoding="utf-8")
+            public.chmod(0o644)
+            oversized = root / "oversized.json"
+            oversized.write_bytes(b"x" * (_MAX_SCHEDULER_FILE_BYTES + 1))
+            oversized.chmod(0o600)
+            linked = root / "linked.json"
+            linked.write_text("{}\n", encoding="utf-8")
+            linked.chmod(0o600)
+            os.link(linked, root / "linked-alias.json")
+
+            for path in (empty, directory, public, oversized, linked):
+                with self.subTest(path=path.name):
+                    with self.assertRaisesRegex(
+                        SchedulerExecutionError,
+                        "scheduler output is unsafe",
+                    ):
+                        _safe_scheduler_output_identity(path, label="scheduler output")
+
+            target = root / "target.json"
+            target.write_text("{}\n", encoding="utf-8")
+            target.chmod(0o600)
+            symlink = root / "symlink.json"
+            symlink.symlink_to(target)
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler output is unreadable",
+            ):
+                _safe_scheduler_output_identity(symlink, label="scheduler output")
+
+            with patch(
+                "ratelette.scheduler_requests.os.getuid",
+                return_value=os.getuid() + 1,
+            ):
+                with self.assertRaisesRegex(
+                    SchedulerExecutionError,
+                    "scheduler output is unsafe",
+                ):
+                    _safe_scheduler_output_identity(safe, label="scheduler output")
+
+            info = safe.stat()
+            changed = SimpleNamespace(
+                st_dev=info.st_dev,
+                st_ino=info.st_ino,
+                st_mode=info.st_mode,
+                st_uid=info.st_uid,
+                st_nlink=info.st_nlink,
+                st_size=info.st_size,
+                st_mtime_ns=info.st_mtime_ns + 1,
+                st_ctime_ns=info.st_ctime_ns,
+            )
+            with patch(
+                "ratelette.scheduler_requests.os.fstat",
+                side_effect=[info, changed],
+            ):
+                with self.assertRaisesRegex(
+                    SchedulerExecutionError,
+                    "scheduler output changed while being validated",
+                ):
+                    _safe_scheduler_output_identity(safe, label="scheduler output")
+
     def test_execution_uses_immutable_plan_copy_after_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -513,6 +646,7 @@ class SchedulerRequestTests(unittest.TestCase):
             observed_copy: list[Path] = []
 
             def replace_original_after_first_step(command: list[str]) -> int:
+                step_index = len(attempted_commands)
                 attempted_commands.append(command)
                 if len(attempted_commands) == 1:
                     self.write_plan(original_plan_path, listing_id="other-listing")
@@ -524,6 +658,7 @@ class SchedulerRequestTests(unittest.TestCase):
                     self.assertEqual(plan_copy.read_bytes(), original_plan)
                     self.assertEqual(stat.S_IMODE(plan_copy.stat().st_mode), 0o400)
                     self.assertEqual(stat.S_IMODE(plan_copy.parent.stat().st_mode), 0o500)
+                self.write_step_outputs(request, step_index)
                 return 0
 
             result = execute_scheduler_request(
