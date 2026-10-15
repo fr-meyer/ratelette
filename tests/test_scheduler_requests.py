@@ -425,6 +425,40 @@ class SchedulerRequestTests(unittest.TestCase):
 
         self.assertEqual(attempted_commands, [])
 
+    def test_trusted_digest_rejects_rehashed_scheduler_job_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+        trusted_digest = request["execution_contract_sha256"]
+        attempted_commands: list[list[str]] = []
+
+        tampered = copy.deepcopy(request)
+        tampered["job"]["schedule"] = {
+            "kind": "cron",
+            "expr": "* * * * *",
+            "tz": "Asia/Seoul",
+        }
+        tampered["execution_contract_sha256"] = scheduler_execution_contract_sha256(
+            tampered
+        )
+        digest_index = tampered["execution_command"].index(
+            "--scheduler-request-sha256"
+        )
+        tampered["execution_command"][digest_index + 1] = tampered[
+            "execution_contract_sha256"
+        ]
+
+        with self.assertRaisesRegex(
+            SchedulerExecutionError,
+            "^scheduler execution contract digest mismatch$",
+        ):
+            execute_scheduler_request(
+                tampered,
+                expected_execution_sha256=trusted_digest,
+                command_runner=lambda command: attempted_commands.append(command) or 0,
+            )
+
+        self.assertEqual(attempted_commands, [])
+
     def test_plan_content_change_is_rejected_before_any_provider_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -728,7 +762,36 @@ class SchedulerRequestTests(unittest.TestCase):
         report = validate_scheduler_readiness(package, now="2026-06-22T10:00:00+09:00")
 
         self.assertFalse(report["installable"])
-        self.assertIn("stale-one-shot", {issue["code"] for issue in report["issues"]})
+        self.assertTrue(
+            {
+                "stale-one-shot",
+                "unsafe-scheduler-execution-contract",
+            }.issubset({issue["code"] for issue in report["issues"]})
+        )
+
+    def test_execution_contract_binds_scheduler_invocation_and_delivery_metadata(self):
+        mutations = {
+            "schedule": {"kind": "cron", "expr": "* * * * *", "tz": "Asia/Seoul"},
+            "sessionTarget": "session:unreviewed-target",
+            "enabled": False,
+            "deleteAfterRun": True,
+            "delivery": {"mode": "none", "bestEffort": True},
+        }
+        for field, value in mutations.items():
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                package = self.build_package(Path(tmp)).payload
+                package["requests"]["daily_monitor"]["job"][field] = value
+
+                report = validate_scheduler_readiness(
+                    package,
+                    now="2026-06-22T10:00:00+09:00",
+                )
+
+                self.assertFalse(report["installable"])
+                self.assertIn(
+                    "unsafe-scheduler-execution-contract",
+                    {issue["code"] for issue in report["issues"]},
+                )
 
     def test_readiness_validator_rejects_external_input_placeholders(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -9,6 +9,7 @@ import urllib.response
 import unittest
 from datetime import datetime, timezone
 from email.message import Message
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ratelette.connectors.nowistay import (
@@ -72,9 +73,24 @@ class FakeResponse:
         self.headers = {"Content-Type": content_type}
         self._url = url
         self._raw = raw if raw is not None else json.dumps(payload).encode("utf-8")
+        self._offset = 0
+        self.socket_timeouts = []
+        self.fp = SimpleNamespace(
+            raw=SimpleNamespace(
+                _sock=SimpleNamespace(settimeout=self.socket_timeouts.append)
+            )
+        )
 
     def read(self, amount=-1):
-        return self._raw if amount < 0 else self._raw[:amount]
+        return self.read1(amount)
+
+    def read1(self, amount=-1):
+        if self._offset >= len(self._raw):
+            return b""
+        end = len(self._raw) if amount < 0 else min(len(self._raw), self._offset + amount)
+        chunk = self._raw[self._offset:end]
+        self._offset = end
+        return chunk
 
     def geturl(self):
         return self._url
@@ -101,6 +117,17 @@ class FakeOpener:
         if callable(response):
             return response(request)
         return response
+
+
+class SlowDripResponse(FakeResponse):
+    def __init__(self, payload, *, url, monotonic_clock, seconds_per_byte):
+        super().__init__(payload, url=url)
+        self._monotonic_clock = monotonic_clock
+        self._seconds_per_byte = seconds_per_byte
+
+    def read1(self, amount=-1):
+        self._monotonic_clock[0] += self._seconds_per_byte
+        return super().read1(1)
 
 
 class RedirectingHTTPSHandler(urllib.request.HTTPSHandler):
@@ -291,6 +318,28 @@ class NowistayConnectorTests(unittest.TestCase):
                 message = str(failure.exception)
                 self.assertNotIn("client-secret", message)
                 self.assertNotIn("private", message)
+
+    def test_slow_drip_response_cannot_outlive_whole_request_deadline(self):
+        clock = [0.0]
+        response = SlowDripResponse(
+            token_payload(),
+            url=NOWISTAY_ORIGIN + "/public/oauth/token",
+            monotonic_clock=clock,
+            seconds_per_byte=0.4,
+        )
+        client, _ = self.client(
+            [response],
+            monotonic=lambda: clock[0],
+            timeout_seconds=1.0,
+        )
+
+        with self.assertRaisesRegex(NowistayError, "configured deadline"):
+            client.calendar(property_id=987654, window=DateWindow(DAY, DAY))
+
+        self.assertGreaterEqual(clock[0], 1.0)
+        self.assertEqual(len(response.socket_timeouts), 3)
+        self.assertAlmostEqual(response.socket_timeouts[0], 1.0)
+        self.assertLess(response.socket_timeouts[-1], response.socket_timeouts[0])
 
     def test_default_opener_installs_redirect_refusal_handler(self):
         captured = FakeOpener([])

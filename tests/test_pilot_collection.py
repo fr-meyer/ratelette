@@ -6,6 +6,7 @@ import threading
 import unittest
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ratelette.connectors.nowistay import (
@@ -34,6 +35,12 @@ class Response(io.BytesIO):
         self.url = url
         self.status = status
         self.headers = {"Content-Type": content_type}
+        self.socket_timeouts = []
+        self.fp = SimpleNamespace(
+            raw=SimpleNamespace(
+                _sock=SimpleNamespace(settimeout=self.socket_timeouts.append)
+            )
+        )
 
     def geturl(self):
         return self.url
@@ -244,7 +251,11 @@ class PilotCollectionTests(unittest.TestCase):
 
         collector.collect(stay_date=DAY, phase="before")
 
-        self.assertEqual([call["timeout"] for call in opener.calls], [5.0, 5.0])
+        self.assertEqual(len(opener.calls), 2)
+        for call in opener.calls:
+            self.assertGreater(call["timeout"], 0)
+            self.assertLessEqual(call["timeout"], 5.0)
+            self.assertAlmostEqual(call["timeout"], 5.0, delta=0.01)
         self.assertEqual(collector.nowistay_client.max_response_bytes, MAX_BYTES)
         self.assertEqual(supplied.timeout_seconds, 90.0)
         self.assertEqual(supplied.max_response_bytes, 2_000_000)
