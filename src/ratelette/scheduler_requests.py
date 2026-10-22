@@ -8,6 +8,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
@@ -38,7 +39,7 @@ DEFAULT_DAILY_CRON = "15 9,21 * * *"
 DEFAULT_SCHEDULE_TIMEZONE = "Asia/Seoul"
 DEFAULT_SESSION_TARGET = "session:ratelette-sync-monitor"
 DEFAULT_RATELETTE_SRC = Path(__file__).resolve().parents[1]
-DEFAULT_SCHEDULER_PYTHON = Path("/usr/bin/python3")
+DEFAULT_SCHEDULER_PYTHON = Path(sys.executable)
 DEFAULT_SCHEDULER_PATH = "/usr/bin:/bin"
 EXECUTABLE_STEP_KINDS = frozenset({"ratelette-command"})
 EXPECTED_STEP_NAMES = (
@@ -48,6 +49,7 @@ EXPECTED_STEP_NAMES = (
 )
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
 _SHA256 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+_EXECUTION_SHA256_PLACEHOLDER = "<ratelette-execution-contract-sha256>"
 _MAX_SCHEDULER_FILE_BYTES = 1_048_576
 _EXECUTION_CONTRACT_FIELDS = (
     "schema_version",
@@ -67,6 +69,7 @@ _EXECUTION_CONTRACT_JOB_FIELDS = (
     "enabled",
     "deleteAfterRun",
     "delivery",
+    "payload",
 )
 
 
@@ -80,10 +83,38 @@ class SchedulerExecutionError(ValueError):
 
 
 def scheduler_execution_contract_sha256(request: dict[str, Any]) -> str:
-    """Hash provider scope plus non-circular scheduler invocation metadata."""
+    """Hash provider scope plus the executable scheduler payload.
+
+    The prompt must carry the digest as a trusted command argument, so its one
+    self-reference is normalized to a fixed marker before hashing.  Every other
+    payload byte remains integrity-bound.
+    """
     payload = {field: request[field] for field in _EXECUTION_CONTRACT_FIELDS}
     job = request["job"]
-    payload["job"] = {field: job[field] for field in _EXECUTION_CONTRACT_JOB_FIELDS}
+    canonical_job = {
+        field: job[field]
+        for field in _EXECUTION_CONTRACT_JOB_FIELDS
+        if field != "payload"
+    }
+    job_payload = job["payload"]
+    if not isinstance(job_payload, dict):
+        raise ValueError("scheduler job payload must be an object")
+    canonical_payload = dict(job_payload)
+    message = canonical_payload.get("message")
+    if not isinstance(message, str):
+        raise ValueError("scheduler job payload message must be text")
+    stored_digest = request.get("execution_contract_sha256")
+    if stored_digest is not None:
+        if not isinstance(stored_digest, str) or not _SHA256.fullmatch(stored_digest):
+            raise ValueError("scheduler execution contract digest is invalid")
+        if message.count(stored_digest) != 1:
+            raise ValueError("scheduler job payload digest binding is invalid")
+        message = message.replace(stored_digest, _EXECUTION_SHA256_PLACEHOLDER)
+    if message.count(_EXECUTION_SHA256_PLACEHOLDER) != 1:
+        raise ValueError("scheduler job payload digest placeholder is invalid")
+    canonical_payload["message"] = message
+    canonical_job["payload"] = canonical_payload
+    payload["job"] = canonical_job
     encoded = json.dumps(
         payload,
         sort_keys=True,
@@ -344,7 +375,6 @@ def build_cron_request(
             "delivery": {"mode": "announce", "bestEffort": True},
         },
     }
-    execution_sha256 = scheduler_execution_contract_sha256(request)
     execution_command = [
         *ratelette_cli_command_prefix(),
         "operator",
@@ -352,16 +382,10 @@ def build_cron_request(
         "--scheduler-request",
         request_artifact,
         "--scheduler-request-sha256",
-        execution_sha256,
+        _EXECUTION_SHA256_PLACEHOLDER,
         "--format",
         "json",
     ]
-    request.update(
-        {
-            "execution_contract_sha256": execution_sha256,
-            "execution_command": execution_command,
-        },
-    )
     request["job"]["payload"] = {
         "kind": "agentTurn",
         "message": cron_prompt(
@@ -371,6 +395,20 @@ def build_cron_request(
             execution_command=execution_command,
         ),
     }
+    execution_sha256 = scheduler_execution_contract_sha256(request)
+    execution_command = [
+        execution_sha256 if item == _EXECUTION_SHA256_PLACEHOLDER else item
+        for item in execution_command
+    ]
+    request.update(
+        {
+            "execution_contract_sha256": execution_sha256,
+            "execution_command": execution_command,
+        },
+    )
+    request["job"]["payload"]["message"] = request["job"]["payload"][
+        "message"
+    ].replace(_EXECUTION_SHA256_PLACEHOLDER, execution_sha256)
     return request
 
 

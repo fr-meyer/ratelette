@@ -20,7 +20,9 @@ PRICE_KEYS = ("price", "rate", "amount", "nightly_rate", "current_price", "base_
 CURRENCY_KEYS = ("currency", "currency_code")
 MIN_STAY_KEYS = ("min_stay", "minStay", "minimum_stay", "minimum_nights", "min_nights")
 AVAILABILITY_KEYS = ("available", "availability", "is_available", "open")
-CLOSURE_KEYS = (
+# These public REST fields are independent restrictions, not aliases.  Any
+# truthy signal closes the date even when the other flags are explicitly false.
+INDEPENDENT_CLOSURE_KEYS = (
     "closed",
     "stop_sell",
     "stopSell",
@@ -297,21 +299,27 @@ def optional_int(value: Any) -> int | None:
 
 
 def availability_from_mapping(row: dict[str, Any]) -> bool | None:
-    signals: list[bool] = []
+    availability_signals: list[bool] = []
     for key in AVAILABILITY_KEYS:
         value = row.get(key)
         if value in (None, ""):
             continue
         parsed = normalize_bool(value)
         if parsed is not None:
-            signals.append(parsed)
-    for key in CLOSURE_KEYS:
+            availability_signals.append(parsed)
+
+    closure_signals: list[bool] = []
+    for key in INDEPENDENT_CLOSURE_KEYS:
         value = row.get(key)
         if value in (None, ""):
             continue
         parsed = normalize_bool(value)
         if parsed is not None:
-            signals.append(not parsed)
+            closure_signals.append(parsed)
+    if any(closure_signals):
+        return False
+
+    signals = [*availability_signals, *(not signal for signal in closure_signals)]
     status = row.get("status")
     if status not in (None, ""):
         parsed = availability_from_status(str(status))

@@ -97,6 +97,30 @@ class NowistayRefreshTests(unittest.TestCase):
         self.assertEqual(result.items[0].min_stay, 2)
         self.assertTrue(result.items[0].available)
 
+    def test_any_independent_public_rest_restriction_closes_the_date(self):
+        restriction_keys = ("stopSell", "restricted", "closedToArrival", "closedToDeparture")
+        rows = []
+        for offset, restriction_key in enumerate(restriction_keys, start=1):
+            row = {
+                "date": f"2026-12-{offset:02d}",
+                "availability": 1,
+                "stopSell": False,
+                "restricted": False,
+                "closedToArrival": False,
+                "closedToDeparture": False,
+            }
+            row[restriction_key] = True
+            rows.append(row)
+
+        result = normalize_nowistay_current_state(
+            {"days": rows},
+            listing_id="demo-listing",
+            observed_at="2026-06-22T10:00:00Z",
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual([item.available for item in result.items], [False] * 4)
+
     def test_transport_wrappers_are_not_accepted_as_calendar_data(self):
         result = normalize_nowistay_current_state(
             {"structuredContent": {"days": [{"date": "2026-12-01", "rate": 180}]}},
