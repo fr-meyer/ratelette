@@ -3,6 +3,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -230,6 +231,11 @@ class SchedulerRequestTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertFalse(marker.exists())
 
+    def test_scheduler_command_prefix_uses_the_validated_current_interpreter(self):
+        command = ratelette_cli_command_prefix()
+
+        self.assertEqual(command[0], str(Path(sys.executable).resolve(strict=True)))
+
     def test_scheduler_command_prefix_rejects_relative_python(self):
         with patch(
             "ratelette.scheduler_requests.DEFAULT_SCHEDULER_PYTHON",
@@ -403,8 +409,15 @@ class SchedulerRequestTests(unittest.TestCase):
                         "openclaw_config_path"
                     ],
                 )
+                previous_digest = tampered["execution_contract_sha256"]
                 tampered["execution_contract_sha256"] = (
                     scheduler_execution_contract_sha256(tampered)
+                )
+                tampered["job"]["payload"]["message"] = tampered["job"][
+                    "payload"
+                ]["message"].replace(
+                    previous_digest,
+                    tampered["execution_contract_sha256"],
                 )
                 digest_index = tampered["execution_command"].index(
                     "--scheduler-request-sha256"
@@ -437,15 +450,42 @@ class SchedulerRequestTests(unittest.TestCase):
             "expr": "* * * * *",
             "tz": "Asia/Seoul",
         }
+        previous_digest = tampered["execution_contract_sha256"]
         tampered["execution_contract_sha256"] = scheduler_execution_contract_sha256(
             tampered
         )
+        tampered["job"]["payload"]["message"] = tampered["job"]["payload"][
+            "message"
+        ].replace(previous_digest, tampered["execution_contract_sha256"])
         digest_index = tampered["execution_command"].index(
             "--scheduler-request-sha256"
         )
         tampered["execution_command"][digest_index + 1] = tampered[
             "execution_contract_sha256"
         ]
+
+        with self.assertRaisesRegex(
+            SchedulerExecutionError,
+            "^scheduler execution contract digest mismatch$",
+        ):
+            execute_scheduler_request(
+                tampered,
+                expected_execution_sha256=trusted_digest,
+                command_runner=lambda command: attempted_commands.append(command) or 0,
+            )
+
+        self.assertEqual(attempted_commands, [])
+
+    def test_scheduler_job_payload_is_bound_to_the_execution_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+        trusted_digest = request["execution_contract_sha256"]
+        attempted_commands: list[list[str]] = []
+
+        tampered = copy.deepcopy(request)
+        tampered["job"]["payload"]["message"] = tampered["job"]["payload"][
+            "message"
+        ].replace("read-only sync checking only", "write provider state")
 
         with self.assertRaisesRegex(
             SchedulerExecutionError,
