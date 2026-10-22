@@ -64,6 +64,7 @@ _EXECUTION_CONTRACT_FIELDS = (
     "safety",
 )
 _EXECUTION_CONTRACT_JOB_FIELDS = (
+    "name",
     "schedule",
     "sessionTarget",
     "enabled",

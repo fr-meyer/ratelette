@@ -933,12 +933,13 @@ def write_new_private_text_file(path: str | Path, text: str) -> Path:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     file_descriptor = os.open(output_path, flags, 0o600)
     try:
+        os.fchmod(file_descriptor, 0o600)
         info = os.fstat(file_descriptor)
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_uid != os.getuid()
             or info.st_nlink != 1
-            or info.st_mode & 0o077
+            or stat.S_IMODE(info.st_mode) != 0o600
         ):
             raise OSError("unsafe private output file")
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as stream:

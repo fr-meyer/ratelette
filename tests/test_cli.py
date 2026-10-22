@@ -245,6 +245,18 @@ class CliTests(unittest.TestCase):
             self.assertTrue(output_link.is_symlink())
             self.assertFalse(redirected_target.exists())
 
+    def test_private_output_forces_exact_mode_under_restrictive_umask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "nowistay-state.json"
+            previous_umask = os.umask(0o777)
+            try:
+                write_new_private_text_file(output, "private provider state")
+            finally:
+                os.umask(previous_umask)
+
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(output.read_text(encoding="utf-8"), "private provider state")
+
     def test_private_output_set_rolls_back_when_second_output_collides(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
