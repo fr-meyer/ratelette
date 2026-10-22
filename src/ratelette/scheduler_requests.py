@@ -548,22 +548,31 @@ def build_scheduler_steps(
     ]
 
 
-def _trusted_scheduler_executable(executable: str | Path, label: str) -> str:
+def _trusted_scheduler_executable(
+    executable: str | Path,
+    label: str,
+    *,
+    expected_executable: str | Path | None = None,
+) -> str:
     candidate = Path(executable)
     if not candidate.is_absolute():
         raise SchedulerExecutionError(f"scheduler {label} executable must be absolute")
     try:
         trusted = candidate.resolve(strict=True)
         info = trusted.stat()
+        expected = (
+            Path(expected_executable).resolve(strict=True)
+            if expected_executable is not None
+            else None
+        )
     except OSError as exc:
         raise SchedulerExecutionError(
             f"scheduler {label} executable is unavailable"
         ) from exc
     if (
         not stat.S_ISREG(info.st_mode)
-        or info.st_uid not in {0, os.getuid()}
-        or info.st_mode & 0o022
         or not os.access(trusted, os.X_OK)
+        or (expected is not None and trusted != expected)
     ):
         raise SchedulerExecutionError(f"scheduler {label} executable is unsafe")
     return str(trusted)
@@ -582,7 +591,11 @@ def ratelette_cli_command_prefix() -> list[str]:
         "runpy.run_module('ratelette.cli',run_name='__main__')"
     )
     return [
-        _trusted_scheduler_executable(DEFAULT_SCHEDULER_PYTHON, "Python"),
+        _trusted_scheduler_executable(
+            DEFAULT_SCHEDULER_PYTHON,
+            "Python",
+            expected_executable=sys.executable,
+        ),
         "-I",
         "-c",
         bootstrap,
