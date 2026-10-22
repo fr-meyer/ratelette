@@ -809,8 +809,9 @@ class SchedulerRequestTests(unittest.TestCase):
             }.issubset({issue["code"] for issue in report["issues"]})
         )
 
-    def test_execution_contract_binds_scheduler_invocation_and_delivery_metadata(self):
+    def test_execution_contract_binds_scheduler_identity_invocation_and_delivery_metadata(self):
         mutations = {
+            "name": "Ratelette unreviewed scheduler identity",
             "schedule": {"kind": "cron", "expr": "* * * * *", "tz": "Asia/Seoul"},
             "sessionTarget": "session:unreviewed-target",
             "enabled": False,
