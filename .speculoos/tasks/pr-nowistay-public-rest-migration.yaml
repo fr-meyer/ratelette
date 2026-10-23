@@ -24,6 +24,9 @@ acceptance:
 - Credentials, tokens, authorization headers, raw provider responses, and guest data never enter receipts or artifacts
 - Complete unit, compilation, shell, architecture, and diff checks pass
 - One-property one-date canary and complete six-month review pass with both write flags false before rollout
+documentation_impact:
+  status: none
+  rationale: This remediation preserves the documented REST-only scheduler contract while fixing interpreter-path fidelity, rejecting unbound scheduler job extensions, and restoring safety assertions; no public API or operator workflow changes.
 delivery_policy:
   mode: inherit_branch_policy
 evidence:

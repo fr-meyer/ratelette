@@ -92,6 +92,10 @@ def scheduler_execution_contract_sha256(request: dict[str, Any]) -> str:
     """
     payload = {field: request[field] for field in _EXECUTION_CONTRACT_FIELDS}
     job = request["job"]
+    if not isinstance(job, dict) or set(job) != set(
+        _EXECUTION_CONTRACT_JOB_FIELDS
+    ):
+        raise ValueError("scheduler job fields are invalid")
     canonical_job = {
         field: job[field]
         for field in _EXECUTION_CONTRACT_JOB_FIELDS
@@ -576,7 +580,7 @@ def _trusted_scheduler_executable(
         or (expected is not None and trusted != expected)
     ):
         raise SchedulerExecutionError(f"scheduler {label} executable is unsafe")
-    return str(trusted)
+    return str(candidate)
 
 
 def ratelette_cli_command_prefix() -> list[str]:
