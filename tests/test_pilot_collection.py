@@ -472,7 +472,10 @@ class PilotCollectionTests(unittest.TestCase):
             self.collect()
         release.set()
         thread.join(2)
+        self.assertFalse(thread.is_alive())
         self.assertEqual(errors, [])
+        self.assertEqual(len(self.opener.calls), 3)
+        self.assertEqual(len(self.nowistay_opener.calls), 2)
 
     def _collect_in_thread(self, errors):
         try:

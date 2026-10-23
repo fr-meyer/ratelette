@@ -262,7 +262,21 @@ class SchedulerRequestTests(unittest.TestCase):
     def test_scheduler_command_prefix_uses_the_validated_current_interpreter(self):
         command = ratelette_cli_command_prefix()
 
-        self.assertEqual(command[0], str(Path(sys.executable).resolve(strict=True)))
+        self.assertEqual(command[0], str(Path(sys.executable)))
+
+    def test_scheduler_command_prefix_preserves_a_venv_interpreter_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            venv_python = Path(tmp) / "venv" / "bin" / "python"
+            venv_python.parent.mkdir(parents=True)
+            venv_python.symlink_to(Path(sys.executable).resolve(strict=True))
+
+            with patch(
+                "ratelette.scheduler_requests.DEFAULT_SCHEDULER_PYTHON",
+                venv_python,
+            ):
+                command = ratelette_cli_command_prefix()
+
+        self.assertEqual(command[0], str(venv_python))
 
     def test_scheduler_command_prefix_rejects_relative_python(self):
         with patch(
@@ -503,6 +517,23 @@ class SchedulerRequestTests(unittest.TestCase):
             )
 
         self.assertEqual(attempted_commands, [])
+
+    def test_scheduler_job_rejects_unexpected_execution_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.build_package(Path(tmp)).payload
+        request = package["requests"]["daily_monitor"]
+        request["job"]["agentId"] = "other-agent"
+
+        report = validate_scheduler_readiness(
+            package,
+            now="2026-06-22T10:00:00+09:00",
+        )
+
+        self.assertFalse(report["installable"])
+        self.assertIn(
+            "unsafe-scheduler-execution-contract",
+            {issue["code"] for issue in report["issues"]},
+        )
 
     def test_scheduler_job_payload_is_bound_to_the_execution_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
