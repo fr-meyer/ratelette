@@ -211,29 +211,6 @@ def build_pilot_readback_report(
     try:
         if type(journal) is not PilotExecutionJournal or type(handle) is not PilotExecutionHandle:
             raise _Blocked("journal-invalid")
-        if nowistay_sources is None:
-            before_source = (
-                nowistay_before.get("source")
-                if isinstance(nowistay_before, dict)
-                else None
-            )
-            after_source = (
-                nowistay_after.get("source")
-                if isinstance(nowistay_after, dict)
-                else None
-            )
-            nowistay_sources = {
-                "before": (
-                    before_source
-                    if before_source in _NOWISTAY_SOURCES
-                    else "nowistay-public-rest"
-                ),
-                "after": (
-                    after_source
-                    if after_source in _NOWISTAY_SOURCES
-                    else "nowistay-public-rest"
-                ),
-            }
         if (
             not isinstance(nowistay_sources, dict)
             or set(nowistay_sources) != {"before", "after"}

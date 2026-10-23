@@ -37,6 +37,10 @@ class PilotRecoveryTests(unittest.TestCase):
         before["overrides"][0].update(min_price=120, max_price=300)
         before["listing_price_row"]["price"] = "180"
         self.inputs = {"approved_plan": self.plan,
+            "nowistay_sources": {
+                "before": "nowistay-public-rest",
+                "after": "nowistay-public-rest",
+            },
             "pricelabs_before": state("pricelabs", "2026-09-27T10:00:00+00:00", "180"),
             "nowistay_before": state("nowistay", "2026-09-27T10:00:00+00:00", "180"),
             "pricelabs_after": state("pricelabs", "2026-09-27T10:00:20+00:00", "190"),
@@ -116,6 +120,10 @@ class PilotRecoveryTests(unittest.TestCase):
             state_value = self.inputs[f"nowistay_{phase}"]
             state_value["source"] = "nowistay-readonly"
             state_value["items"][0]["source"] = "nowistay-readonly"
+        self.inputs["nowistay_sources"] = {
+            "before": "nowistay-readonly",
+            "after": "nowistay-readonly",
+        }
 
         report = self.report()
 

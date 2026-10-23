@@ -163,4 +163,8 @@ def archive_collected_pilot_pair(
             "before": _collection_record(before_data, before.record_hash),
             "after": _collection_record(after_data, after.record_hash),
         },
+        nowistay_sources={
+            "before": "nowistay-public-rest",
+            "after": "nowistay-public-rest",
+        },
     )
