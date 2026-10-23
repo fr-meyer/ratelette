@@ -99,10 +99,15 @@ class PilotBindingTests(unittest.TestCase):
                          self.after.record_hash)
         self.assertEqual(stored["collection_records"]["before"]["provenance"],
                          self.before.as_dict()["provenance"])
-        self.assertEqual(stored["source_snapshots"]["nowistay-before"],
-                         self.before.as_dict()["source_snapshots"]["nowistay"])
-        self.assertEqual(stored["source_snapshots"]["pricelabs-after"],
-                         self.after.as_dict()["source_snapshots"]["pricelabs"])
+        self.assertNotIn("source_snapshots", stored)
+        self.assertEqual(
+            stored["snapshot_hashes"]["source:nowistay-before"],
+            self.before.as_dict()["snapshot_hashes"]["nowistay"],
+        )
+        self.assertEqual(
+            stored["snapshot_hashes"]["source:pricelabs-after"],
+            self.after.as_dict()["snapshot_hashes"]["pricelabs"],
+        )
         self.assertEqual(stored["verification"]["blocking_codes"], ["before-price-basis-mismatch"])
         for flag in ("writes_enabled", "provider_writes_enabled",
                      "source_authentication_proven", "automatic_retry_allowed",
@@ -176,6 +181,10 @@ class PilotBindingTests(unittest.TestCase):
                     "pricelabs-after": after_data["source_snapshots"]["pricelabs"],
                     "nowistay-after": after_data["source_snapshots"]["nowistay"],
                 },
+                nowistay_sources={
+                    "before": "nowistay-readonly",
+                    "after": "nowistay-readonly",
+                },
                 collection_records=metadata,
             )
         stored = legacy_archive.inspect(journal=legacy_journal, handle=evidence)
@@ -190,7 +199,7 @@ class PilotBindingTests(unittest.TestCase):
             ["before-price-basis-mismatch"],
         )
 
-    def test_archive_and_recovery_infer_legacy_sources_without_collection_metadata(self):
+    def test_archive_and_recovery_use_explicit_legacy_sources_without_collection_metadata(self):
         fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
         fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
         before_data = fixture["before"]["packet"]
@@ -238,6 +247,10 @@ class PilotBindingTests(unittest.TestCase):
                     "pricelabs-after": after_data["source_snapshots"]["pricelabs"],
                     "nowistay-after": after_data["source_snapshots"]["nowistay"],
                 },
+                nowistay_sources={
+                    "before": "nowistay-readonly",
+                    "after": "nowistay-readonly",
+                },
             )
 
         stored = legacy_archive.inspect(journal=legacy_journal, handle=evidence)
@@ -269,6 +282,10 @@ class PilotBindingTests(unittest.TestCase):
                     "nowistay-before": before["source_snapshots"]["nowistay"],
                     "pricelabs-after": after["source_snapshots"]["pricelabs"],
                     "nowistay-after": after["source_snapshots"]["nowistay"],
+                },
+                nowistay_sources={
+                    "before": "nowistay-public-rest",
+                    "after": "nowistay-public-rest",
                 },
                 collection_records=metadata,
             )

@@ -319,7 +319,10 @@ def availability_from_mapping(row: dict[str, Any]) -> bool | None:
     if any(closure_signals):
         return False
 
-    signals = [*availability_signals, *(not signal for signal in closure_signals)]
+    # A false closure flag means only that this particular restriction is not
+    # active.  It must never override explicit zero inventory or otherwise act
+    # as independent proof that the date is bookable.
+    signals = availability_signals
     status = row.get("status")
     if status not in (None, ""):
         parsed = availability_from_status(str(status))

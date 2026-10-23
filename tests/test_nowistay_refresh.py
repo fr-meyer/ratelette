@@ -66,6 +66,24 @@ class NowistayRefreshTests(unittest.TestCase):
         self.assertTrue(result.ok)
         self.assertEqual([item.available for item in result.items], [False, True, False])
 
+    def test_zero_inventory_is_not_reopened_by_false_camel_case_restrictions(self):
+        result = normalize_nowistay_current_state(
+            {"days": [{
+                "date": "2026-12-01",
+                "rate": 180,
+                "availability": 0,
+                "stopSell": False,
+                "closedToArrival": False,
+                "closedToDeparture": False,
+                "restricted": False,
+            }]},
+            listing_id="demo-listing",
+            observed_at="2026-09-21T10:00:00Z",
+        )
+
+        self.assertTrue(result.ok)
+        self.assertIs(result.items[0].available, False)
+
     def test_normalizes_public_rest_camel_case_and_top_level_currency(self):
         result = normalize_nowistay_current_state(
             {
