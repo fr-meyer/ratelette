@@ -218,7 +218,12 @@ def build_parser() -> argparse.ArgumentParser:
         if command == "snapshot":
             command_parser.add_argument(
                 "--nowistay-input",
-                help="Path to private local Nowistay calendar JSON input to normalize.",
+                "--nowistay-export",
+                dest="nowistay_input",
+                help=(
+                    "Path to private local Nowistay calendar JSON input to normalize. "
+                    "Deprecated alias: --nowistay-export."
+                ),
             )
             command_parser.add_argument(
                 "--nowistay-live",
