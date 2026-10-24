@@ -73,9 +73,11 @@ class ProviderRefreshContractTests(unittest.TestCase):
         self.assertEqual(payload["schema_version"], "ratelette.provider_refresh_contract/v2")
         self.assertEqual(payload["transport"], "https-rest")
         self.assertFalse(payload["writes_enabled"])
+        self.assertFalse(payload["provider_writes_enabled"])
         self.assertEqual(len(payload["contracts"]), 2)
         for contract in payload["contracts"]:
             self.assertFalse(contract["writes_enabled"])
+            self.assertFalse(contract["provider_writes_enabled"])
             self.assertFalse(contract["generic_invocation_allowed"])
             self.assertEqual(contract["transport"], "https-rest")
             self.assertTrue(all(route.startswith("GET ") or route.startswith("POST ") for route in contract["allowed_routes"]))

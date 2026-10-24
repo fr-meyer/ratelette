@@ -103,6 +103,7 @@ class ProviderRefreshContract:
             "mode": "read-only",
             "transport": "https-rest",
             "writes_enabled": False,
+            "provider_writes_enabled": False,
             "allowed_operations": sorted(self.allowed_operations),
             "allowed_routes": sorted(self.allowed_routes),
             "generic_invocation_allowed": False,
@@ -152,6 +153,7 @@ def refresh_contracts_payload(
         "mode": "read-only",
         "transport": "https-rest",
         "writes_enabled": False,
+        "provider_writes_enabled": False,
         "contracts": [contract.as_dict() for contract in normalized],
     }
 
