@@ -45,6 +45,7 @@ _CALENDAR_DAY_KEYS = frozenset(
         "closedToDeparture",
         "restricted",
         "restrictionReasons",
+        "note",
     }
 )
 _REQUIRED_CALENDAR_DAY_KEYS = frozenset(
@@ -517,14 +518,20 @@ def validate_calendar_response(
     if len(days) != len(expected_dates):
         raise NowistayError("Nowistay calendar response has incomplete date coverage")
     observed_dates: list[str] = []
+    sanitized_days: list[dict[str, Any]] = []
     for row in days:
         if not isinstance(row, dict):
             raise NowistayError("Nowistay calendar row must be an object")
         _validate_calendar_day(row)
         observed_dates.append(row["date"])
+        sanitized_row = dict(row)
+        sanitized_row.pop("note", None)
+        sanitized_days.append(sanitized_row)
     if observed_dates != expected_dates or len(set(observed_dates)) != len(observed_dates):
         raise NowistayError("Nowistay calendar response has duplicate or out-of-window dates")
-    return payload
+    sanitized_payload = dict(payload)
+    sanitized_payload["days"] = sanitized_days
+    return sanitized_payload
 
 
 def _validate_calendar_day(row: dict[str, Any]) -> None:
@@ -564,6 +571,9 @@ def _validate_calendar_day(row: dict[str, Any]) -> None:
     restrictions = row.get("restrictionReasons")
     if not isinstance(restrictions, list):
         raise NowistayError("Nowistay calendar restrictionReasons is invalid")
+    note = row.get("note")
+    if note is not None and not isinstance(note, str):
+        raise NowistayError("Nowistay calendar note is invalid")
     # The public OpenAPI schema permits an empty reason list even when the
     # provider marks the day restricted. Keep that schema-valid state closed,
     # but reject the opposite contradiction: reasons on an unrestricted day.
