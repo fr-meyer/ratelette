@@ -11,6 +11,12 @@ TEXT_SUFFIXES = {
 }
 THIS_FILE = Path(__file__).resolve()
 LEGACY_ACRONYM = "m" + "cp"
+DEPRECATED_CLI_ALIAS = "--nowistay-export"
+DEPRECATED_CLI_ALIAS_PATHS = {
+    Path("src/ratelette/cli.py"),
+    Path("tests/test_cli.py"),
+    Path("tests/test_nowistay_rest_boundary.py"),
+}
 FORBIDDEN = (
     LEGACY_ACRONYM,
     "openclaw-nowistay-readonly-call",
@@ -33,7 +39,10 @@ for root_name in SEARCH_ROOTS:
             continue
         if path.resolve() == THIS_FILE or "speculoos" in path.parts or "private" in path.parts:
             continue
+        relative_path = path.relative_to(ROOT)
         text = path.read_text(encoding="utf-8", errors="strict")
+        if relative_path in DEPRECATED_CLI_ALIAS_PATHS:
+            text = text.replace(DEPRECATED_CLI_ALIAS, "")
         folded = text.casefold()
         for fragment in FORBIDDEN:
             if fragment.casefold() in folded:

@@ -131,6 +131,51 @@ class CliTests(unittest.TestCase):
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["summary"]["items"], 1)
 
+    def test_snapshot_deprecated_nowistay_cli_alias_still_works(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            input_path = root / "nowistay.json"
+            state_path = root / "nowistay-state.json"
+            input_path.write_text(
+                json.dumps(
+                    {
+                        "calendar_ari": {
+                            "days": [
+                                {
+                                    "date": "2026-12-01",
+                                    "rate": 180,
+                                    "currency": "EUR",
+                                    "min_stay": 2,
+                                    "available": True,
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "snapshot",
+                "--listing",
+                "demo-listing",
+                "--nowistay-export",
+                str(input_path),
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+                "--output-state",
+                str(state_path),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
+            self.assertEqual(payload["summary"]["current_prices"], 1)
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(state["summary"]["items"], 1)
+
     def test_snapshot_nowistay_live_uses_rest_credentials_and_writes_private_outputs(self):
         captured = {}
 
