@@ -99,6 +99,13 @@ class PilotBindingTests(unittest.TestCase):
                          self.after.record_hash)
         self.assertEqual(stored["collection_records"]["before"]["provenance"],
                          self.before.as_dict()["provenance"])
+        for phase in ("before", "after"):
+            for flag in (
+                "writes_enabled", "provider_writes_enabled",
+                "source_authentication_proven", "automatic_retry_allowed",
+                "rollback_authorized", "live_pilot_complete", "automation_ready",
+            ):
+                self.assertIs(stored["collection_records"][phase][flag], False)
         self.assertNotIn("source_snapshots", stored)
         self.assertEqual(
             stored["snapshot_hashes"]["source:nowistay-before"],
@@ -290,6 +297,50 @@ class PilotBindingTests(unittest.TestCase):
                 collection_records=metadata,
             )
         self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
+
+    def test_redacted_archive_revalidates_authority_and_provider_receipts(self):
+        self.seal()
+        evidence = self.bind()
+        path = Path(self.tmp.name) / "archive" / (
+            "archive_" + evidence.execution_id + ".json"
+        )
+        original = json.loads(path.read_text(encoding="utf-8"))
+
+        def rewrite(edit):
+            envelope = copy.deepcopy(original)
+            edit(envelope["record"]["collection_records"]["before"])
+            envelope["record_hash"] = hashlib.sha256(
+                _canonical(envelope["record"])
+            ).hexdigest()
+            path.write_text(json.dumps(envelope), encoding="utf-8")
+            return replace(evidence, record_hash=envelope["record_hash"])
+
+        edits = (
+            ("authority", lambda record: record.update(automation_ready=True)),
+            ("missing-authority", lambda record: record.pop("rollback_authorized")),
+            ("pricelabs-route", lambda record: record["provenance"]["pricelabs"][0].update(
+                endpoint="https://untrusted.example/listings/demo"
+            )),
+            ("pricelabs-status", lambda record: record["provenance"]["pricelabs"][1].update(
+                http_status=202
+            )),
+            ("nowistay-route", lambda record: record["provenance"]["nowistay"][-1].update(
+                route="/public/v1/properties/42/calendar"
+            )),
+            ("receipt-clock", lambda record: record["provenance"]["pricelabs"][0].update(
+                started_at="2026-09-27T23:59:59+00:00"
+            )),
+        )
+        for name, edit in edits:
+            with self.subTest(name=name), self.assertRaisesRegex(
+                PilotArchiveError, "^archive-integrity-invalid$"
+            ):
+                self.archive.inspect(journal=self.journal, handle=rewrite(edit))
+        path.write_text(json.dumps(original), encoding="utf-8")
+        self.assertEqual(
+            self.archive.inspect(journal=self.journal, handle=evidence)["execution_id"],
+            evidence.execution_id,
+        )
 
     def test_self_consistent_wrong_nowistay_route_cannot_be_archived(self):
         self.seal()

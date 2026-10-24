@@ -99,6 +99,104 @@ def _collection_time(value: Any) -> datetime:
     return stamp
 
 
+def _assert_collection_receipts(
+    meta: dict[str, Any], *, expected_scope: dict[str, str], stay_date: str,
+    started: datetime, completed: datetime,
+    pricelabs_source: dict[str, Any] | None = None,
+) -> None:
+    """Validate retained routes, scope, status and clocks for both providers.
+
+    When raw PriceLabs bodies are still available, also bind each response
+    digest to its retained body. Redacted archives intentionally omit only
+    that raw-body comparison.
+    """
+    provenance = meta["provenance"]
+    if (
+        not isinstance(provenance, dict)
+        or set(provenance) != {"pricelabs", "nowistay"}
+        or not isinstance(provenance["pricelabs"], list)
+        or len(provenance["pricelabs"]) != 3
+    ):
+        raise ValueError()
+    ns = provenance["nowistay"]
+    if meta["schema_version"] == COLLECTION_SCHEMA:
+        ns_completed = _assert_nowistay_receipts(
+            ns,
+            property_id=expected_scope["property_id"],
+            stay_date=stay_date,
+            started=started,
+            completed=completed,
+        )
+    else:
+        expected_params = {
+            "property_id": int(expected_scope["property_id"]),
+            "start_date": stay_date,
+            "end_date": stay_date,
+        }
+        expected_ns = {
+            "provider": "nowistay",
+            "endpoint": _LEGACY_NOWISTAY_ENDPOINT,
+            "server": _LEGACY_NOWISTAY_SERVER,
+            "tool": "get_calendar_ari",
+            "params": expected_params,
+            "mode": "read-only",
+            "writes_enabled": False,
+            "origin_policy": f"pinned-{_LEGACY_BRIDGE_NAME}-configuration",
+        }
+        if (
+            not isinstance(ns, dict)
+            or set(ns) != set(expected_ns) | {"started_at", "completed_at"}
+            or any(ns[key] != value for key, value in expected_ns.items())
+            or type(ns["params"]["property_id"]) is not int
+        ):
+            raise ValueError()
+        ns_started = _collection_time(ns["started_at"])
+        ns_completed = _collection_time(ns["completed_at"])
+        if not started <= ns_started <= ns_completed <= completed:
+            raise ValueError()
+
+    listing_path = "/listings/" + quote_path_part(expected_scope["listing_id"])
+    expected_pl = (
+        {"endpoint": PL_ORIGIN + listing_path, "method": "GET",
+         "query": None, "body": None},
+        {"endpoint": PL_ORIGIN + "/listing_prices", "method": "POST",
+         "query": None,
+         "body": {"listings": [{"pms": expected_scope["pms"],
+                                  "id": expected_scope["listing_id"]}]}},
+        {"endpoint": PL_ORIGIN + listing_path + "/overrides?"
+                     + urlencode({"pms": expected_scope["pms"]}), "method": "GET",
+         "query": {"pms": expected_scope["pms"]}, "body": None},
+    )
+    previous = ns_completed
+    for receipt, field, route in zip(
+        provenance["pricelabs"],
+        ("listing_detail", "listing_prices", "overrides"), expected_pl,
+    ):
+        expected_receipt = {
+            "provider": "pricelabs", "origin_policy": "verified-https-no-redirect",
+            "http_status": 200, **route,
+        }
+        if (
+            not isinstance(receipt, dict)
+            or set(receipt) != set(expected_receipt) | {
+                "started_at", "completed_at", "response_hash"}
+            or any(receipt[key] != value for key, value in expected_receipt.items())
+            or not isinstance(receipt["response_hash"], str)
+            or not _HASH.fullmatch(receipt["response_hash"])
+            or (
+                pricelabs_source is not None
+                and receipt["response_hash"]
+                != _collection_digest(pricelabs_source[field])
+            )
+        ):
+            raise ValueError()
+        receipt_start = _collection_time(receipt["started_at"])
+        receipt_end = _collection_time(receipt["completed_at"])
+        if not previous <= receipt_start <= receipt_end <= completed:
+            raise ValueError()
+        previous = receipt_end
+
+
 def _assert_collection_binding(
     metadata: Any, normalized: dict[str, Any], sources: dict[str, Any],
     approved_plan: dict[str, Any], saved: dict[str, Any],
@@ -122,7 +220,11 @@ def _assert_collection_binding(
     times = {}
     for phase in ("before", "after"):
         meta = metadata[phase]
-        if (not isinstance(meta, dict) or set(meta) != _COLLECTION_META
+        if (not isinstance(meta, dict)
+            or set(meta) not in (
+                _COLLECTION_META,
+                _COLLECTION_META | set(_COLLECTION_FALSE),
+            )
             or meta["schema_version"] not in {
                 LEGACY_COLLECTION_SCHEMA, COLLECTION_SCHEMA,
             }
@@ -133,50 +235,12 @@ def _assert_collection_binding(
             or not isinstance(meta["snapshot_hashes"], dict)
             or set(meta["snapshot_hashes"]) != _COLLECTION_HASHES):
             raise ValueError()
+        if any(meta.get(key, False) is not False for key in _COLLECTION_FALSE):
+            raise ValueError()
         started = _collection_time(meta["collection_started_at"])
         completed = _collection_time(meta["collection_completed_at"])
         if started > completed:
             raise ValueError()
-        provenance = meta["provenance"]
-        if (not isinstance(provenance, dict) or set(provenance) != {"pricelabs", "nowistay"}
-            or not isinstance(provenance["pricelabs"], list)
-            or len(provenance["pricelabs"]) != 3):
-            raise ValueError()
-        ns = provenance["nowistay"]
-        if meta["schema_version"] == COLLECTION_SCHEMA:
-            if not isinstance(ns, list) or len(ns) not in (1, 2):
-                raise ValueError()
-            ns_completed = _assert_nowistay_receipts(
-                ns, property_id=expected_scope["property_id"], stay_date=dates[0],
-                started=started, completed=completed,
-            )
-        else:
-            expected_params = {
-                "property_id": int(expected_scope["property_id"]),
-                "start_date": dates[0],
-                "end_date": dates[0],
-            }
-            expected_ns = {
-                "provider": "nowistay",
-                "endpoint": _LEGACY_NOWISTAY_ENDPOINT,
-                "server": _LEGACY_NOWISTAY_SERVER,
-                "tool": "get_calendar_ari",
-                "params": expected_params,
-                "mode": "read-only",
-                "writes_enabled": False,
-                "origin_policy": f"pinned-{_LEGACY_BRIDGE_NAME}-configuration",
-            }
-            if (
-                not isinstance(ns, dict)
-                or set(ns) != set(expected_ns) | {"started_at", "completed_at"}
-                or any(ns[key] != value for key, value in expected_ns.items())
-                or type(ns["params"]["property_id"]) is not int
-            ):
-                raise ValueError()
-            ns_started = _collection_time(ns["started_at"])
-            ns_completed = _collection_time(ns["completed_at"])
-            if not started <= ns_started <= ns_completed <= completed:
-                raise ValueError()
         source = {"pricelabs": sources["pricelabs-" + phase],
                   "nowistay": sources["nowistay-" + phase]}
         # The saved source hash binds the retained provider snapshot without
@@ -186,39 +250,14 @@ def _assert_collection_binding(
         states = {"pricelabs_state": normalized["pricelabs_" + phase],
                   "nowistay_state": normalized["nowistay_" + phase],
                   "override_state": normalized["override_" + phase]}
-        previous = ns_completed
-        listing_path = "/listings/" + quote_path_part(expected_scope["listing_id"])
-        expected_pl = (
-            {"endpoint": PL_ORIGIN + listing_path, "method": "GET",
-             "query": None, "body": None},
-            {"endpoint": PL_ORIGIN + "/listing_prices", "method": "POST",
-             "query": None,
-             "body": {"listings": [{"pms": expected_scope["pms"],
-                                    "id": expected_scope["listing_id"]}]}},
-            {"endpoint": PL_ORIGIN + listing_path + "/overrides?"
-                         + urlencode({"pms": expected_scope["pms"]}), "method": "GET",
-             "query": {"pms": expected_scope["pms"]}, "body": None},
+        _assert_collection_receipts(
+            meta,
+            expected_scope=expected_scope,
+            stay_date=dates[0],
+            started=started,
+            completed=completed,
+            pricelabs_source=source["pricelabs"],
         )
-        for receipt, field, route in zip(
-            provenance["pricelabs"],
-            ("listing_detail", "listing_prices", "overrides"), expected_pl,
-        ):
-            expected_receipt = {
-                "provider": "pricelabs", "origin_policy": "verified-https-no-redirect",
-                "http_status": 200, **route,
-            }
-            if (not isinstance(receipt, dict)
-                or set(receipt) != set(expected_receipt) | {
-                    "started_at", "completed_at", "response_hash"}
-                or any(receipt[key] != value for key, value in expected_receipt.items())
-                or receipt["response_hash"] != _collection_digest(
-                    source["pricelabs"][field])):
-                raise ValueError()
-            receipt_start = _collection_time(receipt["started_at"])
-            receipt_end = _collection_time(receipt["completed_at"])
-            if not previous <= receipt_start <= receipt_end <= completed:
-                raise ValueError()
-            previous = receipt_end
         for state in states.values():
             observed = _collection_time(state["observed_at"])
             if not started <= observed <= completed:
@@ -291,7 +330,7 @@ def _assert_redacted_collection_binding(
         meta = metadata[phase]
         if (
             not isinstance(meta, dict)
-            or set(meta) != _COLLECTION_META
+            or set(meta) != _COLLECTION_META | set(_COLLECTION_FALSE)
             or meta["schema_version"]
             not in {LEGACY_COLLECTION_SCHEMA, COLLECTION_SCHEMA}
             or meta["mode"] != "read-only"
@@ -301,20 +340,20 @@ def _assert_redacted_collection_binding(
             or not _HASH.fullmatch(meta["record_hash"])
             or not isinstance(meta["snapshot_hashes"], dict)
             or set(meta["snapshot_hashes"]) != _COLLECTION_HASHES
+            or any(meta[key] is not False for key in _COLLECTION_FALSE)
         ):
             raise ValueError()
         started = _collection_time(meta["collection_started_at"])
         completed = _collection_time(meta["collection_completed_at"])
         if started > completed:
             raise ValueError()
-        provenance = meta["provenance"]
-        if (
-            not isinstance(provenance, dict)
-            or set(provenance) != {"pricelabs", "nowistay"}
-            or not isinstance(provenance["pricelabs"], list)
-            or len(provenance["pricelabs"]) != 3
-        ):
-            raise ValueError()
+        _assert_collection_receipts(
+            meta,
+            expected_scope=expected_scope,
+            stay_date=dates[0],
+            started=started,
+            completed=completed,
+        )
         if (
             source_hashes["pricelabs-" + phase]
             != meta["snapshot_hashes"]["pricelabs"]
