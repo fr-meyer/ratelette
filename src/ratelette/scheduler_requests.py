@@ -1644,6 +1644,64 @@ def _remove_private_plan_copy(copy_dir: Path, copy_path: Path) -> None:
         raise SchedulerExecutionError("could not remove immutable scheduler plan copy") from exc
 
 
+def _ensure_private_scheduler_lock_directory(path: Path) -> None:
+    """Create a private lock directory chain without relying on the process umask."""
+    if not path.is_absolute() or len(path.parts) < 2:
+        raise SchedulerExecutionError("scheduler workflow lock directory is unsafe")
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    directory_fd: int | None = None
+    try:
+        directory_fd = os.open(path.anchor, flags)
+        parts = path.parts[1:]
+        for index, part in enumerate(parts):
+            is_target = index == len(parts) - 1
+            created = False
+            try:
+                info = os.stat(part, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=directory_fd)
+                except FileExistsError:
+                    pass
+                info = os.stat(part, dir_fd=directory_fd, follow_symlinks=False)
+                created = True
+            if not stat.S_ISDIR(info.st_mode):
+                raise SchedulerExecutionError(
+                    "scheduler workflow lock directory is unsafe"
+                )
+            if created or is_target:
+                if info.st_uid != os.getuid() or info.st_mode & 0o077:
+                    raise SchedulerExecutionError(
+                        "scheduler workflow lock directory is unsafe"
+                    )
+                os.chmod(
+                    part,
+                    0o700,
+                    dir_fd=directory_fd,
+                    follow_symlinks=False,
+                )
+            child_fd = os.open(part, flags, dir_fd=directory_fd)
+            os.close(directory_fd)
+            directory_fd = child_fd
+            if created or is_target:
+                normalized = os.fstat(directory_fd)
+                if (
+                    not stat.S_ISDIR(normalized.st_mode)
+                    or normalized.st_uid != os.getuid()
+                    or stat.S_IMODE(normalized.st_mode) != 0o700
+                ):
+                    raise SchedulerExecutionError(
+                        "scheduler workflow lock directory is unsafe"
+                    )
+    except OSError as exc:
+        raise SchedulerExecutionError(
+            "scheduler workflow lock directory is unsafe"
+        ) from exc
+    finally:
+        if directory_fd is not None:
+            os.close(directory_fd)
+
+
 def _command_with_plan_copy(
     command: list[str], *, original_plan: str, plan_copy: Path
 ) -> list[str]:
@@ -1720,14 +1778,7 @@ def execute_scheduler_request(
     if not lock_path.is_absolute() or lock_path != expected_lock_path:
         raise SchedulerExecutionError("scheduler workflow lock path is invalid")
     lock_parent = lock_path.parent
-    lock_parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    parent_info = os.lstat(lock_parent)
-    if (
-        not stat.S_ISDIR(parent_info.st_mode)
-        or parent_info.st_uid != os.getuid()
-        or parent_info.st_mode & 0o077
-    ):
-        raise SchedulerExecutionError("scheduler workflow lock directory is unsafe")
+    _ensure_private_scheduler_lock_directory(lock_parent)
 
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     lock_fd = os.open(lock_path, flags, 0o600)
@@ -1740,6 +1791,15 @@ def execute_scheduler_request(
             or lock_info.st_uid != os.getuid()
             or lock_info.st_nlink != 1
             or lock_info.st_mode & 0o077
+        ):
+            raise SchedulerExecutionError("scheduler workflow lock file is unsafe")
+        os.fchmod(lock_fd, 0o600)
+        lock_info = os.fstat(lock_fd)
+        if (
+            not stat.S_ISREG(lock_info.st_mode)
+            or lock_info.st_uid != os.getuid()
+            or lock_info.st_nlink != 1
+            or stat.S_IMODE(lock_info.st_mode) != 0o600
         ):
             raise SchedulerExecutionError("scheduler workflow lock file is unsafe")
         try:
