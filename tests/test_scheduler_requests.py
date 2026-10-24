@@ -419,6 +419,45 @@ class SchedulerRequestTests(unittest.TestCase):
             self.assertEqual(outcomes[0]["status"], "completed")
             self.assertEqual(len(commands), 3)
 
+    def test_repeated_execution_normalizes_lock_modes_under_restrictive_umask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+            commands: list[list[str]] = []
+
+            def successful_runner(command: list[str]) -> int:
+                step_index = len(commands) % len(request["steps"])
+                commands.append(command)
+                restrictive_umask = os.umask(0o077)
+                try:
+                    self.write_step_outputs(request, step_index)
+                finally:
+                    os.umask(restrictive_umask)
+                return 0
+
+            previous_umask = os.umask(0o777)
+            try:
+                first = execute_scheduler_request(
+                    request,
+                    expected_execution_sha256=request["execution_contract_sha256"],
+                    command_runner=successful_runner,
+                )
+                second = execute_scheduler_request(
+                    request,
+                    expected_execution_sha256=request["execution_contract_sha256"],
+                    command_runner=successful_runner,
+                )
+            finally:
+                os.umask(previous_umask)
+
+            lock_path = Path(
+                request["steps"][0]["run_rotation"]["workflow_lock_path"]
+            )
+            self.assertEqual(first["status"], "completed")
+            self.assertEqual(second["status"], "completed")
+            self.assertEqual(len(commands), 6)
+            self.assertEqual(stat.S_IMODE(lock_path.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(lock_path.stat().st_mode), 0o600)
+
     def test_trusted_digest_rejects_rehashed_scope_and_credential_tampering(self):
         with tempfile.TemporaryDirectory() as tmp:
             request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
