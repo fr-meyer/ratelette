@@ -387,6 +387,28 @@ def _assert_redacted_collection_binding(
         raise ValueError()
 
 
+def _explicit_collection_authority(
+    metadata: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Make accepted legacy authority omissions explicit for v2 storage.
+
+    ``_assert_collection_binding`` runs first, so any supplied authority value
+    has already been proved to be exactly false. This compatibility bridge only
+    materializes absent false values; it never replaces or erases authority.
+    """
+    return {
+        phase: {
+            **metadata[phase],
+            **{
+                key: False
+                for key in _COLLECTION_FALSE
+                if key not in metadata[phase]
+            },
+        }
+        for phase in ("before", "after")
+    }
+
+
 class PilotArchiveError(ValueError):
     """Safe category only; no private provider text or paths."""
 
@@ -625,6 +647,12 @@ class PilotEvidenceArchive:
                     raise ValueError()
             except (KeyError, TypeError, ValueError, IndexError, OverflowError, RecursionError):
                 raise PilotArchiveError("collection-binding-invalid") from None
+            # Archive v2 requires every retained authority assertion to be
+            # explicit. Older callers could omit the flags after the complete
+            # source packet (including false flags) had already been rebound to
+            # record_hash above. Preserve that compatibility without weakening
+            # the durable v2 reader or manufacturing positive authority.
+            collection_records = _explicit_collection_authority(collection_records)
         expected_nowistay_sources = declared_nowistay_sources
         verification_inputs = {key: value for key, value in inputs.items() if key != "override_before"}
         verification = build_pilot_readback_report(
