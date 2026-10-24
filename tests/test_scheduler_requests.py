@@ -262,21 +262,41 @@ class SchedulerRequestTests(unittest.TestCase):
     def test_scheduler_command_prefix_uses_the_validated_current_interpreter(self):
         command = ratelette_cli_command_prefix()
 
-        self.assertEqual(command[0], str(Path(sys.executable)))
+        self.assertEqual(command[0], str(Path(sys.executable).resolve(strict=True)))
 
-    def test_scheduler_command_prefix_preserves_a_venv_interpreter_symlink(self):
+    def test_scheduler_command_prefix_is_stable_after_interpreter_symlink_retarget(self):
         with tempfile.TemporaryDirectory() as tmp:
             venv_python = Path(tmp) / "venv" / "bin" / "python"
             venv_python.parent.mkdir(parents=True)
-            venv_python.symlink_to(Path(sys.executable).resolve(strict=True))
+            trusted = Path(sys.executable).resolve(strict=True)
+            venv_python.symlink_to(trusted)
+            marker = Path(tmp) / "retargeted"
+            replacement = Path(tmp) / "replacement"
+            replacement.write_text(
+                "#!/bin/sh\nprintf invoked > " + str(marker) + "\nexit 99\n",
+                encoding="utf-8",
+            )
+            replacement.chmod(0o700)
 
             with patch(
                 "ratelette.scheduler_requests.DEFAULT_SCHEDULER_PYTHON",
                 venv_python,
             ):
                 command = ratelette_cli_command_prefix()
+                venv_python.unlink()
+                venv_python.symlink_to(replacement)
+                result = subprocess.run(
+                    [*command, "--help"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    env=os.environ.copy(),
+                )
 
-        self.assertEqual(command[0], str(venv_python))
+        self.assertEqual(command[0], str(trusted))
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(marker.exists())
 
     def test_scheduler_command_prefix_rejects_relative_python(self):
         with patch(

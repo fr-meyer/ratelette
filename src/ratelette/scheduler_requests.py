@@ -580,7 +580,7 @@ def _trusted_scheduler_executable(
         or (expected is not None and trusted != expected)
     ):
         raise SchedulerExecutionError(f"scheduler {label} executable is unsafe")
-    return str(candidate)
+    return str(trusted)
 
 
 def ratelette_cli_command_prefix() -> list[str]:
