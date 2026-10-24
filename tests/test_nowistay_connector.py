@@ -471,6 +471,23 @@ class NowistayConnectorTests(unittest.TestCase):
                 with self.assertRaises(NowistayError):
                     client.calendar(property_id=987654, window=DateWindow(DAY, DAY))
 
+    def test_calendar_private_note_is_validated_then_dropped(self):
+        for note in (None, "Family staying", ""):
+            payload = calendar_payload()
+            payload["days"][0]["note"] = note
+            with self.subTest(note=note):
+                client, _ = self.client([token_response(), calendar_response(payload)])
+                result = client.calendar(property_id=987654, window=DateWindow(DAY, DAY))
+                self.assertNotIn("note", result["days"][0])
+
+        for note in (True, 1, [], {}):
+            payload = calendar_payload()
+            payload["days"][0]["note"] = note
+            with self.subTest(note_type=type(note).__name__):
+                client, _ = self.client([token_response(), calendar_response(payload)])
+                with self.assertRaisesRegex(NowistayError, "calendar note is invalid"):
+                    client.calendar(property_id=987654, window=DateWindow(DAY, DAY))
+
     def test_calendar_requires_complete_ordered_multi_day_coverage(self):
         end_day = "2026-12-02"
         complete = calendar_payload()
