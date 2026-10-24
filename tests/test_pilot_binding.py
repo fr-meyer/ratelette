@@ -122,7 +122,7 @@ class PilotBindingTests(unittest.TestCase):
             self.assertIs(stored[flag], False)
         self.assertEqual((Path(self.tmp.name) / "archive").stat().st_mode & 0o777, 0o700)
 
-    def test_archive_reads_authentic_immutable_v1_collection_packets(self):
+    def test_archive_normalizes_legacy_metadata_authority_for_v2_round_trip(self):
         fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
         fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
         self.assertEqual(
@@ -167,6 +167,17 @@ class PilotBindingTests(unittest.TestCase):
             phase: _collection_record(packets[phase], fixture[phase]["record_hash"])
             for phase in ("before", "after")
         }
+        # Historical callers retained the packet hash but omitted authority
+        # fields from the metadata projection. The complete immutable v1 packet
+        # still binds those values as false and is validated before normalization.
+        for record in metadata.values():
+            for flag in (
+                "writes_enabled", "provider_writes_enabled",
+                "source_authentication_proven", "live_pilot_complete",
+                "automatic_retry_allowed", "rollback_authorized",
+                "automation_ready",
+            ):
+                record.pop(flag)
         before_data, after_data = packets["before"], packets["after"]
         with patch(
             "ratelette.pilot_verification._verification_now",
@@ -201,6 +212,14 @@ class PilotBindingTests(unittest.TestCase):
             stored["collection_records"]["before"]["record_hash"],
             fixture["before"]["record_hash"],
         )
+        for phase in ("before", "after"):
+            for flag in (
+                "writes_enabled", "provider_writes_enabled",
+                "source_authentication_proven", "live_pilot_complete",
+                "automatic_retry_allowed", "rollback_authorized",
+                "automation_ready",
+            ):
+                self.assertIs(stored["collection_records"][phase][flag], False)
         self.assertEqual(
             stored["verification"]["blocking_codes"],
             ["before-price-basis-mismatch"],
