@@ -22,8 +22,16 @@ from ratelette.openclaw_auth import (
     DEFAULT_OPENCLAW_CONFIG_PATH,
     DEFAULT_PRICELABS_AUTH_PROFILE,
 )
+from ratelette.connectors.nowistay import DateWindow
+from ratelette.nowistay_live import scoped_calendar_receipts
+from ratelette.nowistay_refresh import NOWISTAY_CURRENT_STATE_SCHEMA
+from ratelette.operator import build_operator_check_sync_package
 from ratelette.plans import PLAN_ENVELOPE_SCHEMA
-from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
+from ratelette.pricelabs_refresh import PRICELABS_CURRENT_STATE_SCHEMA
+from ratelette.provider_contracts import (
+    NOWISTAY_REFRESH_CONTRACT,
+    PRICELABS_REFRESH_CONTRACT,
+)
 from ratelette.ranges import parse_date, parse_datetime
 
 
@@ -1466,7 +1474,9 @@ def _read_owned_regular_file(
             os.close(descriptor)
 
 
-def _safe_scheduler_output_identity(path: str | Path, *, label: str) -> tuple[int, ...]:
+def _safe_scheduler_output_snapshot(
+    path: str | Path, *, label: str
+) -> tuple[bytes, tuple[int, ...]]:
     source = _absolute_path_without_resolving_symlinks(path)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     descriptor: int | None = None
@@ -1501,7 +1511,7 @@ def _safe_scheduler_output_identity(path: str | Path, *, label: str) -> tuple[in
             or stable_fields(before) != stable_fields(after)
         ):
             raise SchedulerExecutionError(f"{label} changed while being validated")
-        return (
+        return raw, (
             after.st_dev,
             after.st_ino,
             after.st_size,
@@ -1513,6 +1523,200 @@ def _safe_scheduler_output_identity(path: str | Path, *, label: str) -> tuple[in
     finally:
         if descriptor is not None:
             os.close(descriptor)
+
+
+def _safe_scheduler_output_identity(path: str | Path, *, label: str) -> tuple[int, ...]:
+    _raw, identity = _safe_scheduler_output_snapshot(path, label=label)
+    return identity
+
+
+def _safe_scheduler_output_json(
+    path: str | Path, *, label: str
+) -> tuple[tuple[int, ...], dict[str, Any]]:
+    raw, identity = _safe_scheduler_output_snapshot(path, label=label)
+
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise SchedulerExecutionError(f"{label} has duplicate JSON keys")
+            value[key] = item
+        return value
+
+    def invalid_constant(_value: str) -> None:
+        raise SchedulerExecutionError(f"{label} has a non-finite number")
+
+    try:
+        payload = json.loads(
+            raw.decode("utf-8", errors="strict"),
+            object_pairs_hook=unique_object,
+            parse_constant=invalid_constant,
+        )
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise SchedulerExecutionError(f"{label} is invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise SchedulerExecutionError(f"{label} must contain a JSON object")
+    return identity, payload
+
+
+def _validate_scheduler_provider_output(
+    payload: dict[str, Any],
+    *,
+    provider: str,
+    execution_scope: dict[str, Any],
+) -> None:
+    plan = execution_scope["plan"]
+    listing_id = execution_scope["listing_id"]
+    property_id = execution_scope["property_id"]
+    pms = execution_scope["pms"]
+    targets = plan["targets"]
+    target_dates = [target["stay_date"] for target in targets]
+    if provider == "pricelabs":
+        expected_schema = PRICELABS_CURRENT_STATE_SCHEMA
+        expected_source = "pricelabs-readonly"
+        expected_contract = PRICELABS_REFRESH_CONTRACT.as_dict()
+    elif provider == "nowistay":
+        expected_schema = NOWISTAY_CURRENT_STATE_SCHEMA
+        expected_source = "nowistay-public-rest"
+        expected_contract = NOWISTAY_REFRESH_CONTRACT.as_dict()
+    else:  # pragma: no cover - fixed callers only
+        raise SchedulerExecutionError("scheduler provider output type is invalid")
+
+    items = payload.get("items")
+    errors = payload.get("errors")
+    summary = payload.get("summary")
+    if (
+        payload.get("schema_version") != expected_schema
+        or payload.get("listing_id") != listing_id
+        or payload.get("property_id") != property_id
+        or payload.get("source") != expected_source
+        or payload.get("mode") != "read-only"
+        or payload.get("writes_enabled") is not False
+        or payload.get("provider_writes_enabled") is not False
+        or payload.get("provider_contract") != expected_contract
+        or not isinstance(errors, list)
+        or errors
+        or not isinstance(items, list)
+        or not isinstance(summary, dict)
+    ):
+        raise SchedulerExecutionError(
+            f"scheduler {provider} output schema or scope is invalid"
+        )
+    if provider == "pricelabs" and payload.get("pms") != pms:
+        raise SchedulerExecutionError("scheduler pricelabs output schema or scope is invalid")
+
+    item_dates: list[str] = []
+    for item in items:
+        try:
+            if (
+                not isinstance(item, dict)
+                or item.get("listing_id") != listing_id
+                or item.get("source") != expected_source
+                or (provider == "pricelabs" and item.get("pms") != pms)
+            ):
+                raise ValueError("provider row scope mismatch")
+            stay_date = parse_date(item.get("stay_date"), "stay_date").isoformat()
+            if stay_date != item.get("stay_date"):
+                raise ValueError("provider row date is not canonical")
+            observed_at = parse_datetime(item.get("observed_at"), "observed_at")
+            if observed_at.tzinfo is None:
+                raise ValueError("provider row observation is naive")
+        except (TypeError, ValueError) as exc:
+            raise SchedulerExecutionError(
+                f"scheduler {provider} output schema or scope is invalid"
+            ) from exc
+        item_dates.append(stay_date)
+
+    if any(item_dates.count(stay_date) != 1 for stay_date in target_dates):
+        raise SchedulerExecutionError(
+            f"scheduler {provider} output does not cover the reviewed plan scope"
+        )
+    expected_window = {
+        "start": min(item_dates) if item_dates else None,
+        "end": max(item_dates) if item_dates else None,
+    }
+    if (
+        summary.get("items") != len(items)
+        or summary.get("errors") != 0
+        or summary.get("date_window") != expected_window
+    ):
+        raise SchedulerExecutionError(
+            f"scheduler {provider} output summary is invalid"
+        )
+
+    try:
+        observed_at = parse_datetime(payload.get("observed_at"), "observed_at")
+        if observed_at.tzinfo is None:
+            raise ValueError("provider observation is naive")
+    except (TypeError, ValueError) as exc:
+        raise SchedulerExecutionError(
+            f"scheduler {provider} output schema or scope is invalid"
+        ) from exc
+
+    if provider == "nowistay":
+        date_window = plan["date_window"]
+        receipts = payload.get("receipts")
+        if not isinstance(receipts, list):
+            raise SchedulerExecutionError(
+                "scheduler nowistay output schema or scope is invalid"
+            )
+        try:
+            scoped = scoped_calendar_receipts(
+                receipts,
+                property_id=property_id,
+                window=DateWindow(
+                    start=date_window["start"],
+                    end=date_window["end"],
+                ),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SchedulerExecutionError(
+                "scheduler nowistay output schema or scope is invalid"
+            ) from exc
+        if scoped != receipts:
+            raise SchedulerExecutionError(
+                "scheduler nowistay output schema or scope is invalid"
+            )
+
+
+def _validate_scheduler_sync_output(
+    payload: dict[str, Any],
+    *,
+    plan_payload: dict[str, Any],
+    pricelabs_state: dict[str, Any],
+    nowistay_state: dict[str, Any],
+    expected_outputs: dict[str, Any],
+) -> None:
+    generated_at = payload.get("generated_at")
+    if not isinstance(generated_at, str):
+        raise SchedulerExecutionError("scheduler sync output schema or scope is invalid")
+    try:
+        expected = build_operator_check_sync_package(
+            plan_payload=plan_payload,
+            pricelabs_state=pricelabs_state,
+            nowistay_state=nowistay_state,
+            generated_at=generated_at,
+        ).package
+    except (KeyError, TypeError, ValueError, RecursionError) as exc:
+        raise SchedulerExecutionError(
+            "scheduler sync output schema or scope is invalid"
+        ) from exc
+    output_root = Path(expected_outputs["check_sync_output_dir"])
+    expected["outputs"] = {
+        "sync_check_summary_json": str(output_root / "sync-check-summary.json"),
+        "target_sync_check_csv": str(output_root / "target-sync-check.csv"),
+        "target_pricelabs_effective_check_json": str(
+            output_root / "target-pricelabs-effective-check.json"
+        ),
+        "target_pricelabs_overrides_check_json": str(
+            output_root / "target-pricelabs-overrides-check.json"
+        ),
+        "target_nowistay_ari_check_json": str(
+            output_root / "target-nowistay-ari-check.json"
+        ),
+    }
+    if payload != expected:
+        raise SchedulerExecutionError("scheduler sync output schema or scope is invalid")
 
 
 def _scheduler_output_identity_if_present(path: str | Path) -> tuple[int, ...] | None:
@@ -1579,7 +1783,7 @@ def _load_scheduler_request_artifact(path: str | Path) -> dict[str, Any]:
 
 def _load_scheduler_plan_snapshot(
     path: str | Path, *, listing_id: str
-) -> tuple[bytes, dict[str, Any]]:
+) -> tuple[bytes, dict[str, Any], dict[str, Any]]:
     raw = _read_owned_regular_file(path, label="scheduler plan")
     try:
         payload = json.loads(raw.decode("utf-8", errors="strict"))
@@ -1591,7 +1795,7 @@ def _load_scheduler_plan_snapshot(
         summary = _scheduler_plan_summary_from_payload(payload, listing_id=listing_id)
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise SchedulerExecutionError("scheduler plan is invalid") from exc
-    return raw, summary
+    return raw, payload, summary
 
 
 def _create_private_plan_copy(raw: bytes, *, parent: Path) -> tuple[Path, Path]:
@@ -1815,7 +2019,7 @@ def execute_scheduler_request(
                 "scheduler request is not executable: unsafe-scheduler-workflow-binding"
             )
         try:
-            plan_raw, current_plan = _load_scheduler_plan_snapshot(
+            plan_raw, plan_payload, current_plan = _load_scheduler_plan_snapshot(
                 run_paths["plan"],
                 listing_id=listing_id,
             )
@@ -1844,6 +2048,7 @@ def execute_scheduler_request(
                 "scheduler request is not executable: unsafe-scheduler-workflow-binding"
             )
         completed: list[dict[str, Any]] = []
+        validated_provider_states: dict[str, dict[str, Any]] = {}
         for step in steps:
             output_paths = _scheduler_step_output_paths(step, expected_outputs)
             output_identities = {
@@ -1864,9 +2069,41 @@ def execute_scheduler_request(
                 )
             for output in output_paths:
                 label = f"scheduler step {step['name']} output"
-                current_identity = _safe_scheduler_output_identity(output, label=label)
+                semantic_output: str | None = None
+                if output == Path(expected_outputs.get("pricelabs_state", "")):
+                    semantic_output = "pricelabs"
+                elif output == Path(expected_outputs.get("nowistay_state", "")):
+                    semantic_output = "nowistay"
+                elif output == Path(expected_outputs.get("sync_check_summary", "")):
+                    semantic_output = "sync"
+                if semantic_output is None:
+                    current_identity = _safe_scheduler_output_identity(output, label=label)
+                else:
+                    current_identity, payload = _safe_scheduler_output_json(
+                        output,
+                        label=label,
+                    )
                 if output_identities[output] == current_identity:
                     raise SchedulerExecutionError(f"{label} was not refreshed")
+                if semantic_output in {"pricelabs", "nowistay"}:
+                    _validate_scheduler_provider_output(
+                        payload,
+                        provider=semantic_output,
+                        execution_scope=scope,
+                    )
+                    validated_provider_states[semantic_output] = payload
+                elif semantic_output == "sync":
+                    if set(validated_provider_states) != {"pricelabs", "nowistay"}:
+                        raise SchedulerExecutionError(
+                            "scheduler sync output lacks validated provider inputs"
+                        )
+                    _validate_scheduler_sync_output(
+                        payload,
+                        plan_payload=plan_payload,
+                        pricelabs_state=validated_provider_states["pricelabs"],
+                        nowistay_state=validated_provider_states["nowistay"],
+                        expected_outputs=expected_outputs,
+                    )
             completed.append({"name": step["name"], "status": "completed"})
     finally:
         try:
