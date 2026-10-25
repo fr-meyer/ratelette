@@ -1,4 +1,5 @@
 import copy
+import io
 import json
 import os
 import stat
@@ -11,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from ratelette import cli as ratelette_cli
 from ratelette.cli import prepare_recurring_run_root
 from ratelette.operator import (
     build_operator_check_sync_package,
@@ -20,6 +22,7 @@ from ratelette.provider_contracts import (
     NOWISTAY_REFRESH_CONTRACT,
     PRICELABS_REFRESH_CONTRACT,
 )
+from ratelette.pricelabs_refresh import normalize_pricelabs_snapshot
 from ratelette.scheduler_requests import (
     _MAX_SCHEDULER_FILE_BYTES,
     _safe_scheduler_output_identity,
@@ -966,6 +969,82 @@ class SchedulerRequestTests(unittest.TestCase):
                     )
 
                 self.assertEqual(len(commands), failing_step + 1)
+
+    def test_executor_accepts_actual_pricelabs_cli_output_with_scoped_property_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+            command_prefix = ratelette_cli_command_prefix()
+            commands: list[list[str]] = []
+            observed_property_ids: list[str | None] = []
+
+            def fetch_pricelabs(_client, **kwargs):
+                observed_property_ids.append(kwargs["property_id"])
+                return normalize_pricelabs_snapshot(
+                    {
+                        "listing_prices": {
+                            "data": [
+                                {
+                                    "id": kwargs["listing_id"],
+                                    "pms": kwargs["pms"],
+                                    "prices": [
+                                        {
+                                            "date": "2026-12-01",
+                                            "currency": "EUR",
+                                            "price": 170,
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    },
+                    pms=kwargs["pms"],
+                    listing_id=kwargs["listing_id"],
+                    property_id=kwargs["property_id"],
+                    observed_at="2026-06-22T10:00:00+09:00",
+                    asserted_operations=[
+                        "listing.get",
+                        "overrides.get",
+                        "listing_prices.get",
+                    ],
+                )
+
+            def actual_pricelabs_cli_runner(command: list[str]) -> int:
+                step_index = len(commands)
+                commands.append(command)
+                if step_index:
+                    self.write_step_outputs(request, step_index)
+                    return 0
+                self.assertEqual(command[: len(command_prefix)], command_prefix)
+                with (
+                    patch.dict(
+                        os.environ,
+                        {"RATELETTE_TEST_PRICELABS_KEY": "fixture-key"},
+                    ),
+                    patch(
+                        "ratelette.cli.fetch_pricelabs_live_refresh",
+                        side_effect=fetch_pricelabs,
+                    ),
+                    patch("sys.stdout", new=io.StringIO()),
+                    patch("sys.stderr", new=io.StringIO()),
+                ):
+                    return ratelette_cli.main(command[len(command_prefix) :])
+
+            result = execute_scheduler_request(
+                request,
+                expected_execution_sha256=request["execution_contract_sha256"],
+                command_runner=actual_pricelabs_cli_runner,
+            )
+
+            state = json.loads(
+                Path(request["expected_outputs"]["pricelabs_state"]).read_text(
+                    encoding="utf-8"
+                )
+            )
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(len(commands), 3)
+        self.assertEqual(observed_property_ids, ["2776"])
+        self.assertEqual(state["property_id"], "2776")
 
     def test_scheduler_output_reader_rejects_unsafe_or_unbounded_files(self):
         with tempfile.TemporaryDirectory() as tmp:
