@@ -96,6 +96,7 @@ class PriceLabsRefreshResult:
             "evidence_ref": self.evidence_ref,
             "mode": "read-only",
             "writes_enabled": False,
+            "provider_writes_enabled": False,
             "provider_contract": PRICELABS_REFRESH_CONTRACT.as_dict(),
             "asserted_operations": self.asserted_operations,
             "summary": {

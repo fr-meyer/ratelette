@@ -4,13 +4,16 @@ import hashlib
 import json
 import tempfile
 import unittest
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import test_pilot_collection as collection_fixtures
 from ratelette.approval_ledger import approval_entry_from_plan, plan_hash
 from ratelette.pilot_archive import PilotArchiveError, PilotEvidenceArchive
 from ratelette.pilot_binding import PilotBindingError, _collection_record, archive_collected_pilot_pair
-from ratelette.pilot_collection import CollectedPilotEvidence, _canonical
+from ratelette.pilot_collection import CollectedPilotEvidence, LEGACY_SCHEMA, _canonical
 from ratelette.pilot_journal import PilotExecutionJournal
 from ratelette.pricelabs_writer import (
     PriceLabsClearFinalPriceKeepMinMaxBatch,
@@ -96,16 +99,192 @@ class PilotBindingTests(unittest.TestCase):
                          self.after.record_hash)
         self.assertEqual(stored["collection_records"]["before"]["provenance"],
                          self.before.as_dict()["provenance"])
-        self.assertEqual(stored["source_snapshots"]["nowistay-before"],
-                         self.before.as_dict()["source_snapshots"]["nowistay"])
-        self.assertEqual(stored["source_snapshots"]["pricelabs-after"],
-                         self.after.as_dict()["source_snapshots"]["pricelabs"])
+        for phase in ("before", "after"):
+            for flag in (
+                "writes_enabled", "provider_writes_enabled",
+                "source_authentication_proven", "automatic_retry_allowed",
+                "rollback_authorized", "live_pilot_complete", "automation_ready",
+            ):
+                self.assertIs(stored["collection_records"][phase][flag], False)
+        self.assertNotIn("source_snapshots", stored)
+        self.assertEqual(
+            stored["snapshot_hashes"]["source:nowistay-before"],
+            self.before.as_dict()["snapshot_hashes"]["nowistay"],
+        )
+        self.assertEqual(
+            stored["snapshot_hashes"]["source:pricelabs-after"],
+            self.after.as_dict()["snapshot_hashes"]["pricelabs"],
+        )
         self.assertEqual(stored["verification"]["blocking_codes"], ["before-price-basis-mismatch"])
         for flag in ("writes_enabled", "provider_writes_enabled",
                      "source_authentication_proven", "automatic_retry_allowed",
                      "rollback_authorized", "live_pilot_complete", "automation_ready"):
             self.assertIs(stored[flag], False)
         self.assertEqual((Path(self.tmp.name) / "archive").stat().st_mode & 0o777, 0o700)
+
+    def test_archive_normalizes_legacy_metadata_authority_for_v2_round_trip(self):
+        fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            fixture["generated_from_commit"],
+            "78e1abf46a480f22f95cd15d31053101676754ca",
+        )
+        packets = {phase: fixture[phase]["packet"] for phase in ("before", "after")}
+        for phase, packet in packets.items():
+            self.assertEqual(packet["schema_version"], LEGACY_SCHEMA)
+            self.assertEqual(
+                hashlib.sha256(_canonical(packet)).hexdigest(),
+                fixture[phase]["record_hash"],
+            )
+            self.assertEqual(packet["nowistay_state"]["source"], "nowistay-readonly")
+            self.assertIn("property_id", packet["source_snapshots"]["nowistay"])
+            self.assertNotIn("propertyId", packet["source_snapshots"]["nowistay"])
+
+        legacy_gate = replace(self.gate, execution_id="synthetic-legacy-binding")
+        legacy_journal = PilotExecutionJournal(Path(self.tmp.name) / "legacy-journal")
+        with patch(
+            "ratelette.pilot_journal._now",
+            side_effect=(
+                "2026-09-28T00:00:20+00:00",
+                "2026-09-28T00:00:30+00:00",
+                "2026-09-28T00:00:40+00:00",
+            ),
+        ):
+            legacy_handle = legacy_journal.reserve(
+                batch=self.batch,
+                gate=legacy_gate,
+                approved_plan=self.plan,
+                approval_entry=self.entry,
+            )
+            legacy_journal.start_dispatch(legacy_handle)
+            legacy_journal.record_receipt(
+                legacy_handle,
+                outcome="accepted",
+                http_status=200,
+            )
+        legacy_archive = PilotEvidenceArchive(Path(self.tmp.name) / "legacy-archive")
+        metadata = {
+            phase: _collection_record(packets[phase], fixture[phase]["record_hash"])
+            for phase in ("before", "after")
+        }
+        # Historical callers retained the packet hash but omitted authority
+        # fields from the metadata projection. The complete immutable v1 packet
+        # still binds those values as false and is validated before normalization.
+        for record in metadata.values():
+            for flag in (
+                "writes_enabled", "provider_writes_enabled",
+                "source_authentication_proven", "live_pilot_complete",
+                "automatic_retry_allowed", "rollback_authorized",
+                "automation_ready",
+            ):
+                record.pop(flag)
+        before_data, after_data = packets["before"], packets["after"]
+        with patch(
+            "ratelette.pilot_verification._verification_now",
+            return_value=datetime.fromisoformat("2026-09-28T00:01:10+00:00"),
+        ):
+            evidence = legacy_archive.store_after(
+                journal=legacy_journal,
+                handle=legacy_handle,
+                approved_plan=self.plan,
+                pricelabs_before=before_data["pricelabs_state"],
+                nowistay_before=before_data["nowistay_state"],
+                override_before=before_data["override_state"],
+                pricelabs_after=after_data["pricelabs_state"],
+                nowistay_after=after_data["nowistay_state"],
+                override_after=after_data["override_state"],
+                source_snapshots={
+                    "pricelabs-before": before_data["source_snapshots"]["pricelabs"],
+                    "nowistay-before": before_data["source_snapshots"]["nowistay"],
+                    "pricelabs-after": after_data["source_snapshots"]["pricelabs"],
+                    "nowistay-after": after_data["source_snapshots"]["nowistay"],
+                },
+                nowistay_sources={
+                    "before": "nowistay-readonly",
+                    "after": "nowistay-readonly",
+                },
+                collection_records=metadata,
+            )
+        stored = legacy_archive.inspect(journal=legacy_journal, handle=evidence)
+        self.assertEqual(stored["collection_records"]["before"]["schema_version"], LEGACY_SCHEMA)
+        self.assertEqual(stored["collection_records"]["after"]["schema_version"], LEGACY_SCHEMA)
+        self.assertEqual(
+            stored["collection_records"]["before"]["record_hash"],
+            fixture["before"]["record_hash"],
+        )
+        for phase in ("before", "after"):
+            for flag in (
+                "writes_enabled", "provider_writes_enabled",
+                "source_authentication_proven", "live_pilot_complete",
+                "automatic_retry_allowed", "rollback_authorized",
+                "automation_ready",
+            ):
+                self.assertIs(stored["collection_records"][phase][flag], False)
+        self.assertEqual(
+            stored["verification"]["blocking_codes"],
+            ["before-price-basis-mismatch"],
+        )
+
+    def test_archive_and_recovery_use_explicit_legacy_sources_without_collection_metadata(self):
+        fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        before_data = fixture["before"]["packet"]
+        after_data = fixture["after"]["packet"]
+        legacy_gate = replace(self.gate, execution_id="synthetic-legacy-no-metadata")
+        legacy_journal = PilotExecutionJournal(Path(self.tmp.name) / "legacy-no-metadata-journal")
+        with patch(
+            "ratelette.pilot_journal._now",
+            side_effect=(
+                "2026-09-28T00:00:20+00:00",
+                "2026-09-28T00:00:30+00:00",
+                "2026-09-28T00:00:40+00:00",
+            ),
+        ):
+            legacy_handle = legacy_journal.reserve(
+                batch=self.batch,
+                gate=legacy_gate,
+                approved_plan=self.plan,
+                approval_entry=self.entry,
+            )
+            legacy_journal.start_dispatch(legacy_handle)
+            legacy_journal.record_receipt(
+                legacy_handle,
+                outcome="accepted",
+                http_status=200,
+            )
+        legacy_archive = PilotEvidenceArchive(Path(self.tmp.name) / "legacy-no-metadata-archive")
+        with patch(
+            "ratelette.pilot_verification._verification_now",
+            return_value=datetime.fromisoformat("2026-09-28T00:01:10+00:00"),
+        ):
+            evidence = legacy_archive.store_after(
+                journal=legacy_journal,
+                handle=legacy_handle,
+                approved_plan=self.plan,
+                pricelabs_before=before_data["pricelabs_state"],
+                nowistay_before=before_data["nowistay_state"],
+                override_before=before_data["override_state"],
+                pricelabs_after=after_data["pricelabs_state"],
+                nowistay_after=after_data["nowistay_state"],
+                override_after=after_data["override_state"],
+                source_snapshots={
+                    "pricelabs-before": before_data["source_snapshots"]["pricelabs"],
+                    "nowistay-before": before_data["source_snapshots"]["nowistay"],
+                    "pricelabs-after": after_data["source_snapshots"]["pricelabs"],
+                    "nowistay-after": after_data["source_snapshots"]["nowistay"],
+                },
+                nowistay_sources={
+                    "before": "nowistay-readonly",
+                    "after": "nowistay-readonly",
+                },
+            )
+
+        stored = legacy_archive.inspect(journal=legacy_journal, handle=evidence)
+        self.assertIsNone(stored["collection_records"])
+        self.assertEqual(
+            stored["verification"]["blocking_codes"],
+            ["before-price-basis-mismatch"],
+        )
 
     def test_archive_refuses_collection_provenance_not_bound_to_saved_bodies(self):
         self.seal()
@@ -130,16 +309,64 @@ class PilotBindingTests(unittest.TestCase):
                     "pricelabs-after": after["source_snapshots"]["pricelabs"],
                     "nowistay-after": after["source_snapshots"]["nowistay"],
                 },
+                nowistay_sources={
+                    "before": "nowistay-public-rest",
+                    "after": "nowistay-public-rest",
+                },
                 collection_records=metadata,
             )
         self.assertEqual(list((Path(self.tmp.name) / "archive").glob("archive_*.json")), [])
+
+    def test_redacted_archive_revalidates_authority_and_provider_receipts(self):
+        self.seal()
+        evidence = self.bind()
+        path = Path(self.tmp.name) / "archive" / (
+            "archive_" + evidence.execution_id + ".json"
+        )
+        original = json.loads(path.read_text(encoding="utf-8"))
+
+        def rewrite(edit):
+            envelope = copy.deepcopy(original)
+            edit(envelope["record"]["collection_records"]["before"])
+            envelope["record_hash"] = hashlib.sha256(
+                _canonical(envelope["record"])
+            ).hexdigest()
+            path.write_text(json.dumps(envelope), encoding="utf-8")
+            return replace(evidence, record_hash=envelope["record_hash"])
+
+        edits = (
+            ("authority", lambda record: record.update(automation_ready=True)),
+            ("missing-authority", lambda record: record.pop("rollback_authorized")),
+            ("pricelabs-route", lambda record: record["provenance"]["pricelabs"][0].update(
+                endpoint="https://untrusted.example/listings/demo"
+            )),
+            ("pricelabs-status", lambda record: record["provenance"]["pricelabs"][1].update(
+                http_status=202
+            )),
+            ("nowistay-route", lambda record: record["provenance"]["nowistay"][-1].update(
+                route="/public/v1/properties/42/calendar"
+            )),
+            ("receipt-clock", lambda record: record["provenance"]["pricelabs"][0].update(
+                started_at="2026-09-27T23:59:59+00:00"
+            )),
+        )
+        for name, edit in edits:
+            with self.subTest(name=name), self.assertRaisesRegex(
+                PilotArchiveError, "^archive-integrity-invalid$"
+            ):
+                self.archive.inspect(journal=self.journal, handle=rewrite(edit))
+        path.write_text(json.dumps(original), encoding="utf-8")
+        self.assertEqual(
+            self.archive.inspect(journal=self.journal, handle=evidence)["execution_id"],
+            evidence.execution_id,
+        )
 
     def test_self_consistent_wrong_nowistay_route_cannot_be_archived(self):
         self.seal()
         forged = self.packet(
             self.before,
-            lambda packet: packet["provenance"]["nowistay"].update(
-                endpoint="https://untrusted.example/mcp"),
+            lambda packet: packet["provenance"]["nowistay"][-1].update(
+                route="/public/v1/properties/42/calendar"),
         )
         with self.assertRaisesRegex(PilotArchiveError, "^collection-binding-invalid$"):
             archive_collected_pilot_pair(

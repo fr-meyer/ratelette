@@ -104,7 +104,7 @@ class PilotAfterEvidenceTests(unittest.TestCase):
         finally:
             self.collector.listing_id = wrong_scope
         before = self.fixture.before.as_dict()
-        before["provenance"]["nowistay"]["tool"] = "untrusted_tool"
+        before["provenance"]["nowistay"][-1]["route"] = "/public/v1/properties/42/calendar"
         forged = CollectedPilotEvidence(_canonical(before))
         with patch.object(self.collector, "collect",
                           side_effect=AssertionError("unexpected provider read")):

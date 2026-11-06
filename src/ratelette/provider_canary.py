@@ -10,9 +10,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from ratelette.cli import resolve_pricelabs_snapshot_credential
+from ratelette.cli import resolve_pricelabs_snapshot_credential, resolve_private_value
+from ratelette.connectors.nowistay import NowistayClient, NowistayCredentials
 from ratelette.connectors.pricelabs import PriceLabsClient, PriceLabsCredentials
 from ratelette.live_preflight_reader import GcpLivePreflightReader
+from ratelette.provider_contracts import provider_refresh_contract
 from ratelette.ranges import parse_date, parse_datetime
 
 CANARY_SCHEMA = "ratelette.provider_access_canary/v1"
@@ -36,15 +38,28 @@ def build_provider_canary(
     )
     observed = datetime.now(timezone.utc)
     providers: dict[str, Any] = {}
+    expected_contracts = {
+        "nowistay": ("ratelette.nowistay.current_state/v1", "nowistay-public-rest"),
+        "pricelabs": ("ratelette.pricelabs.current_state/v1", "pricelabs-readonly"),
+    }
     for name, state in (("nowistay", nowistay), ("pricelabs", pricelabs)):
+        expected_schema, expected_source = expected_contracts[name]
+        contract = state.get("provider_contract") if isinstance(state, dict) else None
         if (
             not isinstance(state, dict)
+            or state.get("schema_version") != expected_schema
+            or state.get("source") != expected_source
             or state.get("listing_id") != listing_id
             or state.get("property_id") != property_id
+            or state.get("mode") != "read-only"
+            or state.get("writes_enabled") is not False
+            or state.get("provider_writes_enabled") is not False
+            or not isinstance(contract, dict)
+            or contract != provider_refresh_contract(name).as_dict()
             or state.get("errors")
             or len(state.get("items", [])) != 1
         ):
-            raise ValueError("canary provider scope or coverage failed")
+            raise ValueError("canary provider scope, contract, or coverage failed")
         item = state["items"][0]
         if not isinstance(item, dict) or item.get("stay_date") != stay_date:
             raise ValueError("canary provider date failed")
@@ -58,7 +73,13 @@ def build_provider_canary(
             observed - timedelta(minutes=5) <= timestamp <= observed + timedelta(seconds=30)
         ):
             raise ValueError("canary provider observation is not fresh")
-        providers[name] = {"items": 1, "observed_at": timestamp.isoformat()}
+        providers[name] = {
+            "items": 1,
+            "observed_at": timestamp.isoformat(),
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+        }
     return {
         "schema_version": CANARY_SCHEMA, "status": "passed", "mode": "read-only",
         "writes_enabled": False, "provider_writes_enabled": False,
@@ -75,8 +96,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--property-id", required=True)
     parser.add_argument("--stay-date", required=True)
     parser.add_argument("--currency", default="EUR")
-    parser.add_argument("--repo-root", default=str(Path(__file__).resolve().parents[2]))
     parser.add_argument("--output", required=True)
+    parser.add_argument("--nowistay-client-id-env", default="NOWISTAY_CLIENT_ID")
+    parser.add_argument("--nowistay-client-secret-env", default="NOWISTAY_CLIENT_SECRET")
+    parser.add_argument("--nowistay-client-id-file", default="")
+    parser.add_argument("--nowistay-client-secret-file", default="")
     parser.add_argument("--pricelabs-api-key-env", default="PRICELABS_API_KEY")
     parser.add_argument("--pricelabs-api-key-file", default="")
     parser.add_argument("--pricelabs-auth-profile", default="")
@@ -90,10 +114,28 @@ def main(argv: list[str] | None = None) -> int:
         )
         if not credential:
             raise ValueError("PriceLabs credential unavailable")
+        nowistay_client_id = resolve_private_value(
+            label="Nowistay client ID",
+            env_name=(args.nowistay_client_id_env or "").strip(),
+            file_path=(args.nowistay_client_id_file or "").strip(),
+            stderr=io.StringIO(),
+        )
+        nowistay_client_secret = resolve_private_value(
+            label="Nowistay client secret",
+            env_name=(args.nowistay_client_secret_env or "").strip(),
+            file_path=(args.nowistay_client_secret_file or "").strip(),
+            stderr=io.StringIO(),
+        )
+        if not nowistay_client_id or not nowistay_client_secret:
+            raise ValueError("Nowistay credentials unavailable")
         reader = GcpLivePreflightReader(
             pricelabs_client=PriceLabsClient(PriceLabsCredentials(credential=credential)),
+            nowistay_client=NowistayClient(
+                NowistayCredentials(nowistay_client_id, nowistay_client_secret),
+                allowed_property_ids={int(args.property_id)},
+            ),
             listing_id=args.listing, pms=args.pms, property_id=args.property_id,
-            currency=args.currency, repo_root=args.repo_root,
+            currency=args.currency,
         )
         result = build_provider_canary(
             reader, listing_id=args.listing, pms=args.pms, property_id=args.property_id,

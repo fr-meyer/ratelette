@@ -14,6 +14,10 @@ from ratelette.pricelabs_writer import (
     PriceLabsOverrideWriter,
     PriceLabsWriteDisabled,
 )
+from ratelette.provider_contracts import (
+    NOWISTAY_REFRESH_CONTRACT,
+    PRICELABS_REFRESH_CONTRACT,
+)
 
 
 class RecordingTransport:
@@ -114,14 +118,18 @@ class LiveWriterPreflightTests(unittest.TestCase):
         self.nowistay = {
             "schema_version": "ratelette.nowistay.current_state/v1",
             "listing_id": "demo-listing",
-            "source": "nowistay-readonly",
+            "source": "nowistay-public-rest",
             "observed_at": self.observed,
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
             "errors": [],
             "items": [
                 {
                     "listing_id": "demo-listing",
                     "stay_date": "2026-12-24",
-                    "source": "nowistay-readonly",
+                    "source": "nowistay-public-rest",
                     "observed_at": self.observed,
                     "currency": "EUR",
                     "price": "250",
@@ -136,7 +144,8 @@ class LiveWriterPreflightTests(unittest.TestCase):
             "source": "pricelabs-readonly",
             "mode": "read-only",
             "writes_enabled": False,
-            "provider_contract": {"writes_enabled": False},
+            "provider_writes_enabled": False,
+            "provider_contract": PRICELABS_REFRESH_CONTRACT.as_dict(),
             "observed_at": self.observed,
             "errors": [],
             "items": [
@@ -222,6 +231,29 @@ class LiveWriterPreflightTests(unittest.TestCase):
                         self.batch, gate=self.gate, live_gate_report=self.report, approved_plan=self.plan
                     )
                 self.nowistay["items"][0][field] = True if field == "available" else "EUR"
+        self.assertEqual(self.transport.calls, [])
+
+    def test_live_writer_rejects_noncanonical_provider_contracts(self):
+        mutations = (
+            lambda contract: contract.update(schema_version="untrusted/v1"),
+            lambda contract: contract["allowed_operations"].append("listing.update"),
+            lambda contract: contract["allowed_routes"].append("POST /v1/listings/update"),
+            lambda contract: contract.update(unreviewed_extension=True),
+        )
+        for provider in (self.nowistay, self.pricelabs):
+            original = copy.deepcopy(provider["provider_contract"])
+            for mutation in mutations:
+                with self.subTest(provider=provider["source"], mutation=mutation):
+                    provider["provider_contract"] = copy.deepcopy(original)
+                    mutation(provider["provider_contract"])
+                    with self.assertRaisesRegex(PriceLabsWriteDisabled, "preflight blocked"):
+                        self.writer().add_or_update_overrides(
+                            self.batch,
+                            gate=self.gate,
+                            live_gate_report=self.report,
+                            approved_plan=self.plan,
+                        )
+            provider["provider_contract"] = original
         self.assertEqual(self.transport.calls, [])
 
     def test_live_writer_rejects_changed_approved_value(self):

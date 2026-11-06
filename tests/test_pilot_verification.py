@@ -16,10 +16,11 @@ NOW = datetime(2026, 9, 27, 10, 1, tzinfo=timezone.utc)
 
 
 def state(provider, stamp, price):
+    source = "nowistay-public-rest" if provider == "nowistay" else "pricelabs-readonly"
     row = {"listing_id": "demo-listing", "stay_date": "2026-11-21", "currency": "EUR",
-           "price": price, "source": provider + "-readonly", "evidence_ref": "private/snapshot.json", "observed_at": stamp}
+           "price": price, "source": source, "evidence_ref": "private/snapshot.json", "observed_at": stamp}
     data = {"schema_version": "ratelette." + provider + ".current_state/v1", "listing_id": "demo-listing",
-            "property_id": "2776", "source": provider + "-readonly", "observed_at": stamp, "errors": [], "items": [row]}
+            "property_id": "2776", "source": source, "observed_at": stamp, "errors": [], "items": [row]}
     if provider == "pricelabs":
         data.update(pms="demo-pms", mode="read-only", writes_enabled=False);row["pms"] = "demo-pms"
     else:
@@ -41,6 +42,10 @@ class PilotVerificationTests(unittest.TestCase):
             self.journal.record_receipt(self.handle, outcome="accepted", http_status=200)
         self.inputs = {
             "journal": self.journal, "handle": self.handle, "approved_plan": self.plan,
+            "nowistay_sources": {
+                "before": "nowistay-public-rest",
+                "after": "nowistay-public-rest",
+            },
             "pricelabs_before": state("pricelabs", "2026-09-27T10:00:00+00:00", "180"),
             "nowistay_before": state("nowistay", "2026-09-27T10:00:00+00:00", "180"),
             "pricelabs_after": state("pricelabs", "2026-09-27T10:00:20+00:00", "190"),
@@ -94,6 +99,30 @@ class PilotVerificationTests(unittest.TestCase):
         self.assertEqual(result["classification"], "unchanged-price-rehearsal")
         self.assertFalse(result["downstream_price_change_observed"])
         self.assertFalse(result["changed_price_propagation_proven"])
+
+    def test_explicit_legacy_nowistay_source_contract_is_supported(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs["journal"] = self.journal
+        inputs["nowistay_sources"] = {
+            "before": "nowistay-readonly",
+            "after": "nowistay-readonly",
+        }
+        for phase in ("before", "after"):
+            state_value = inputs[f"nowistay_{phase}"]
+            state_value["source"] = "nowistay-readonly"
+            state_value["items"][0]["source"] = "nowistay-readonly"
+
+        result = self.report(inputs)
+
+        self.assertEqual(result["status"], "after-state-matched")
+        self.assertEqual(result["blocking_codes"], [])
+
+    def test_missing_nowistay_source_contract_fails_closed(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs["journal"] = self.journal
+        inputs.pop("nowistay_sources")
+
+        self.assert_blocked(inputs, "nowistay-source-contract-invalid")
 
     def test_closed_before_date_is_blocked(self):
         self.inputs["nowistay_before"]["items"][0]["available"] = False

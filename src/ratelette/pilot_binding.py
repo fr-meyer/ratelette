@@ -39,10 +39,16 @@ _TERMINAL = {"accepted-unverified", "rejected", "unknown", "not-sent"}
 _COLLECTION_META = ("schema_version", "mode", "phase", "scope",
                     "collection_started_at", "collection_completed_at",
                     "provenance", "snapshot_hashes")
+_COLLECTION_AUTHORITY = (
+    "writes_enabled", "provider_writes_enabled", "source_authentication_proven",
+    "live_pilot_complete", "automatic_retry_allowed", "rollback_authorized",
+    "automation_ready",
+)
 
 
 def _collection_record(data: dict[str, Any], record_hash: str) -> dict[str, Any]:
-    return {**{key: data[key] for key in _COLLECTION_META}, "record_hash": record_hash}
+    retained = (*_COLLECTION_META, *_COLLECTION_AUTHORITY)
+    return {**{key: data[key] for key in retained}, "record_hash": record_hash}
 
 
 
@@ -162,5 +168,9 @@ def archive_collected_pilot_pair(
         collection_records={
             "before": _collection_record(before_data, before.record_hash),
             "after": _collection_record(after_data, after.record_hash),
+        },
+        nowistay_sources={
+            "before": "nowistay-public-rest",
+            "after": "nowistay-public-rest",
         },
     )

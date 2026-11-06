@@ -8,7 +8,7 @@ from ratelette.pilot_after import assess_pilot_after_restart
 from ratelette.pilot_archive import PilotEvidenceArchive
 from ratelette.pilot_before import _route
 from ratelette.pilot_binding import _packet, _time
-from ratelette.pilot_collection import CollectedPilotEvidence
+from ratelette.pilot_collection import CollectedPilotEvidence, LEGACY_SCHEMA
 from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal
 from ratelette.pilot_verification import SCHEMA as VERIFICATION_SCHEMA
 from ratelette.pilot_verification import build_pilot_readback_report
@@ -111,7 +111,16 @@ def assess_supplied_pilot_downstream(
             nowistay_before=snapshots["nowistay_before"],
             pricelabs_after=price_packet["pricelabs_state"],
             nowistay_after=nowistay_packet["nowistay_state"],
-            override_after=price_packet["override_state"])
+            override_after=price_packet["override_state"],
+            nowistay_sources={
+                "before": (
+                    "nowistay-readonly"
+                    if packet["collection_records"]["before"]["schema_version"]
+                    == LEGACY_SCHEMA
+                    else "nowistay-public-rest"
+                ),
+                "after": "nowistay-public-rest",
+            })
         codes = report["blocking_codes"]
         if (report["schema_version"] != VERIFICATION_SCHEMA
             or report["mode"] != "evidence-only"

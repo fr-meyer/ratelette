@@ -11,8 +11,8 @@ from urllib.parse import urlencode
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_binding import PilotBindingError, _packet
 from ratelette.pilot_collection import (
-    CollectedPilotEvidence, NS_ENDPOINT, NOWISTAY_READONLY_SERVER,
-    PL_ORIGIN, _canonical, _digest, quote_path_part,
+    CollectedPilotEvidence, PL_ORIGIN, _assert_nowistay_receipts,
+    _canonical, _digest, quote_path_part,
 )
 from ratelette.pilot_package import PilotApprovalPackage
 from ratelette.pricelabs_writer import (
@@ -51,20 +51,10 @@ def _route(packet: dict, *, listing: str, pms: str, property_id: str, day: str,
            started: datetime, completed: datetime) -> None:
     provenance = packet["provenance"]
     ns = provenance["nowistay"]
-    params = {"property_id": int(property_id), "start_date": day, "end_date": day}
-    expected_ns = {
-        "provider": "nowistay", "endpoint": NS_ENDPOINT,
-        "server": NOWISTAY_READONLY_SERVER, "tool": "get_calendar_ari",
-        "params": params, "mode": "read-only", "writes_enabled": False,
-        "origin_policy": "pinned-mcp-configuration",
-    }
-    if (type(ns) is not dict or set(ns) != set(expected_ns) | {"started_at", "completed_at"}
-        or any(_canonical(ns[key]) != _canonical(value) for key, value in expected_ns.items())
-        or type(ns["params"]["property_id"]) is not int):
-        raise ValueError()
-    ns_start, ns_end = datetime.fromisoformat(ns["started_at"]), datetime.fromisoformat(ns["completed_at"])
-    if not started <= ns_start <= ns_end <= completed:
-        raise ValueError()
+    ns_end = _assert_nowistay_receipts(
+        ns, property_id=property_id, stay_date=day,
+        started=started, completed=completed,
+    )
     base = PL_ORIGIN + "/listings/" + quote_path_part(listing)
     expected = (
         (base, "GET", None, None, "listing_detail"),

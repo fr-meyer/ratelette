@@ -76,10 +76,7 @@ class PilotDownstreamArchiveTests(unittest.TestCase):
         provider.opener.responses["/listing_prices"]["data"][0]["prices"][0]["price"] = "180"
         self.execution.before = provider.collect("before")
         provider.opener.responses["/listing_prices"]["data"][0]["prices"][0]["price"] = "190"
-        helper = provider.root / "scripts/openclaw-nowistay-readonly-call.mjs"
-        original = helper.read_text()
-        self.assertIn('"price":"180"', original)
-        helper.write_text(original.replace('"price":"180"', '"price":"190"', 1))
+        provider.nowistay_opener.rate = 190
         self.prepare()
         sealed = self.seal(self.collect(), self.collect())
         self.assertEqual(sealed.assessment_status, "matched-candidate-manual-review")
@@ -207,7 +204,8 @@ class PilotDownstreamArchiveTests(unittest.TestCase):
         self.prepare()
         price = self.collect()
         later = self.collect().as_dict()
-        later["provenance"]["nowistay"]["tool"] = "wrong_tool"
+        later["provenance"]["nowistay"][-1]["route"] = (
+            "/public/v1/properties/42/calendar")
         with self.assertRaisesRegex(
             PilotDownstreamArchiveError, "^downstream-archive-packet-blocked$"
         ):

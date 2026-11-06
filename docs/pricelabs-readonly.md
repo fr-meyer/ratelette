@@ -59,6 +59,7 @@ Safety rules:
 - if the environment variable is absent and `--pricelabs-auth-profile` is supplied, Ratelette resolves the OpenClaw SecretRef-backed auth profile from the canonical per-agent SQLite store just in time and passes the key only in memory to the PriceLabs client;
 - older OpenClaw `auth-profiles.json` inputs remain supported; when that retired path is missing beside a canonical `openclaw-agent.sqlite`, Ratelette automatically reads the SQLite sibling;
 - generated OpenClaw scheduler requests include the `pricelabs:le-reubell` auth profile and auth/config paths by default, so isolated cron jobs do not require a long-lived exported `PRICELABS_API_KEY`;
+- each installed scheduler command carries a reviewed SHA-256 outside the mutable request artifact; execution recomputes that digest over the complete provider scope, plan summary, credential names, commands, and outputs before any provider call;
 - missing credentials fail closed and print only the environment variable or auth profile name, never the value;
 - the caller asserts the PriceLabs provider refresh contract before invoking PriceLabs;
 - state JSON and normalized current-price CSV outputs are caller-selected private paths;

@@ -59,6 +59,14 @@ def _aware(value: datetime) -> bool:
     return isinstance(value, datetime) and value.tzinfo is not None and value.utcoffset() is not None
 
 
+def _parse_datetime(value: Any) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError()
+    # Python 3.10's fromisoformat() does not accept the ISO 8601 UTC suffix.
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    return datetime.fromisoformat(text)
+
+
 def _check_handle(handle: PilotExecutionHandle) -> None:
     if type(handle) is not PilotExecutionHandle or not all(
         isinstance(value, str) and regex.fullmatch(value)
@@ -339,7 +347,7 @@ class PilotExecutionJournal:
                     or value.get("provider_verification_required") is not True):
                     raise PilotJournalError("identity-mismatch")
                 try:
-                    if not _aware(datetime.fromisoformat(value["recorded_at"])):
+                    if not _aware(_parse_datetime(value["recorded_at"])):
                         raise ValueError()
                 except (KeyError, TypeError, ValueError):
                     raise PilotJournalError("invalid-record") from None
