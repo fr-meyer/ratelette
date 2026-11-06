@@ -12,6 +12,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from ratelette.cli import prepare_recurring_run_root
+from ratelette.operator import (
+    build_operator_check_sync_package,
+    write_operator_check_sync_package,
+)
+from ratelette.provider_contracts import (
+    NOWISTAY_REFRESH_CONTRACT,
+    PRICELABS_REFRESH_CONTRACT,
+)
 from ratelette.scheduler_requests import (
     _MAX_SCHEDULER_FILE_BYTES,
     _safe_scheduler_output_identity,
@@ -67,7 +75,7 @@ class SchedulerRequestTests(unittest.TestCase):
     def build_package(self, root: Path):
         plan = root / "plan.json"
         self.write_plan(plan)
-        return build_operator_scheduler_request_package(
+        result = build_operator_scheduler_request_package(
             listing_id="demo-listing",
             property_id="987654",
             plan_path=plan,
@@ -80,19 +88,168 @@ class SchedulerRequestTests(unittest.TestCase):
             pms="channex",
             pricelabs_api_key_env="RATELETTE_TEST_PRICELABS_KEY",
         )
+        request = result.payload["requests"]["daily_monitor"]
+        if not hasattr(self, "_scheduler_plan_payloads"):
+            self._scheduler_plan_payloads = {}
+        self._scheduler_plan_payloads[request["execution_contract_sha256"]] = json.loads(
+            plan.read_text(encoding="utf-8")
+        )
+        return result
 
     def write_step_outputs(self, request: dict, step_index: int) -> None:
         step = request["steps"][step_index]
-        outputs = (
-            [request["expected_outputs"]["sync_check_summary"]]
-            if step["name"] == "ratelette-check-sync"
-            else step["outputs"]
+        scope = request["execution_scope"]
+        targets = scope["plan"]["targets"]
+        observed_at = "2026-06-22T10:00:00+09:00"
+        if step["name"] == "pricelabs-read-only-snapshot":
+            state = {
+                "schema_version": "ratelette.pricelabs.current_state/v1",
+                "listing_id": scope["listing_id"],
+                "property_id": scope["property_id"],
+                "pms": scope["pms"],
+                "observed_at": observed_at,
+                "source": "pricelabs-readonly",
+                "evidence_ref": "fixture",
+                "mode": "read-only",
+                "writes_enabled": False,
+                "provider_writes_enabled": False,
+                "provider_contract": PRICELABS_REFRESH_CONTRACT.as_dict(),
+                "asserted_operations": [
+                    "listing.get",
+                    "overrides.get",
+                    "listing_prices.get",
+                ],
+                "summary": {
+                    "items": len(targets),
+                    "current_prices": len(targets),
+                    "errors": 0,
+                    "date_window": scope["plan"]["date_window"],
+                },
+                "items": [
+                    {
+                        "listing_id": target["listing_id"],
+                        "pms": scope["pms"],
+                        "stay_date": target["stay_date"],
+                        "currency": target["currency"],
+                        "price": target["after_price"],
+                        "source": "pricelabs-readonly",
+                        "evidence_ref": "fixture",
+                        "observed_at": observed_at,
+                        "reason": None,
+                    }
+                    for target in targets
+                ],
+                "errors": [],
+                "snapshot": {
+                    "overrides": {
+                        "overrides": [
+                            {
+                                "date": target["stay_date"],
+                                "currency": target["currency"],
+                                "price": target["after_price"],
+                                "price_type": "fixed",
+                            }
+                            for target in targets
+                        ]
+                    }
+                },
+            }
+            csv_path = Path(step["outputs"][0])
+            csv_path.parent.mkdir(parents=True, exist_ok=True)
+            csv_path.write_text(
+                "listing_id,stay_date,currency,price,source,evidence_ref,observed_at\n"
+                + "".join(
+                    f"{target['listing_id']},{target['stay_date']},{target['currency']},"
+                    f"{target['after_price']},pricelabs-readonly,fixture,{observed_at}\n"
+                    for target in targets
+                ),
+                encoding="utf-8",
+            )
+            csv_path.chmod(0o600)
+            state_path = Path(request["expected_outputs"]["pricelabs_state"])
+            state_path.write_text(json.dumps(state) + "\n", encoding="utf-8")
+            state_path.chmod(0o600)
+            return
+        if step["name"] == "nowistay-rest-read-only-snapshot":
+            state = {
+                "schema_version": "ratelette.nowistay.current_state/v1",
+                "listing_id": scope["listing_id"],
+                "property_id": scope["property_id"],
+                "observed_at": observed_at,
+                "source": "nowistay-public-rest",
+                "evidence_ref": "fixture",
+                "mode": "read-only",
+                "writes_enabled": False,
+                "provider_writes_enabled": False,
+                "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
+                "summary": {
+                    "items": len(targets),
+                    "current_prices": len(targets),
+                    "errors": 0,
+                    "date_window": scope["plan"]["date_window"],
+                },
+                "items": [
+                    {
+                        "listing_id": target["listing_id"],
+                        "stay_date": target["stay_date"],
+                        "currency": target["currency"],
+                        "price": target["after_price"],
+                        "min_stay": 1,
+                        "available": True,
+                        "source": "nowistay-public-rest",
+                        "evidence_ref": "fixture",
+                        "observed_at": observed_at,
+                        "raw_status": None,
+                    }
+                    for target in targets
+                ],
+                "errors": [],
+                "receipts": [
+                    {
+                        "method": "GET",
+                        "route": f"/public/v1/properties/{scope['property_id']}/calendar",
+                        "query": {
+                            "from": scope["plan"]["date_window"]["start"],
+                            "to": scope["plan"]["date_window"]["end"],
+                        },
+                        "status": 200,
+                        "started_at": observed_at,
+                        "completed_at": observed_at,
+                        "response_sha256": "0" * 64,
+                    }
+                ],
+            }
+            state_path = Path(request["expected_outputs"]["nowistay_state"])
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text(json.dumps(state) + "\n", encoding="utf-8")
+            state_path.chmod(0o600)
+            return
+
+        plan_payload = self._scheduler_plan_payloads[
+            request["execution_contract_sha256"]
+        ]
+        pricelabs_state = json.loads(
+            Path(request["expected_outputs"]["pricelabs_state"]).read_text(
+                encoding="utf-8"
+            )
         )
-        for output in outputs:
-            path = Path(output)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("{}\n", encoding="utf-8")
-            path.chmod(0o600)
+        nowistay_state = json.loads(
+            Path(request["expected_outputs"]["nowistay_state"]).read_text(
+                encoding="utf-8"
+            )
+        )
+        result = build_operator_check_sync_package(
+            plan_payload=plan_payload,
+            pricelabs_state=pricelabs_state,
+            nowistay_state=nowistay_state,
+            generated_at=observed_at,
+        )
+        package = write_operator_check_sync_package(
+            request["expected_outputs"]["check_sync_output_dir"],
+            result,
+        )
+        self.assertEqual(package["schema_version"], "ratelette.operator.check_sync/v1")
+        Path(request["expected_outputs"]["sync_check_summary"]).chmod(0o600)
 
     def test_builds_openclaw_cron_request_drafts_without_installing_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -750,6 +907,65 @@ class SchedulerRequestTests(unittest.TestCase):
                     expected_execution_sha256=request["execution_contract_sha256"],
                     command_runner=lambda _command: 0,
                 )
+
+    def test_execution_rejects_malformed_json_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+            commands: list[list[str]] = []
+
+            def malformed_runner(command: list[str]) -> int:
+                step_index = len(commands)
+                commands.append(command)
+                self.write_step_outputs(request, step_index)
+                if step_index == 0:
+                    output = Path(request["expected_outputs"]["pricelabs_state"])
+                    output.write_text("{\n", encoding="utf-8")
+                    output.chmod(0o600)
+                return 0
+
+            with self.assertRaisesRegex(
+                SchedulerExecutionError,
+                "scheduler step pricelabs-read-only-snapshot output is invalid JSON",
+            ):
+                execute_scheduler_request(
+                    request,
+                    expected_execution_sha256=request["execution_contract_sha256"],
+                    command_runner=malformed_runner,
+                )
+
+        self.assertEqual(len(commands), 1)
+
+    def test_execution_rejects_schema_invalid_semantic_outputs(self):
+        cases = (
+            (0, "pricelabs_state", "scheduler pricelabs output schema or scope is invalid"),
+            (1, "nowistay_state", "scheduler nowistay output schema or scope is invalid"),
+            (2, "sync_check_summary", "scheduler sync output schema or scope is invalid"),
+        )
+        for failing_step, output_key, message in cases:
+            with self.subTest(output=output_key), tempfile.TemporaryDirectory() as tmp:
+                request = self.build_package(Path(tmp)).payload["requests"]["daily_monitor"]
+                commands: list[list[str]] = []
+
+                def invalid_runner(command: list[str]) -> int:
+                    step_index = len(commands)
+                    commands.append(command)
+                    self.write_step_outputs(request, step_index)
+                    if step_index == failing_step:
+                        output = Path(request["expected_outputs"][output_key])
+                        output.write_text("{}\n", encoding="utf-8")
+                        output.chmod(0o600)
+                    return 0
+
+                with self.assertRaisesRegex(SchedulerExecutionError, message):
+                    execute_scheduler_request(
+                        request,
+                        expected_execution_sha256=request[
+                            "execution_contract_sha256"
+                        ],
+                        command_runner=invalid_runner,
+                    )
+
+                self.assertEqual(len(commands), failing_step + 1)
 
     def test_scheduler_output_reader_rejects_unsafe_or_unbounded_files(self):
         with tempfile.TemporaryDirectory() as tmp:
