@@ -1,56 +1,40 @@
 # Nowistay Read-Only Refresh
 
-Ratelette can normalize a private Nowistay read-only export into its current-price evidence format. This is still a local read-only workflow: it does not call Nowistay directly, does not use a generic tool invocation endpoint, and does not write provider state.
+Ratelette supports a direct public REST snapshot and a local JSON input path. Neither
+mode writes provider state.
 
-## CLI
+## Live REST snapshot
 
 ```bash
 ratelette snapshot \
+  --nowistay-live \
   --listing demo-listing \
-  --property-id demo-property \
-  --nowistay-export private/demo/nowistay-calendar.json \
-  --observed-at 2026-06-22T10:00:00Z \
-  --output-current-prices private/demo/current-prices-nowistay.csv \
+  --property-id 987654 \
+  --start-date 2026-12-01 \
+  --end-date 2026-12-31 \
+  --nowistay-client-id-env NOWISTAY_CLIENT_ID \
+  --nowistay-client-secret-env NOWISTAY_CLIENT_SECRET \
   --output-state private/demo/nowistay-current-state.json
 ```
 
-The output CSV can be referenced from a private evidence manifest as `current_prices`. The state JSON is a review artifact for inspecting the normalized Nowistay rows.
+The live path uses the fixed `calendar.read` client-credentials flow and the exact
+calendar GET route. New output is created exclusively with mode 0600. Existing files,
+symlinks, incomplete date coverage, and unsafe responses fail closed.
 
-## Accepted Shape
+## Local JSON input
 
-The normalizer accepts JSON payloads where calendar rows appear directly as a list or under common container keys such as:
+```bash
+ratelette snapshot \
+  --nowistay-input private/demo/nowistay-calendar.json \
+  --listing demo-listing \
+  --property-id 987654 \
+  --observed-at 2026-12-01T10:00:00Z \
+  --output-state private/demo/nowistay-current-state.json
+```
 
-- `calendar`
-- `calendar_ari`
-- `ari`
-- `data`
-- `items`
-- `days`
-- `dates`
-- `rates`
+Local input is labelled `nowistay-local-input` and is not accepted as live provider
+proof. It exists for offline normalization and fixture work only.
 
-Rows may use provider-shaped field names such as `date`, `rate`, `price`, `currency`, `min_stay`, `minimum_nights`, `available`, `closed`, `stop_sell`, and `status`.
-
-## Safety Boundary
-
-The refresh path fails closed when:
-
-- `--listing` or `--observed-at` is missing;
-- the export is not valid JSON;
-- no calendar rows are found;
-- a row has an invalid date, price, currency, or minimum-stay value.
-
-Real provider payloads, listing identifiers, screenshots, reservation details, and generated private reports must stay under ignored private storage or outside the repository.
-
-## Live Adapter Boundary
-
-A future live caller may feed JSON into this CLI only after it uses a narrow read-only allowlist. The current allowlisted MCP tool names are:
-
-- `nowistay__get_property`
-- `nowistay__get_calendar_ari`
-- `nowistay__list_bookings`
-- `nowistay__list_properties`
-
-Do not use a generic Gateway `/tools/invoke` bridge for production PMS operations. Write-capable calendar, rate, reservation, messaging, upload, confirm, cancel, or update tools are outside the PR-018 scope.
-
-The shared provider refresh contract in `docs/provider-refresh-contracts.md` makes this boundary testable for future live callers.
+Both paths normalize official camelCase calendar fields, including `minStay`,
+`maxStay`, `stopSell`, `closedToArrival`, and `closedToDeparture`. Zero inventory or
+stop-sell is closed. Duplicate dates and transport wrappers are rejected.

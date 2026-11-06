@@ -35,6 +35,10 @@ PRICELABS_API_KEY_FILE="${PRICELABS_API_KEY_FILE:-}"
 PRICELABS_AUTH_PROFILE="${PRICELABS_AUTH_PROFILE:-pricelabs:default}"
 PRICELABS_AUTH_PROFILES_PATH="${PRICELABS_AUTH_PROFILES_PATH:-$HOME/.openclaw/agents/main/agent/openclaw-agent.sqlite}"
 OPENCLAW_CONFIG_PATH="${OPENCLAW_CONFIG_PATH:-$HOME/.openclaw/openclaw.json}"
+NOWISTAY_CLIENT_ID_ENV="${NOWISTAY_CLIENT_ID_ENV:-NOWISTAY_CLIENT_ID}"
+NOWISTAY_CLIENT_SECRET_ENV="${NOWISTAY_CLIENT_SECRET_ENV:-NOWISTAY_CLIENT_SECRET}"
+NOWISTAY_CLIENT_ID_FILE="${NOWISTAY_CLIENT_ID_FILE:-}"
+NOWISTAY_CLIENT_SECRET_FILE="${NOWISTAY_CLIENT_SECRET_FILE:-}"
 
 read -r START_DATE END_DATE GENERATED_AT RUN_SLUG < <(
   REVIEW_MONTHS="$REVIEW_MONTHS" python3 - <<'PY'
@@ -65,7 +69,16 @@ PY
 RUN_DIR="$RUN_ROOT/six-month-review-$RUN_SLUG"
 REVIEW_DIR="$RUN_DIR/review"
 umask 077
-mkdir -p "$RUN_DIR"
+mkdir -p "$RUN_ROOT"
+mkdir "$RUN_DIR"
+set -o noclobber
+run_complete=0
+cleanup_partial_run() {
+  if [[ "$run_complete" -ne 1 ]]; then
+    rm -rf -- "$RUN_DIR"
+  fi
+}
+trap cleanup_partial_run EXIT
 
 python_json() {
   PYTHONPATH=src python3 -m ratelette.cli "$@" --format json
@@ -76,13 +89,23 @@ if [[ -s "$PRICELABS_API_KEY_FILE" ]]; then
   pricelabs_key_file_args+=(--pricelabs-api-key-file "$PRICELABS_API_KEY_FILE")
 fi
 
+nowistay_credential_file_args=()
+if [[ -n "$NOWISTAY_CLIENT_ID_FILE" && -s "$NOWISTAY_CLIENT_ID_FILE" ]]; then
+  nowistay_credential_file_args+=(--nowistay-client-id-file "$NOWISTAY_CLIENT_ID_FILE")
+fi
+if [[ -n "$NOWISTAY_CLIENT_SECRET_FILE" && -s "$NOWISTAY_CLIENT_SECRET_FILE" ]]; then
+  nowistay_credential_file_args+=(--nowistay-client-secret-file "$NOWISTAY_CLIENT_SECRET_FILE")
+fi
+
 PYTHONPATH=src python3 -m ratelette.provider_canary \
   --listing "$LISTING_ID" \
   --property-id "$PROPERTY_ID" \
   --pms "$PMS" \
   --stay-date "$START_DATE" \
   --currency "$CURRENCY" \
-  --repo-root "$REPO_ROOT" \
+  --nowistay-client-id-env "$NOWISTAY_CLIENT_ID_ENV" \
+  --nowistay-client-secret-env "$NOWISTAY_CLIENT_SECRET_ENV" \
+  ${nowistay_credential_file_args[@]+"${nowistay_credential_file_args[@]}"} \
   --pricelabs-api-key-env "$PRICELABS_API_KEY_ENV" \
   ${pricelabs_key_file_args[@]+"${pricelabs_key_file_args[@]}"} \
   --pricelabs-auth-profile "$PRICELABS_AUTH_PROFILE" \
@@ -107,20 +130,17 @@ python_json snapshot \
   --output-state "$RUN_DIR/pricelabs-state.json" \
   > "$RUN_DIR/pricelabs-snapshot-result.json"
 
-RATELETTE_NOWISTAY_MCP_SERVER="ratelette-nowistay-readonly" node scripts/openclaw-nowistay-readonly-call.mjs \
-  tool \
-  get_calendar_ari \
-  "{\"property_id\":$PROPERTY_ID,\"start_date\":\"$START_DATE\",\"end_date\":\"$END_DATE\"}" \
-  "$RUN_DIR/nowistay-ari-export.json"
-
 python_json snapshot \
+  --nowistay-live \
   --listing "$LISTING_ID" \
   --property-id "$PROPERTY_ID" \
-  --nowistay-export "$RUN_DIR/nowistay-ari-export.json" \
-  --observed-at "$GENERATED_AT" \
-  --output-current-prices "$RUN_DIR/current-prices-nowistay.csv" \
+  --start-date "$START_DATE" \
+  --end-date "$END_DATE" \
+  --nowistay-client-id-env "$NOWISTAY_CLIENT_ID_ENV" \
+  --nowistay-client-secret-env "$NOWISTAY_CLIENT_SECRET_ENV" \
+  ${nowistay_credential_file_args[@]+"${nowistay_credential_file_args[@]}"} \
   --output-state "$RUN_DIR/nowistay-state.json" \
-  > "$RUN_DIR/nowistay-normalize-result.json"
+  > "$RUN_DIR/nowistay-snapshot-result.json"
 
 shopt -s nullglob
 evidence_args=(--ranges "$RANGES_FILE")
@@ -173,6 +193,10 @@ summary = {
     "markdown_path": str(review_path.with_suffix(".md")),
     "whatsapp_summary_path": str(review_path.with_name("six-month-review-whatsapp.txt")),
 }
-summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+with summary_path.open("x", encoding="utf-8") as handle:
+    handle.write(json.dumps(summary, indent=2) + "\n")
+summary_path.chmod(0o600)
 print(json.dumps(summary, indent=2))
 PY
+
+run_complete=1

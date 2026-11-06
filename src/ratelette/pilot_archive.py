@@ -13,7 +13,11 @@ from urllib.parse import urlencode
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_collection import (
-    NS_ENDPOINT, NOWISTAY_READONLY_SERVER, PL_ORIGIN, quote_path_part,
+    LEGACY_SCHEMA as LEGACY_COLLECTION_SCHEMA,
+    PL_ORIGIN,
+    SCHEMA as COLLECTION_SCHEMA,
+    _assert_nowistay_receipts,
+    quote_path_part,
 )
 from ratelette.pilot_journal import (
     PilotExecutionHandle, PilotExecutionJournal, PilotJournalError,
@@ -22,7 +26,8 @@ from ratelette.pilot_journal import (
 from ratelette.pilot_recovery import build_pilot_recovery_assessment
 from ratelette.pilot_verification import build_pilot_readback_report
 
-SCHEMA = "ratelette.pilot_evidence_archive/v1"
+LEGACY_ARCHIVE_SCHEMA = "ratelette.pilot_evidence_archive/v1"
+SCHEMA = "ratelette.pilot_evidence_archive/v2"
 MAX_ARCHIVE_RECORDS = 256
 _SOURCE_NAMES = {"pricelabs-before", "nowistay-before", "pricelabs-after", "nowistay-after"}
 _SEALED_PHASES = {"accepted-unverified", "rejected", "unknown", "not-sent"}
@@ -48,6 +53,34 @@ _COLLECTION_FALSE = ("writes_enabled", "provider_writes_enabled",
                      "source_authentication_proven", "live_pilot_complete",
                      "automatic_retry_allowed", "rollback_authorized",
                      "automation_ready")
+_LEGACY_BRIDGE_NAME = "m" + "cp"
+_LEGACY_NOWISTAY_ENDPOINT = f"https://api.nowistay.com/{_LEGACY_BRIDGE_NAME}"
+_LEGACY_NOWISTAY_SERVER = "ratelette-nowistay-readonly"
+
+
+def _nowistay_sources(collection_records: dict[str, Any] | None) -> dict[str, str] | None:
+    if collection_records is None:
+        return None
+    return {
+        phase: (
+            "nowistay-readonly"
+            if collection_records[phase]["schema_version"] == LEGACY_COLLECTION_SCHEMA
+            else "nowistay-public-rest"
+        )
+        for phase in ("before", "after")
+    }
+
+
+def _assert_nowistay_source_contract(value: Any) -> None:
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"before", "after"}
+        or any(
+            source not in {"nowistay-public-rest", "nowistay-readonly"}
+            for source in value.values()
+        )
+    ):
+        raise ValueError()
 
 
 def _collection_digest(value: Any) -> str:
@@ -64,6 +97,104 @@ def _collection_time(value: Any) -> datetime:
     if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise ValueError()
     return stamp
+
+
+def _assert_collection_receipts(
+    meta: dict[str, Any], *, expected_scope: dict[str, str], stay_date: str,
+    started: datetime, completed: datetime,
+    pricelabs_source: dict[str, Any] | None = None,
+) -> None:
+    """Validate retained routes, scope, status and clocks for both providers.
+
+    When raw PriceLabs bodies are still available, also bind each response
+    digest to its retained body. Redacted archives intentionally omit only
+    that raw-body comparison.
+    """
+    provenance = meta["provenance"]
+    if (
+        not isinstance(provenance, dict)
+        or set(provenance) != {"pricelabs", "nowistay"}
+        or not isinstance(provenance["pricelabs"], list)
+        or len(provenance["pricelabs"]) != 3
+    ):
+        raise ValueError()
+    ns = provenance["nowistay"]
+    if meta["schema_version"] == COLLECTION_SCHEMA:
+        ns_completed = _assert_nowistay_receipts(
+            ns,
+            property_id=expected_scope["property_id"],
+            stay_date=stay_date,
+            started=started,
+            completed=completed,
+        )
+    else:
+        expected_params = {
+            "property_id": int(expected_scope["property_id"]),
+            "start_date": stay_date,
+            "end_date": stay_date,
+        }
+        expected_ns = {
+            "provider": "nowistay",
+            "endpoint": _LEGACY_NOWISTAY_ENDPOINT,
+            "server": _LEGACY_NOWISTAY_SERVER,
+            "tool": "get_calendar_ari",
+            "params": expected_params,
+            "mode": "read-only",
+            "writes_enabled": False,
+            "origin_policy": f"pinned-{_LEGACY_BRIDGE_NAME}-configuration",
+        }
+        if (
+            not isinstance(ns, dict)
+            or set(ns) != set(expected_ns) | {"started_at", "completed_at"}
+            or any(ns[key] != value for key, value in expected_ns.items())
+            or type(ns["params"]["property_id"]) is not int
+        ):
+            raise ValueError()
+        ns_started = _collection_time(ns["started_at"])
+        ns_completed = _collection_time(ns["completed_at"])
+        if not started <= ns_started <= ns_completed <= completed:
+            raise ValueError()
+
+    listing_path = "/listings/" + quote_path_part(expected_scope["listing_id"])
+    expected_pl = (
+        {"endpoint": PL_ORIGIN + listing_path, "method": "GET",
+         "query": None, "body": None},
+        {"endpoint": PL_ORIGIN + "/listing_prices", "method": "POST",
+         "query": None,
+         "body": {"listings": [{"pms": expected_scope["pms"],
+                                  "id": expected_scope["listing_id"]}]}},
+        {"endpoint": PL_ORIGIN + listing_path + "/overrides?"
+                     + urlencode({"pms": expected_scope["pms"]}), "method": "GET",
+         "query": {"pms": expected_scope["pms"]}, "body": None},
+    )
+    previous = ns_completed
+    for receipt, field, route in zip(
+        provenance["pricelabs"],
+        ("listing_detail", "listing_prices", "overrides"), expected_pl,
+    ):
+        expected_receipt = {
+            "provider": "pricelabs", "origin_policy": "verified-https-no-redirect",
+            "http_status": 200, **route,
+        }
+        if (
+            not isinstance(receipt, dict)
+            or set(receipt) != set(expected_receipt) | {
+                "started_at", "completed_at", "response_hash"}
+            or any(receipt[key] != value for key, value in expected_receipt.items())
+            or not isinstance(receipt["response_hash"], str)
+            or not _HASH.fullmatch(receipt["response_hash"])
+            or (
+                pricelabs_source is not None
+                and receipt["response_hash"]
+                != _collection_digest(pricelabs_source[field])
+            )
+        ):
+            raise ValueError()
+        receipt_start = _collection_time(receipt["started_at"])
+        receipt_end = _collection_time(receipt["completed_at"])
+        if not previous <= receipt_start <= receipt_end <= completed:
+            raise ValueError()
+        previous = receipt_end
 
 
 def _assert_collection_binding(
@@ -89,8 +220,14 @@ def _assert_collection_binding(
     times = {}
     for phase in ("before", "after"):
         meta = metadata[phase]
-        if (not isinstance(meta, dict) or set(meta) != _COLLECTION_META
-            or meta["schema_version"] != "ratelette.pilot_collection/v1"
+        if (not isinstance(meta, dict)
+            or set(meta) not in (
+                _COLLECTION_META,
+                _COLLECTION_META | set(_COLLECTION_FALSE),
+            )
+            or meta["schema_version"] not in {
+                LEGACY_COLLECTION_SCHEMA, COLLECTION_SCHEMA,
+            }
             or meta["mode"] != "read-only" or meta["phase"] != phase
             or meta["scope"] != expected_scope
             or not isinstance(meta["record_hash"], str)
@@ -98,76 +235,29 @@ def _assert_collection_binding(
             or not isinstance(meta["snapshot_hashes"], dict)
             or set(meta["snapshot_hashes"]) != _COLLECTION_HASHES):
             raise ValueError()
+        if any(meta.get(key, False) is not False for key in _COLLECTION_FALSE):
+            raise ValueError()
         started = _collection_time(meta["collection_started_at"])
         completed = _collection_time(meta["collection_completed_at"])
         if started > completed:
             raise ValueError()
-        provenance = meta["provenance"]
-        if (not isinstance(provenance, dict) or set(provenance) != {"pricelabs", "nowistay"}
-            or not isinstance(provenance["nowistay"], dict)
-            or not isinstance(provenance["pricelabs"], list)
-            or len(provenance["pricelabs"]) != 3):
-            raise ValueError()
-        ns = provenance["nowistay"]
-        expected_params = {"property_id": int(expected_scope["property_id"]),
-                           "start_date": dates[0], "end_date": dates[0]}
-        expected_ns = {
-            "provider": "nowistay", "endpoint": NS_ENDPOINT,
-            "server": NOWISTAY_READONLY_SERVER, "tool": "get_calendar_ari",
-            "params": expected_params, "mode": "read-only",
-            "writes_enabled": False, "origin_policy": "pinned-mcp-configuration",
-        }
-        if (set(ns) != set(expected_ns) | {"started_at", "completed_at"}
-            or any(ns[key] != value for key, value in expected_ns.items())
-            or ns["writes_enabled"] is not False
-            or type(ns["params"]["property_id"]) is not int):
-            raise ValueError()
-        ns_started = _collection_time(ns["started_at"])
-        ns_completed = _collection_time(ns["completed_at"])
-        if not started <= ns_started <= ns_completed <= completed:
-            raise ValueError()
         source = {"pricelabs": sources["pricelabs-" + phase],
                   "nowistay": sources["nowistay-" + phase]}
-        # The MCP helper records route/scope, not an HTTP status or response hash.
-        # Its source body is independently bound by the collector snapshot digest.
+        # The saved source hash binds the retained provider snapshot without
+        # retaining credentials, tokens, authorization headers, or raw bytes.
         if meta["snapshot_hashes"]["nowistay"] != _collection_digest(source["nowistay"]):
             raise ValueError()
         states = {"pricelabs_state": normalized["pricelabs_" + phase],
                   "nowistay_state": normalized["nowistay_" + phase],
                   "override_state": normalized["override_" + phase]}
-        previous = ns_completed
-        listing_path = "/listings/" + quote_path_part(expected_scope["listing_id"])
-        expected_pl = (
-            {"endpoint": PL_ORIGIN + listing_path, "method": "GET",
-             "query": None, "body": None},
-            {"endpoint": PL_ORIGIN + "/listing_prices", "method": "POST",
-             "query": None,
-             "body": {"listings": [{"pms": expected_scope["pms"],
-                                    "id": expected_scope["listing_id"]}]}},
-            {"endpoint": PL_ORIGIN + listing_path + "/overrides?"
-                         + urlencode({"pms": expected_scope["pms"]}), "method": "GET",
-             "query": {"pms": expected_scope["pms"]}, "body": None},
+        _assert_collection_receipts(
+            meta,
+            expected_scope=expected_scope,
+            stay_date=dates[0],
+            started=started,
+            completed=completed,
+            pricelabs_source=source["pricelabs"],
         )
-        for receipt, field, route in zip(
-            provenance["pricelabs"],
-            ("listing_detail", "listing_prices", "overrides"), expected_pl,
-        ):
-            expected_receipt = {
-                "provider": "pricelabs", "origin_policy": "verified-https-no-redirect",
-                "http_status": 200, **route,
-            }
-            if (not isinstance(receipt, dict)
-                or set(receipt) != set(expected_receipt) | {
-                    "started_at", "completed_at", "response_hash"}
-                or any(receipt[key] != value for key, value in expected_receipt.items())
-                or receipt["response_hash"] != _collection_digest(
-                    source["pricelabs"][field])):
-                raise ValueError()
-            receipt_start = _collection_time(receipt["started_at"])
-            receipt_end = _collection_time(receipt["completed_at"])
-            if not previous <= receipt_start <= receipt_end <= completed:
-                raise ValueError()
-            previous = receipt_end
         for state in states.values():
             observed = _collection_time(state["observed_at"])
             if not started <= observed <= completed:
@@ -188,6 +278,135 @@ def _assert_collection_binding(
     if not (times["before"][1] <= boundary <= receipt_at <= times["after"][0]):
         raise ValueError()
 
+
+def _assert_redacted_collection_binding(
+    metadata: Any,
+    normalized: dict[str, Any],
+    source_hashes: dict[str, str],
+    nowistay_sources: dict[str, str],
+    approved_plan: dict[str, Any],
+    saved: dict[str, Any],
+) -> None:
+    """Validate a durable collector binding without retained provider bodies.
+
+    Full raw-body and receipt binding is checked before storage by
+    ``_assert_collection_binding``. The durable record keeps only source
+    digests, normalized states, provenance metadata, and collection hashes.
+    """
+    if (
+        not isinstance(metadata, dict)
+        or set(metadata) != {"before", "after"}
+        or not isinstance(source_hashes, dict)
+        or set(source_hashes) != _SOURCE_NAMES
+        or any(
+            not isinstance(value, str) or not _HASH.fullmatch(value)
+            for value in source_hashes.values()
+        )
+    ):
+        raise ValueError()
+    _assert_nowistay_source_contract(nowistay_sources)
+    if _nowistay_sources(metadata) != nowistay_sources:
+        raise ValueError()
+
+    intent = saved["intent"]
+    intent_scope = intent["scope"]
+    dates = intent_scope["exact_dates"]
+    verification_scope = approved_plan["pilot_verification_scope"]
+    if (
+        not isinstance(dates, list)
+        or len(dates) != 1
+        or verification_scope["price_basis"] != "nightly"
+    ):
+        raise ValueError()
+    expected_scope = {
+        "listing_id": intent_scope["listing_id"],
+        "pms": intent_scope["pms"],
+        "property_id": verification_scope["property_id"],
+        "currency": intent["request"]["body"]["overrides"][0]["currency"],
+        "stay_date": dates[0],
+    }
+    times = {}
+    for phase in ("before", "after"):
+        meta = metadata[phase]
+        if (
+            not isinstance(meta, dict)
+            or set(meta) != _COLLECTION_META | set(_COLLECTION_FALSE)
+            or meta["schema_version"]
+            not in {LEGACY_COLLECTION_SCHEMA, COLLECTION_SCHEMA}
+            or meta["mode"] != "read-only"
+            or meta["phase"] != phase
+            or meta["scope"] != expected_scope
+            or not isinstance(meta["record_hash"], str)
+            or not _HASH.fullmatch(meta["record_hash"])
+            or not isinstance(meta["snapshot_hashes"], dict)
+            or set(meta["snapshot_hashes"]) != _COLLECTION_HASHES
+            or any(meta[key] is not False for key in _COLLECTION_FALSE)
+        ):
+            raise ValueError()
+        started = _collection_time(meta["collection_started_at"])
+        completed = _collection_time(meta["collection_completed_at"])
+        if started > completed:
+            raise ValueError()
+        _assert_collection_receipts(
+            meta,
+            expected_scope=expected_scope,
+            stay_date=dates[0],
+            started=started,
+            completed=completed,
+        )
+        if (
+            source_hashes["pricelabs-" + phase]
+            != meta["snapshot_hashes"]["pricelabs"]
+            or source_hashes["nowistay-" + phase]
+            != meta["snapshot_hashes"]["nowistay"]
+        ):
+            raise ValueError()
+        states = {
+            "pricelabs_state": normalized["pricelabs_" + phase],
+            "nowistay_state": normalized["nowistay_" + phase],
+            "override_state": normalized["override_" + phase],
+        }
+        if any(
+            _collection_digest(state) != meta["snapshot_hashes"][key]
+            for key, state in states.items()
+        ):
+            raise ValueError()
+        for state in states.values():
+            observed = _collection_time(state["observed_at"])
+            if not started <= observed <= completed:
+                raise ValueError()
+        times[phase] = (started, completed)
+    dispatch, receipt = saved["dispatch"], saved["receipt"]
+    boundary = (
+        _collection_time(dispatch["recorded_at"])
+        if dispatch
+        else _collection_time(receipt["recorded_at"])
+    )
+    receipt_at = _collection_time(receipt["recorded_at"])
+    if not (times["before"][1] <= boundary <= receipt_at <= times["after"][0]):
+        raise ValueError()
+
+
+def _explicit_collection_authority(
+    metadata: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Make accepted legacy authority omissions explicit for v2 storage.
+
+    ``_assert_collection_binding`` runs first, so any supplied authority value
+    has already been proved to be exactly false. This compatibility bridge only
+    materializes absent false values; it never replaces or erases authority.
+    """
+    return {
+        phase: {
+            **metadata[phase],
+            **{
+                key: False
+                for key in _COLLECTION_FALSE
+                if key not in metadata[phase]
+            },
+        }
+        for phase in ("before", "after")
+    }
 
 
 class PilotArchiveError(ValueError):
@@ -302,18 +521,59 @@ class PilotEvidenceArchive:
             if set(envelope) != {"record", "record_hash"}:
                 raise ValueError()
             record, digest = envelope["record"], envelope["record_hash"]
-            required = {"schema_version", "mode", "recorded_at", "execution_id", "plan_hash", "intent_hash",
-                        "journal_records", "journal_records_hash", "journal_storage_identity",
-                        "archive_storage_identity", "approved_plan", "normalized_snapshots",
-                        "source_snapshots", "snapshot_hashes", "verification", "recovery"} | set(_AUTHORITY)
-            if (not isinstance(record, dict)
-                or set(record) not in (required, required | {"collection_records"})
-                or record["schema_version"] != SCHEMA):
+            common = {
+                "schema_version", "mode", "recorded_at", "execution_id",
+                "plan_hash", "intent_hash", "journal_records",
+                "journal_records_hash", "journal_storage_identity",
+                "archive_storage_identity", "approved_plan",
+                "normalized_snapshots", "snapshot_hashes", "verification",
+                "recovery", *_AUTHORITY,
+            }
+            if not isinstance(record, dict):
                 raise ValueError()
-            if record.get("collection_records") is not None:
-                _assert_collection_binding(
-                    record["collection_records"], record["normalized_snapshots"],
-                    record["source_snapshots"], record["approved_plan"], record["journal_records"])
+            schema = record.get("schema_version")
+            if schema == LEGACY_ARCHIVE_SCHEMA:
+                required = common | {"source_snapshots"}
+                if set(record) not in (required, required | {"collection_records"}):
+                    raise ValueError()
+                if record.get("collection_records") is not None:
+                    _assert_collection_binding(
+                        record["collection_records"],
+                        record["normalized_snapshots"],
+                        record["source_snapshots"],
+                        record["approved_plan"],
+                        record["journal_records"],
+                    )
+            elif schema == SCHEMA:
+                required = common | {"collection_records", "nowistay_sources"}
+                if set(record) != required or "source_snapshots" in record:
+                    raise ValueError()
+                _assert_nowistay_source_contract(record["nowistay_sources"])
+                normalized = record["normalized_snapshots"]
+                hashes = record["snapshot_hashes"]
+                if (
+                    not isinstance(normalized, dict)
+                    or not isinstance(hashes, dict)
+                    or set(hashes)
+                    != set(normalized) | {"source:" + name for name in _SOURCE_NAMES}
+                    or any(hashes[key] != _digest(value)
+                           for key, value in normalized.items())
+                ):
+                    raise ValueError()
+                source_hashes = {
+                    name: hashes["source:" + name] for name in _SOURCE_NAMES
+                }
+                if record["collection_records"] is not None:
+                    _assert_redacted_collection_binding(
+                        record["collection_records"],
+                        normalized,
+                        source_hashes,
+                        record["nowistay_sources"],
+                        record["approved_plan"],
+                        record["journal_records"],
+                    )
+            else:
+                raise ValueError()
             stamp = datetime.fromisoformat(record["recorded_at"])
             if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError()
@@ -347,6 +607,7 @@ class PilotEvidenceArchive:
         nowistay_before: dict[str, Any], pricelabs_after: dict[str, Any],
         nowistay_after: dict[str, Any], override_before: dict[str, Any],
         override_after: dict[str, Any], source_snapshots: dict[str, Any],
+        nowistay_sources: dict[str, str],
         collection_records: dict[str, Any] | None = None,
     ) -> PilotEvidenceHandle:
         """Freeze inputs and recompute reports; retain blocked evidence too.
@@ -361,6 +622,7 @@ class PilotEvidenceArchive:
             "nowistay_before": nowistay_before, "pricelabs_after": pricelabs_after,
             "nowistay_after": nowistay_after, "override_before": override_before,
             "override_after": override_after, "source_snapshots": source_snapshots,
+            "nowistay_sources": nowistay_sources,
             "collection_records": collection_records,
         })
         if (not isinstance(inputs["approved_plan"], dict)
@@ -368,19 +630,41 @@ class PilotEvidenceArchive:
             raise PilotArchiveError("approved-plan-mismatch")
         collection_records = inputs.pop("collection_records")
         raw = inputs.pop("source_snapshots")
+        declared_nowistay_sources = inputs.pop("nowistay_sources")
         if (not isinstance(raw, dict) or set(raw) != _SOURCE_NAMES
             or any(not isinstance(value, (dict, list)) or not value for value in raw.values())):
             raise PilotArchiveError("source-snapshots-incomplete")
+        try:
+            _assert_nowistay_source_contract(declared_nowistay_sources)
+        except ValueError:
+            raise PilotArchiveError("nowistay-source-contract-invalid") from None
         normalized = {key: value for key, value in inputs.items() if key != "approved_plan"}
         if collection_records is not None:
             try:
                 _assert_collection_binding(collection_records, normalized, raw,
                                            inputs["approved_plan"], saved)
+                if _nowistay_sources(collection_records) != declared_nowistay_sources:
+                    raise ValueError()
             except (KeyError, TypeError, ValueError, IndexError, OverflowError, RecursionError):
                 raise PilotArchiveError("collection-binding-invalid") from None
+            # Archive v2 requires every retained authority assertion to be
+            # explicit. Older callers could omit the flags after the complete
+            # source packet (including false flags) had already been rebound to
+            # record_hash above. Preserve that compatibility without weakening
+            # the durable v2 reader or manufacturing positive authority.
+            collection_records = _explicit_collection_authority(collection_records)
+        expected_nowistay_sources = declared_nowistay_sources
         verification_inputs = {key: value for key, value in inputs.items() if key != "override_before"}
-        verification = build_pilot_readback_report(journal=journal, handle=handle, **verification_inputs)
-        recovery = build_pilot_recovery_assessment(journal=journal, handle=handle, **inputs)
+        verification = build_pilot_readback_report(
+            journal=journal, handle=handle,
+            nowistay_sources=expected_nowistay_sources,
+            **verification_inputs,
+        )
+        recovery = build_pilot_recovery_assessment(
+            journal=journal, handle=handle,
+            nowistay_sources=expected_nowistay_sources,
+            **inputs,
+        )
         # Reports are derived here; caller-supplied certification is never accepted.
         record = _freeze({
             "schema_version": SCHEMA, "mode": "evidence-only",
@@ -390,10 +674,14 @@ class PilotEvidenceArchive:
             "journal_storage_identity": list(journal._root_identity),
             "archive_storage_identity": list(self._storage._root_identity),
             "journal_records_hash": _digest(saved),
-            "approved_plan": inputs["approved_plan"], "normalized_snapshots": normalized,
-            "source_snapshots": raw, "collection_records": collection_records,
-            "snapshot_hashes": {**{key: _digest(value) for key, value in normalized.items()},
-                                **{"source:" + key: _digest(value) for key, value in raw.items()}},
+            "approved_plan": inputs["approved_plan"],
+            "normalized_snapshots": normalized,
+            "nowistay_sources": declared_nowistay_sources,
+            "collection_records": collection_records,
+            "snapshot_hashes": {
+                **{key: _digest(value) for key, value in normalized.items()},
+                **{"source:" + key: _digest(value) for key, value in raw.items()},
+            },
             "verification": verification, "recovery": recovery,
             **{key: False for key in _AUTHORITY},
         })

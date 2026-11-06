@@ -8,7 +8,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ratelette.approval_ledger import approval_entry_from_plan
-from ratelette.cli import main
+from ratelette.cli import (
+    main,
+    resolve_private_value,
+    write_new_private_text_file,
+    write_new_private_text_files,
+)
+from ratelette.provider_contracts import NOWISTAY_REFRESH_CONTRACT
+from ratelette.provider_preflight import check_provider_preflight
 
 
 class CliTests(unittest.TestCase):
@@ -72,13 +79,13 @@ class CliTests(unittest.TestCase):
         self.assertFalse(payload["writes_enabled"])
         self.assertEqual(payload["listing"], "demo-listing")
 
-    def test_snapshot_nowistay_export_writes_normalized_outputs(self):
+    def test_snapshot_nowistay_input_writes_normalized_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            export_path = root / "nowistay.json"
+            input_path = root / "nowistay.json"
             current_prices_path = root / "current-prices.csv"
             state_path = root / "nowistay-state.json"
-            export_path.write_text(
+            input_path.write_text(
                 json.dumps(
                     {
                         "calendar_ari": {
@@ -103,8 +110,8 @@ class CliTests(unittest.TestCase):
                 "demo-listing",
                 "--property-id",
                 "demo-property",
-                "--nowistay-export",
-                str(export_path),
+                "--nowistay-input",
+                str(input_path),
                 "--observed-at",
                 "2026-06-22T10:00:00Z",
                 "--output-current-prices",
@@ -124,10 +131,286 @@ class CliTests(unittest.TestCase):
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["summary"]["items"], 1)
 
-    def test_snapshot_nowistay_export_requires_listing_and_observed_at(self):
+    def test_snapshot_deprecated_nowistay_cli_alias_still_works(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            input_path = root / "nowistay.json"
+            state_path = root / "nowistay-state.json"
+            input_path.write_text(
+                json.dumps(
+                    {
+                        "calendar_ari": {
+                            "days": [
+                                {
+                                    "date": "2026-12-01",
+                                    "rate": 180,
+                                    "currency": "EUR",
+                                    "min_stay": 2,
+                                    "available": True,
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code, output = self.run_cli(
+                "snapshot",
+                "--listing",
+                "demo-listing",
+                "--nowistay-export",
+                str(input_path),
+                "--observed-at",
+                "2026-06-22T10:00:00Z",
+                "--output-state",
+                str(state_path),
+                "--format",
+                "json",
+            )
+
+            self.assertEqual(code, 0)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
+            self.assertEqual(payload["summary"]["current_prices"], 1)
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(state["summary"]["items"], 1)
+
+    def test_snapshot_nowistay_live_uses_rest_credentials_and_writes_private_outputs(self):
+        captured = {}
+
+        class FakeNowistayClient:
+            def __init__(self, credentials, *, allowed_property_ids):
+                captured["client_id"] = credentials.client_id
+                captured["client_secret"] = credentials.client_secret
+                captured["properties"] = allowed_property_ids
+                self.receipts = []
+
+            def calendar(self, *, property_id, window):
+                captured["request"] = (property_id, window.start, window.end)
+                self.receipts.append({
+                    "method": "GET",
+                    "route": "/public/v1/properties/987654/calendar",
+                    "query": {"from": window.start, "to": window.end},
+                    "status": 200,
+                    "started_at": "2026-06-22T10:00:00+00:00",
+                    "completed_at": "2026-06-22T10:00:01+00:00",
+                    "response_sha256": "a" * 64,
+                })
+                return {
+                    "propertyId": int(property_id),
+                    "from": window.start,
+                    "to": window.end,
+                    "currency": "EUR",
+                    "days": [{
+                        "date": window.start,
+                        "availability": 1,
+                        "rate": 180,
+                        "minStay": 2,
+                        "maxStay": 30,
+                        "stopSell": False,
+                        "closedToArrival": False,
+                        "closedToDeparture": False,
+                        "restricted": False,
+                        "restrictionReasons": [],
+                    }],
+                }
+
+            def calendar_receipts(self):
+                return list(self.receipts)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current_prices_path = root / "current-prices.csv"
+            state_path = root / "nowistay-state.json"
+            with patch.dict(
+                os.environ,
+                {
+                    "RATELETTE_TEST_NOWISTAY_ID": "client-id",
+                    "RATELETTE_TEST_NOWISTAY_SECRET": "client-secret",
+                },
+                clear=True,
+            ), patch("ratelette.cli.NowistayClient", FakeNowistayClient):
+                code, output = self.run_cli(
+                    "snapshot",
+                    "--nowistay-live",
+                    "--listing", "demo-listing",
+                    "--property-id", "987654",
+                    "--start-date", "2026-12-01",
+                    "--end-date", "2026-12-01",
+                    "--observed-at", "2026-06-22T10:00:00Z",
+                    "--nowistay-client-id-env", "RATELETTE_TEST_NOWISTAY_ID",
+                    "--nowistay-client-secret-env", "RATELETTE_TEST_NOWISTAY_SECRET",
+                    "--output-current-prices", str(current_prices_path),
+                    "--output-state", str(state_path),
+                    "--format", "json",
+                )
+
+            self.assertEqual(code, 0)
+            self.assertEqual(captured["client_id"], "client-id")
+            self.assertEqual(captured["client_secret"], "client-secret")
+            self.assertEqual(captured["properties"], {987654})
+            self.assertEqual(captured["request"], ("987654", "2026-12-01", "2026-12-01"))
+            self.assertNotIn("client-id", output)
+            self.assertNotIn("client-secret", output)
+            payload = json.loads(output)
+            self.assertEqual(payload["schema_version"], "ratelette.nowistay.current_state/v1")
+            self.assertFalse(payload["writes_enabled"])
+            self.assertEqual(payload["provider_contract"]["provider"], "nowistay")
+            self.assertEqual(
+                payload["provider_contract"]["allowed_routes"],
+                [
+                    "GET /public/v1/properties/{property_id}/calendar",
+                    "POST /public/oauth/token",
+                ],
+            )
+            self.assertEqual(payload["observed_at"], "2026-06-22T10:00:01+00:00")
+            self.assertEqual(payload["items"][0]["min_stay"], 2)
+            self.assertEqual(state_path.stat().st_mode & 0o777, 0o600)
+            state_text = state_path.read_text(encoding="utf-8")
+            self.assertNotIn("client-secret", state_text)
+            self.assertIn("nowistay-public-rest", state_text)
+            state = json.loads(state_text)
+            self.assertNotIn("snapshot", state)
+            self.assertEqual(payload["provider_contract"], state["provider_contract"])
+            self.assertEqual(state["receipts"][0]["response_sha256"], "a" * 64)
+            self.assertEqual(state["items"][0]["price"], "180")
+            self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
+
+    def test_private_output_refuses_final_symlink_to_nonexistent_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            redirected_target = root / "redirected-provider-state.json"
+            output_link = root / "nowistay-state.json"
+            output_link.symlink_to(redirected_target)
+
+            with self.assertRaises(OSError):
+                write_new_private_text_file(output_link, "private provider state")
+
+            self.assertTrue(output_link.is_symlink())
+            self.assertFalse(redirected_target.exists())
+
+    def test_private_output_forces_exact_mode_under_restrictive_umask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "nowistay-state.json"
+            previous_umask = os.umask(0o777)
+            try:
+                write_new_private_text_file(output, "private provider state")
+            finally:
+                os.umask(previous_umask)
+
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(output.read_text(encoding="utf-8"), "private provider state")
+
+    def test_private_output_set_rolls_back_when_second_output_collides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "current-prices.csv"
+            second = root / "nowistay-state.json"
+            second.write_text("preserve", encoding="utf-8")
+
+            with self.assertRaises(FileExistsError):
+                write_new_private_text_files(
+                    [(first, "new prices\n"), (second, "new state\n")]
+                )
+
+            self.assertFalse(first.exists())
+            self.assertEqual(second.read_text(encoding="utf-8"), "preserve")
+
+    def test_nowistay_private_file_credentials_require_owner_private_regular_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            private_file = root / "credential"
+            private_file.write_text("private-value\n", encoding="utf-8")
+            private_file.chmod(0o600)
+            stderr = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(
+                    resolve_private_value(
+                        label="Nowistay client secret",
+                        env_name="RATELETTE_TEST_MISSING_PRIVATE_VALUE",
+                        file_path=str(private_file),
+                        stderr=stderr,
+                    ),
+                    "private-value",
+                )
+
+            private_file.chmod(0o644)
+            stderr = io.StringIO()
+            self.assertIsNone(
+                resolve_private_value(
+                    label="Nowistay client secret",
+                    env_name="RATELETTE_TEST_MISSING_PRIVATE_VALUE",
+                    file_path=str(private_file),
+                    stderr=stderr,
+                )
+            )
+            self.assertNotIn("private-value", stderr.getvalue())
+            self.assertNotIn(str(private_file), stderr.getvalue())
+
+            private_file.chmod(0o600)
+            link = root / "credential-link"
+            link.symlink_to(private_file)
+            stderr = io.StringIO()
+            self.assertIsNone(
+                resolve_private_value(
+                    label="Nowistay client secret",
+                    env_name="RATELETTE_TEST_MISSING_PRIVATE_VALUE",
+                    file_path=str(link),
+                    stderr=stderr,
+                )
+            )
+            self.assertNotIn(str(link), stderr.getvalue())
+
+    def test_snapshot_nowistay_live_requires_scope_and_credentials(self):
+        code, _output, stderr = self.run_cli_with_stderr("snapshot", "--nowistay-live")
+        self.assertEqual(code, 2)
+        for option in ("--listing", "--property-id", "--start-date", "--end-date"):
+            self.assertIn(option, stderr)
+
+        with patch.dict(os.environ, {}, clear=True):
+            code, _output, stderr = self.run_cli_with_stderr(
+                "snapshot", "--nowistay-live",
+                "--listing", "demo-listing", "--property-id", "987654",
+                "--start-date", "2026-12-01", "--end-date", "2026-12-01",
+                "--nowistay-client-id-env", "MISSING_ID",
+                "--nowistay-client-secret-env", "MISSING_SECRET",
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("missing Nowistay client ID env var", stderr)
+        self.assertIn("missing Nowistay client secret env var", stderr)
+
+    def test_snapshot_nowistay_live_refuses_existing_output_before_provider_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state.json"
+            state_path.write_text("preserve", encoding="utf-8")
+            with patch.dict(
+                os.environ,
+                {
+                    "RATELETTE_TEST_NOWISTAY_ID": "client-id",
+                    "RATELETTE_TEST_NOWISTAY_SECRET": "client-secret",
+                },
+                clear=True,
+            ), patch(
+                "ratelette.cli.NowistayClient",
+                side_effect=AssertionError("provider request must not start"),
+            ):
+                code, _output, stderr = self.run_cli_with_stderr(
+                    "snapshot", "--nowistay-live",
+                    "--listing", "demo-listing", "--property-id", "987654",
+                    "--start-date", "2026-12-01", "--end-date", "2026-12-01",
+                    "--nowistay-client-id-env", "RATELETTE_TEST_NOWISTAY_ID",
+                    "--nowistay-client-secret-env", "RATELETTE_TEST_NOWISTAY_SECRET",
+                    "--output-state", str(state_path),
+                )
+            self.assertEqual(code, 2)
+            self.assertIn("private output already exists", stderr)
+            self.assertEqual(state_path.read_text(encoding="utf-8"), "preserve")
+
+    def test_snapshot_nowistay_input_requires_listing_and_observed_at(self):
         code, _output, stderr = self.run_cli_with_stderr(
             "snapshot",
-            "--nowistay-export",
+            "--nowistay-input",
             "nowistay.json",
         )
 
@@ -135,10 +418,10 @@ class CliTests(unittest.TestCase):
         self.assertIn("--listing", stderr)
         self.assertIn("--observed-at", stderr)
 
-    def test_snapshot_nowistay_export_reports_bad_rows(self):
+    def test_snapshot_nowistay_input_reports_bad_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
-            export_path = Path(tmp) / "nowistay.json"
-            export_path.write_text(
+            input_path = Path(tmp) / "nowistay.json"
+            input_path.write_text(
                 json.dumps({"days": [{"date": "not-a-date", "rate": 180}]}),
                 encoding="utf-8",
             )
@@ -147,8 +430,8 @@ class CliTests(unittest.TestCase):
                 "snapshot",
                 "--listing",
                 "demo-listing",
-                "--nowistay-export",
-                str(export_path),
+                "--nowistay-input",
+                str(input_path),
                 "--observed-at",
                 "2026-06-22T10:00:00Z",
             )
@@ -162,7 +445,7 @@ class CliTests(unittest.TestCase):
             "snapshot",
             "--listing",
             "demo-listing",
-            "--nowistay-export",
+            "--nowistay-input",
             "nowistay.json",
             "--pricelabs-live",
         )
@@ -281,13 +564,204 @@ class CliTests(unittest.TestCase):
             payload = json.loads(output)
             self.assertEqual(payload["schema_version"], "ratelette.pricelabs.current_state/v1")
             self.assertFalse(payload["writes_enabled"])
+            self.assertFalse(payload["provider_writes_enabled"])
             self.assertEqual(payload["summary"]["current_prices"], 1)
             self.assertNotIn("snapshot", payload)
             self.assertIn("demo-listing,2026-12-01,EUR,180", current_prices_path.read_text(encoding="utf-8"))
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["summary"]["items"], 1)
+            self.assertFalse(state["provider_writes_enabled"])
             self.assertIn("snapshot", state)
             self.assertNotIn("super-secret", state_path.read_text(encoding="utf-8"))
+            preflight = check_provider_preflight(
+                nowistay_state={
+                    "schema_version": "ratelette.nowistay.current_state/v1",
+                    "listing_id": "demo-listing",
+                    "source": "nowistay-public-rest",
+                    "errors": [],
+                    "mode": "read-only",
+                    "writes_enabled": False,
+                    "provider_writes_enabled": False,
+                    "provider_contract": NOWISTAY_REFRESH_CONTRACT.as_dict(),
+                    "observed_at": "2026-06-22T10:00:00+00:00",
+                    "items": [{
+                        "listing_id": "demo-listing",
+                        "stay_date": "2026-12-01",
+                        "currency": "EUR",
+                        "price": "180",
+                        "available": True,
+                        "source": "nowistay-public-rest",
+                        "observed_at": "2026-06-22T10:00:00+00:00",
+                    }],
+                },
+                pricelabs_state=state,
+                listing_id="demo-listing",
+                pms="channex",
+                exact_dates=["2026-12-01"],
+                plan_currencies={"2026-12-01": "EUR"},
+                reference_date="2026-06-22",
+                max_evidence_age_days=0,
+            )
+            self.assertTrue(preflight["ready"], preflight["blocking_codes"])
+
+    def test_recurring_daily_provider_steps_execute_twice_and_preserve_first_run(self):
+        class FakePriceLabsClient:
+            def __init__(self, credentials, *, base_url, timeout=30.0):
+                pass
+
+            def snapshot(self, *, pms, listing_id, reason=False, include_neighborhood=False):
+                return {
+                    "schema_version": "ratelette.pricelabs.snapshot/v1",
+                    "listing": {"pms": pms, "id": listing_id},
+                    "listing_prices": {
+                        "prices": [{"date": "2026-12-01", "price": 180, "currency": "EUR"}]
+                    },
+                }
+
+        class FakeNowistayClient:
+            def __init__(self, credentials, *, allowed_property_ids):
+                self.receipts = []
+
+            def calendar(self, *, property_id, window):
+                self.receipts.append({
+                    "method": "GET",
+                    "route": "/public/v1/properties/987654/calendar",
+                    "query": {"from": window.start, "to": window.end},
+                    "status": 200,
+                    "started_at": "2026-06-22T10:00:00+00:00",
+                    "completed_at": "2026-06-22T10:00:01+00:00",
+                    "response_sha256": "a" * 64,
+                })
+                return {
+                    "propertyId": int(property_id),
+                    "from": window.start,
+                    "to": window.end,
+                    "currency": "EUR",
+                    "days": [{
+                        "date": window.start,
+                        "availability": 1,
+                        "rate": 180,
+                        "minStay": 2,
+                        "maxStay": 30,
+                        "stopSell": False,
+                        "closedToArrival": False,
+                        "closedToDeparture": False,
+                        "restricted": False,
+                        "restrictionReasons": [],
+                    }],
+                }
+
+            def calendar_receipts(self):
+                return list(self.receipts)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_root = root / "daily-sync-monitor"
+            archive_root = root / "daily-sync-monitor-history"
+            current_prices = run_root / "current-prices-pricelabs.csv"
+            pricelabs_state = run_root / "pricelabs-state.json"
+            pricelabs_command = (
+                "snapshot",
+                "--listing", "demo-listing",
+                "--pricelabs-live",
+                "--pms", "channex",
+                "--observed-at", "2026-06-22T10:00:00Z",
+                "--pricelabs-api-key-env", "RATELETTE_TEST_PRICELABS_KEY",
+                "--output-current-prices", str(current_prices),
+                "--output-state", str(pricelabs_state),
+                "--recurring-run-root", str(run_root),
+                "--recurring-run-archive-root", str(archive_root),
+                "--format", "json",
+            )
+            nowistay_command = (
+                "snapshot",
+                "--nowistay-live",
+                "--listing", "demo-listing",
+                "--property-id", "987654",
+                "--start-date", "2026-12-01",
+                "--end-date", "2026-12-01",
+                "--nowistay-client-id-env", "RATELETTE_TEST_NOWISTAY_ID",
+                "--nowistay-client-secret-env", "RATELETTE_TEST_NOWISTAY_SECRET",
+                "--output-state", str(run_root / "nowistay-state.json"),
+                "--format", "json",
+            )
+            with patch.dict(os.environ, {
+                "RATELETTE_TEST_PRICELABS_KEY": "super-secret",
+                "RATELETTE_TEST_NOWISTAY_ID": "client-id",
+                "RATELETTE_TEST_NOWISTAY_SECRET": "client-secret",
+            }), patch(
+                "ratelette.cli.PriceLabsClient",
+                FakePriceLabsClient,
+            ), patch(
+                "ratelette.cli.NowistayClient",
+                FakeNowistayClient,
+            ):
+                first_code, _first_output = self.run_cli(*pricelabs_command)
+                self.assertEqual(first_code, 0)
+                first_nowistay_code, _first_nowistay_output = self.run_cli(*nowistay_command)
+                self.assertEqual(first_nowistay_code, 0)
+                check_sync = run_root / "check-sync"
+                check_sync.mkdir()
+                (check_sync / "sync-check-summary.json").write_text("first-check", encoding="utf-8")
+
+                second_code, _second_output = self.run_cli(*pricelabs_command)
+                second_nowistay_code, _second_nowistay_output = self.run_cli(*nowistay_command)
+
+            self.assertEqual(second_code, 0)
+            self.assertEqual(second_nowistay_code, 0)
+            archived_runs = list(archive_root.iterdir())
+            self.assertEqual(len(archived_runs), 1)
+            self.assertTrue((archived_runs[0] / "nowistay-state.json").is_file())
+            self.assertEqual(
+                (archived_runs[0] / "check-sync" / "sync-check-summary.json").read_text(
+                    encoding="utf-8"
+                ),
+                "first-check",
+            )
+            self.assertTrue(pricelabs_state.is_file())
+            self.assertTrue((run_root / "nowistay-state.json").is_file())
+
+    def test_operator_scheduler_request_uses_whole_workflow_executor(self):
+        completed = {
+            "schema_version": "ratelette.scheduler.execution/v1",
+            "request_id": "daily-monitor",
+            "status": "completed",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "steps": [],
+            "expected_outputs": {},
+        }
+        with patch(
+            "ratelette.cli.execute_scheduler_request_artifact",
+            return_value=completed,
+        ) as execute:
+            code, output = self.run_cli(
+                "operator",
+                "--run-scheduler-request",
+                "--scheduler-request",
+                "/private/daily-monitor.json",
+                "--scheduler-request-sha256",
+                "a" * 64,
+                "--format",
+                "json",
+            )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output), completed)
+        execute.assert_called_once_with(
+            "/private/daily-monitor.json",
+            expected_execution_sha256="a" * 64,
+        )
+
+    def test_operator_scheduler_request_requires_artifact_path(self):
+        code, _output, stderr = self.run_cli_with_stderr(
+            "operator",
+            "--run-scheduler-request",
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("--scheduler-request required", stderr)
+        self.assertIn("--scheduler-request-sha256 required", stderr)
 
     def test_operator_six_month_review_writes_approval_package(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -553,7 +1027,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--listing", stderr)
         self.assertIn("--pms", stderr)
-        self.assertIn("--observed-at", stderr)
+        self.assertNotIn("--observed-at", stderr)
 
         with patch.dict(os.environ, {}, clear=True):
             code, _output, stderr = self.run_cli_with_stderr(
@@ -1011,7 +1485,7 @@ class CliTests(unittest.TestCase):
                 "--listing",
                 "demo-listing",
                 "--property-id",
-                "demo-property",
+                "987654",
                 "--work-dir",
                 str(root / "runs"),
                 "--plan",

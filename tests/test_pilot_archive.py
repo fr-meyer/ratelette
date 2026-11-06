@@ -79,6 +79,11 @@ class PilotArchiveTests(unittest.TestCase):
         self.assertEqual(self.packet_path().stat().st_mode & 0o777, 0o600)
         self.assertEqual(packet["execution_id"], handle.execution_id)
         self.assertEqual(len(packet["snapshot_hashes"]), 10)
+        self.assertNotIn("source_snapshots", packet)
+        self.assertEqual(
+            set(packet["nowistay_sources"]),
+            {"before", "after"},
+        )
         self.assertEqual(packet["journal_records"], self.fixture.inputs["journal"].inspect(self.fixture.inputs["handle"]))
         self.assertEqual(packet["verification"]["blocking_codes"], ["downstream-price-mismatch"])
         self.assertEqual(packet["recovery"]["status"], "recovery-review-needed")
@@ -101,6 +106,7 @@ class PilotArchiveTests(unittest.TestCase):
         inputs["nowistay_after"]["items"][0]["price"] = "999"
         inputs["source_snapshots"]["pricelabs-after"]["response"]["synthetic"] = False
         self.assertEqual(self.inspect(handle), before)
+        self.assertNotIn("source_snapshots", before)
         before["normalized_snapshots"]["nowistay_after"]["items"][0]["price"] = "1"
         self.assertNotEqual(self.inspect(handle), before)
 
@@ -199,9 +205,11 @@ class PilotArchiveTests(unittest.TestCase):
         inputs["source_snapshots"]["pricelabs-after"]["response"].update(
             token_count=2, secret_version=3, property_key="synthetic-property")
         packet = self.inspect(self.save(inputs))
-        response = packet["source_snapshots"]["pricelabs-after"]["response"]
-        self.assertEqual(response["token_count"], 2)
-        self.assertEqual(response["secret_version"], 3)
+        self.assertNotIn("source_snapshots", packet)
+        self.assertRegex(
+            packet["snapshot_hashes"]["source:pricelabs-after"],
+            r"^[0-9a-f]{64}$",
+        )
 
     def test_non_string_json_keys_and_overdeep_input_are_refused(self):
         for value in ({1: "first", "1": "other"},):

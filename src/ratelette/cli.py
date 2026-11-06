@@ -3,8 +3,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
+import uuid
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence, TextIO
 
@@ -56,7 +59,9 @@ from ratelette.live_apply_gate import (
     render_live_apply_gate_text,
     write_live_apply_gate_report,
 )
-from ratelette.nowistay_refresh import normalize_nowistay_export_file, render_current_prices_csv
+from ratelette.connectors.nowistay import NowistayClient, NowistayCredentials, NowistayError
+from ratelette.nowistay_live import fetch_nowistay_live_refresh
+from ratelette.nowistay_refresh import normalize_nowistay_input_file, render_current_prices_csv
 from ratelette.openclaw_auth import (
     DEFAULT_OPENCLAW_AUTH_PROFILES_PATH,
     DEFAULT_OPENCLAW_CONFIG_PATH,
@@ -90,7 +95,9 @@ from ratelette.recommendations import (
     recommendations_to_proposed_targets,
 )
 from ratelette.scheduler_requests import (
+    SchedulerExecutionError,
     build_operator_scheduler_request_package,
+    execute_scheduler_request_artifact,
     render_operator_scheduler_request_json,
     render_operator_scheduler_request_text,
     write_operator_scheduler_request_package,
@@ -210,8 +217,38 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if command == "snapshot":
             command_parser.add_argument(
+                "--nowistay-input",
                 "--nowistay-export",
-                help="Path to a private Nowistay read-only JSON export to normalize.",
+                dest="nowistay_input",
+                help=(
+                    "Path to private local Nowistay calendar JSON input to normalize. "
+                    "Deprecated alias: --nowistay-export."
+                ),
+            )
+            command_parser.add_argument(
+                "--nowistay-live",
+                action="store_true",
+                help="Call the read-only Nowistay Public REST calendar endpoint.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-id-env",
+                default="NOWISTAY_CLIENT_ID",
+                help="Environment variable containing the Nowistay client ID.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-secret-env",
+                default="NOWISTAY_CLIENT_SECRET",
+                help="Environment variable containing the Nowistay client secret.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-id-file",
+                default=env_value("NOWISTAY_CLIENT_ID_FILE"),
+                help="Private file containing the Nowistay client ID when its environment variable is absent.",
+            )
+            command_parser.add_argument(
+                "--nowistay-client-secret-file",
+                default=env_value("NOWISTAY_CLIENT_SECRET_FILE"),
+                help="Private file containing the Nowistay client secret when its environment variable is absent.",
             )
             command_parser.add_argument(
                 "--pricelabs-live",
@@ -311,6 +348,14 @@ def build_parser() -> argparse.ArgumentParser:
             command_parser.add_argument(
                 "--output-state",
                 help="Write normalized Nowistay current-state JSON to this private path.",
+            )
+            command_parser.add_argument(
+                "--recurring-run-root",
+                help="Private scheduler run directory to rotate before reusing fixed output paths.",
+            )
+            command_parser.add_argument(
+                "--recurring-run-archive-root",
+                help="Private sibling directory that preserves earlier recurring scheduler runs.",
             )
         if command == "approval":
             command_parser.add_argument(
@@ -553,6 +598,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--six-month-review",
         action="store_true",
         help="Generate a read-only six-month fixed-tip/minmax review package.",
+    )
+    operator_mode.add_argument(
+        "--run-scheduler-request",
+        action="store_true",
+        help="Execute one reviewed read-only scheduler request under its whole-workflow lock.",
+    )
+    operator_parser.add_argument(
+        "--scheduler-request",
+        help="Path to the reviewed scheduler request artifact for --run-scheduler-request.",
+    )
+    operator_parser.add_argument(
+        "--scheduler-request-sha256",
+        help=(
+            "Trusted SHA-256 of the reviewed scheduler execution contract for "
+            "--run-scheduler-request."
+        ),
     )
     operator_parser.add_argument(
         "--evidence-manifest",
@@ -871,6 +932,164 @@ def write_text_file(path: str | Path, text: str) -> Path:
     return output_path
 
 
+def write_new_private_text_file(path: str | Path, text: str) -> Path:
+    output_path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    file_descriptor = os.open(output_path, flags, 0o600)
+    try:
+        os.fchmod(file_descriptor, 0o600)
+        info = os.fstat(file_descriptor)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            raise OSError("unsafe private output file")
+        with os.fdopen(file_descriptor, "w", encoding="utf-8") as stream:
+            file_descriptor = -1
+            stream.write(text)
+    except BaseException:
+        if file_descriptor >= 0:
+            os.close(file_descriptor)
+        try:
+            output_path.unlink()
+        except OSError:
+            pass
+        raise
+    return output_path
+
+
+def validate_new_private_output_paths(paths: list[str | Path]) -> list[Path]:
+    """Reject collisions before any live provider request; creation still uses O_EXCL."""
+    prepared: list[Path] = []
+    for path in paths:
+        output_path = Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+        if output_path in prepared:
+            raise OSError("duplicate private output path")
+        try:
+            os.lstat(output_path)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError("private output already exists")
+        prepared.append(output_path)
+    return prepared
+
+
+def write_new_private_text_files(
+    pending: list[tuple[str | Path, str]],
+) -> list[Path]:
+    """Create a set of private outputs atomically from the caller's perspective."""
+    prepared = validate_new_private_output_paths([path for path, _text in pending])
+    for output_path in prepared:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    created: list[Path] = []
+    try:
+        for output_path, (_path, text) in zip(prepared, pending, strict=True):
+            created.append(write_new_private_text_file(output_path, text))
+    except BaseException as exc:
+        cleanup_failed = False
+        for output_path in reversed(created):
+            try:
+                output_path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                cleanup_failed = True
+        if cleanup_failed:
+            raise OSError("failed to roll back partial private outputs") from exc
+        raise
+    return created
+
+
+def recurring_run_roots(
+    *, run_root: str | Path | None, archive_root: str | Path | None
+) -> tuple[Path, Path] | None:
+    """Validate an optional same-parent recurring-run rotation configuration."""
+    if not run_root and not archive_root:
+        return None
+    if not run_root or not archive_root:
+        raise OSError("recurring run root and archive root must be supplied together")
+    current = Path(os.path.abspath(os.fspath(Path(run_root).expanduser())))
+    archive = Path(os.path.abspath(os.fspath(Path(archive_root).expanduser())))
+    if current == archive or current.parent != archive.parent:
+        raise OSError("recurring run root and archive root must be distinct siblings")
+    return current, archive
+
+
+def prepare_recurring_run_root(
+    run_root: str | Path,
+    archive_root: str | Path,
+    *,
+    invocation_id: str | None = None,
+) -> Path | None:
+    """Create a fresh private run root, preserving an earlier run by atomic rename."""
+    roots = recurring_run_roots(run_root=run_root, archive_root=archive_root)
+    if roots is None:  # pragma: no cover - guarded by required arguments
+        raise OSError("recurring run roots are required")
+    current, archive = roots
+
+    def require_private_directory(path: Path, label: str) -> None:
+        info = os.lstat(path)
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & 0o077
+        ):
+            raise OSError(f"unsafe {label}")
+
+    try:
+        os.lstat(current)
+    except FileNotFoundError:
+        current.mkdir(parents=True, mode=0o700, exist_ok=False)
+        require_private_directory(current, "recurring run root")
+        return None
+    require_private_directory(current, "recurring run root")
+
+    try:
+        os.lstat(archive)
+    except FileNotFoundError:
+        archive.mkdir(parents=True, mode=0o700, exist_ok=False)
+    require_private_directory(archive, "recurring run archive root")
+
+    archive_id = invocation_id or (
+        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        + "-"
+        + uuid.uuid4().hex
+    )
+    if (
+        not archive_id
+        or len(archive_id) > 128
+        or any(
+            character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+            for character in archive_id
+        )
+    ):
+        raise OSError("invalid recurring run invocation id")
+    destination = archive / archive_id
+    try:
+        os.lstat(destination)
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError("recurring run archive destination already exists")
+
+    os.rename(current, destination)
+    try:
+        current.mkdir(mode=0o700, exist_ok=False)
+        require_private_directory(current, "recurring run root")
+    except BaseException as exc:
+        try:
+            os.rename(destination, current)
+        except OSError:
+            raise OSError("failed to restore recurring run root after rotation") from exc
+        raise
+    return destination
+
+
 def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     try:
         bundle = load_local_evidence_bundle(
@@ -962,19 +1181,19 @@ def run_analyze_from_manifest(args: argparse.Namespace, stdout: TextIO, stderr: 
     return 2
 
 
-def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+def run_snapshot_from_nowistay_input(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     missing = []
     if not args.listing:
         missing.append("--listing")
     if not args.observed_at:
         missing.append("--observed-at")
     if missing:
-        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-export\n")
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-input\n")
         return 2
 
     try:
-        result = normalize_nowistay_export_file(
-            args.nowistay_export,
+        result = normalize_nowistay_input_file(
+            args.nowistay_input,
             listing_id=args.listing,
             property_id=args.property_id,
             observed_at=args.observed_at,
@@ -986,7 +1205,7 @@ def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, 
         return 2
 
     if not result.ok:
-        stderr.write("ratelette snapshot: Nowistay export normalization failed\n")
+        stderr.write("ratelette snapshot: Nowistay input normalization failed\n")
         for error in result.errors:
             stderr.write(f"  row {error.index}: {error.message}\n")
         return 2
@@ -1016,14 +1235,181 @@ def run_snapshot_from_nowistay_export(args: argparse.Namespace, stdout: TextIO, 
     return 0
 
 
+def run_snapshot_from_nowistay_live(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    missing = []
+    if not args.listing:
+        missing.append("--listing")
+    if not args.property_id:
+        missing.append("--property-id")
+    if not args.start_date:
+        missing.append("--start-date")
+    if not args.end_date:
+        missing.append("--end-date")
+    if missing:
+        stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --nowistay-live\n")
+        return 2
+
+    try:
+        validate_new_private_output_paths([
+            path for path in (args.output_current_prices, args.output_state) if path
+        ])
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
+        return 2
+
+    client_id = resolve_private_value(
+        label="Nowistay client ID",
+        env_name=(args.nowistay_client_id_env or "").strip(),
+        file_path=(args.nowistay_client_id_file or "").strip(),
+        stderr=stderr,
+    )
+    client_secret = resolve_private_value(
+        label="Nowistay client secret",
+        env_name=(args.nowistay_client_secret_env or "").strip(),
+        file_path=(args.nowistay_client_secret_file or "").strip(),
+        stderr=stderr,
+    )
+    if client_id is None or client_secret is None:
+        return 2
+
+    try:
+        property_id = int(args.property_id)
+        client = NowistayClient(
+            NowistayCredentials(client_id=client_id, client_secret=client_secret),
+            allowed_property_ids={property_id},
+        )
+        result = fetch_nowistay_live_refresh(
+            client,
+            property_id=str(args.property_id),
+            listing_id=args.listing,
+            start=args.start_date,
+            end=args.end_date,
+            default_currency=args.currency,
+            evidence_ref=args.evidence_ref or "nowistay-public-rest:calendar",
+        )
+    except (NowistayError, ValueError, TypeError) as exc:
+        stderr.write(f"ratelette snapshot: {exc}\n")
+        return 2
+
+    if not result.ok:
+        stderr.write("ratelette snapshot: Nowistay REST snapshot normalization failed\n")
+        for error in result.current_state.errors:
+            stderr.write(f"  row {error.index}: {error.message}\n")
+        return 2
+
+    state_payload = result.current_state.as_dict()
+    state_payload.update(
+        {
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "provider_contract": result.as_dict(include_snapshot=False)["provider_contract"],
+            "receipts": result.receipts,
+        }
+    )
+    outputs: dict[str, str | None] = {"current_prices": None, "state": None}
+    pending_outputs: list[tuple[str, str | Path, str]] = []
+    if args.output_current_prices:
+        pending_outputs.append(
+            (
+                "current_prices",
+                args.output_current_prices,
+                render_current_prices_csv(result.current_state.current_prices),
+            )
+        )
+    if args.output_state:
+        pending_outputs.append(
+            (
+                "state",
+                args.output_state,
+                json.dumps(state_payload, indent=2, sort_keys=True) + "\n",
+            )
+        )
+    try:
+        written_outputs = write_new_private_text_files(
+            [(path, text) for _key, path, text in pending_outputs]
+        )
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
+        return 2
+    for (key, _path, _text), output_path in zip(
+        pending_outputs, written_outputs, strict=True
+    ):
+        outputs[key] = str(output_path)
+
+    payload = result.current_state.as_dict()
+    payload.update(
+        {
+            "mode": "read-only",
+            "writes_enabled": False,
+            "provider_writes_enabled": False,
+            "provider_contract": result.as_dict(include_snapshot=False)["provider_contract"],
+            "receipts": result.receipts,
+            "outputs": outputs,
+        }
+    )
+    write_json(payload, stdout) if args.format == "json" else write_nowistay_snapshot_text(payload, stdout)
+    return 0
+
+
+def read_private_value_file(path: str | Path, *, max_bytes: int = 16_384) -> str:
+    """Read one owner-private regular file without following its final symlink."""
+    file_path = Path(path).expanduser()
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    descriptor = os.open(file_path, flags)
+    try:
+        before = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid()
+            or before.st_nlink != 1
+            or before.st_mode & 0o077
+            or before.st_size > max_bytes
+        ):
+            raise OSError("unsafe private credential file")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(max_bytes + 1)
+        after = os.fstat(descriptor)
+        if (
+            len(raw) > max_bytes
+            or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+            != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+        ):
+            raise OSError("unstable private credential file")
+    finally:
+        os.close(descriptor)
+    return raw.decode("utf-8", errors="strict").strip()
+
+
+def resolve_private_value(
+    *, label: str, env_name: str, file_path: str, stderr: TextIO
+) -> str | None:
+    if not env_name:
+        stderr.write(f"ratelette snapshot: {label} environment variable name is required\n")
+        return None
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    if file_path:
+        try:
+            value = read_private_value_file(file_path)
+        except (OSError, UnicodeError):
+            stderr.write(f"ratelette snapshot: could not read private {label} file\n")
+            return None
+        if value:
+            return value
+        stderr.write(f"ratelette snapshot: private {label} file is empty\n")
+        return None
+    stderr.write(f"ratelette snapshot: missing {label} env var: {env_name}\n")
+    return None
+
+
 def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     missing = []
     if not args.listing:
         missing.append("--listing")
     if not args.pms:
         missing.append("--pms")
-    if not args.observed_at:
-        missing.append("--observed-at")
     if missing:
         stderr.write(f"ratelette snapshot: {', '.join(missing)} required with --pricelabs-live\n")
         return 2
@@ -1031,6 +1417,23 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
     api_key_env = (args.pricelabs_api_key_env or "").strip()
     if not api_key_env:
         stderr.write("ratelette snapshot: --pricelabs-api-key-env must name an environment variable\n")
+        return 2
+    try:
+        rotation_roots = recurring_run_roots(
+            run_root=args.recurring_run_root,
+            archive_root=args.recurring_run_archive_root,
+        )
+        if rotation_roots is not None:
+            run_root, _archive_root = rotation_roots
+            output_paths = [
+                Path(os.path.abspath(os.fspath(Path(path).expanduser())))
+                for path in (args.output_current_prices, args.output_state)
+                if path
+            ]
+            if len(output_paths) != 2 or any(path.parent != run_root for path in output_paths):
+                raise OSError("recurring PriceLabs outputs must be direct children of the run root")
+    except OSError as exc:
+        stderr.write(f"ratelette snapshot: invalid recurring run rotation: {exc}\n")
         return 2
     credential = resolve_pricelabs_snapshot_credential(args, api_key_env, stderr)
     if credential is None:
@@ -1046,7 +1449,7 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
             pms=args.pms,
             listing_id=args.listing,
             property_id=args.property_id,
-            observed_at=args.observed_at,
+            observed_at=args.observed_at or datetime.now(timezone.utc).isoformat(),
             default_currency=args.currency,
             evidence_ref=args.evidence_ref or "pricelabs-live-snapshot",
             reason=args.reason,
@@ -1062,19 +1465,30 @@ def run_snapshot_from_pricelabs_live(args: argparse.Namespace, stdout: TextIO, s
             stderr.write(f"  row {error.index}: {error.message}\n")
         return 2
 
+    if rotation_roots is not None:
+        try:
+            prepare_recurring_run_root(*rotation_roots)
+        except OSError as exc:
+            stderr.write(f"ratelette snapshot: failed to rotate recurring run outputs: {exc}\n")
+            return 2
+
     outputs: dict[str, str | None] = {"current_prices": None, "state": None}
     try:
-        if args.output_current_prices:
-            outputs["current_prices"] = str(
-                write_text_file(args.output_current_prices, render_current_prices_csv(result.current_prices))
-            )
-        if args.output_state:
-            outputs["state"] = str(
-                write_text_file(
-                    args.output_state,
-                    json.dumps(result.as_dict(include_snapshot=True), indent=2, sort_keys=True) + "\n",
+        current_prices_text = render_current_prices_csv(result.current_prices)
+        state_text = json.dumps(result.as_dict(include_snapshot=True), indent=2, sort_keys=True) + "\n"
+        if rotation_roots is not None:
+            written = write_new_private_text_files([
+                (args.output_current_prices, current_prices_text),
+                (args.output_state, state_text),
+            ])
+            outputs["current_prices"], outputs["state"] = map(str, written)
+        else:
+            if args.output_current_prices:
+                outputs["current_prices"] = str(
+                    write_text_file(args.output_current_prices, current_prices_text)
                 )
-            )
+            if args.output_state:
+                outputs["state"] = str(write_text_file(args.output_state, state_text))
     except OSError as exc:
         stderr.write(f"ratelette snapshot: failed to write output: {exc}\n")
         return 2
@@ -1396,6 +1810,36 @@ def run_daily_workflow(args: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 
 def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    if args.run_scheduler_request:
+        missing = []
+        if not args.scheduler_request:
+            missing.append("--scheduler-request")
+        if not args.scheduler_request_sha256:
+            missing.append("--scheduler-request-sha256")
+        if missing:
+            stderr.write(
+                "ratelette operator: "
+                + " required; ".join(missing)
+                + " required with --run-scheduler-request\n"
+            )
+            return 2
+        try:
+            payload = execute_scheduler_request_artifact(
+                args.scheduler_request,
+                expected_execution_sha256=args.scheduler_request_sha256,
+            )
+        except (OSError, SchedulerExecutionError) as exc:
+            stderr.write(f"ratelette operator: scheduler request blocked: {exc}\n")
+            return 2
+        if args.format == "json":
+            write_json(payload, stdout)
+        else:
+            stdout.write(
+                "Ratelette scheduler execution\n"
+                f"Status: {payload['status']}\n"
+                "Provider writes enabled: no\n"
+            )
+        return 0
     if args.six_month_review:
         missing = []
         for attr, option in [
@@ -1699,17 +2143,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "snapshot":
         snapshot_modes = [
-            bool(args.nowistay_export),
+            bool(args.nowistay_input),
+            bool(args.nowistay_live),
             bool(args.pricelabs_live),
             bool(args.airbnb_capture_workflow),
         ]
         if sum(snapshot_modes) > 1:
             sys.stderr.write(
-                "ratelette snapshot: choose only one provider input: --nowistay-export, --pricelabs-live, or --airbnb-capture-workflow\n"
+                "ratelette snapshot: choose only one provider input: --nowistay-input, --nowistay-live, --pricelabs-live, or --airbnb-capture-workflow\n"
             )
             return 2
-        if args.nowistay_export:
-            return run_snapshot_from_nowistay_export(args, sys.stdout, sys.stderr)
+        if args.nowistay_input:
+            return run_snapshot_from_nowistay_input(args, sys.stdout, sys.stderr)
+        if args.nowistay_live:
+            return run_snapshot_from_nowistay_live(args, sys.stdout, sys.stderr)
         if args.pricelabs_live:
             return run_snapshot_from_pricelabs_live(args, sys.stdout, sys.stderr)
         if args.airbnb_capture_workflow:
