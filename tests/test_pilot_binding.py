@@ -225,6 +225,61 @@ class PilotBindingTests(unittest.TestCase):
             ["before-price-basis-mismatch"],
         )
 
+        binding_gate = replace(
+            self.gate,
+            execution_id="synthetic-legacy-binding-adapter",
+        )
+        binding_journal = PilotExecutionJournal(
+            Path(self.tmp.name) / "legacy-binding-journal"
+        )
+        with patch(
+            "ratelette.pilot_journal._now",
+            side_effect=(
+                "2026-09-28T00:00:20+00:00",
+                "2026-09-28T00:00:30+00:00",
+                "2026-09-28T00:00:40+00:00",
+            ),
+        ):
+            binding_handle = binding_journal.reserve(
+                batch=self.batch,
+                gate=binding_gate,
+                approved_plan=self.plan,
+                approval_entry=self.entry,
+            )
+            binding_journal.start_dispatch(binding_handle)
+            binding_journal.record_receipt(
+                binding_handle,
+                outcome="accepted",
+                http_status=200,
+            )
+        binding_archive = PilotEvidenceArchive(
+            Path(self.tmp.name) / "legacy-binding-archive"
+        )
+        with patch(
+            "ratelette.pilot_verification._verification_now",
+            return_value=datetime.fromisoformat("2026-09-28T00:01:10+00:00"),
+        ):
+            binding_evidence = archive_collected_pilot_pair(
+                archive=binding_archive,
+                journal=binding_journal,
+                handle=binding_handle,
+                approved_plan=self.plan,
+                before=CollectedPilotEvidence(_canonical(packets["before"])),
+                after=CollectedPilotEvidence(_canonical(packets["after"])),
+            )
+        binding_record = binding_archive.inspect(
+            journal=binding_journal,
+            handle=binding_evidence,
+        )
+        self.assertEqual(
+            binding_record["collection_records"]["before"]["schema_version"],
+            LEGACY_SCHEMA,
+        )
+        self.assertEqual(
+            binding_record["collection_records"]["after"]["schema_version"],
+            LEGACY_SCHEMA,
+        )
+
     def test_archive_and_recovery_use_explicit_legacy_sources_without_collection_metadata(self):
         fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
         fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
@@ -284,6 +339,28 @@ class PilotBindingTests(unittest.TestCase):
         self.assertEqual(
             stored["verification"]["blocking_codes"],
             ["before-price-basis-mismatch"],
+        )
+
+    def test_binding_derives_nowistay_source_for_each_collection_schema(self):
+        self.seal()
+        fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        evidence = archive_collected_pilot_pair(
+            archive=self.archive,
+            journal=self.journal,
+            handle=self.handle,
+            approved_plan=self.plan,
+            before=CollectedPilotEvidence(_canonical(fixture["before"]["packet"])),
+            after=self.after,
+        )
+        stored = self.archive.inspect(journal=self.journal, handle=evidence)
+        self.assertEqual(
+            stored["collection_records"]["before"]["schema_version"],
+            LEGACY_SCHEMA,
+        )
+        self.assertEqual(
+            stored["collection_records"]["after"]["schema_version"],
+            self.after.as_dict()["schema_version"],
         )
 
     def test_archive_refuses_collection_provenance_not_bound_to_saved_bodies(self):

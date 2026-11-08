@@ -11,7 +11,11 @@ from typing import Any
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_archive import PilotEvidenceArchive, PilotEvidenceHandle
 from ratelette.pilot_collection import (
-    CollectedPilotEvidence, SCHEMA as COLLECTION_SCHEMA, _canonical, _digest,
+    CollectedPilotEvidence,
+    LEGACY_SCHEMA as LEGACY_COLLECTION_SCHEMA,
+    SCHEMA as COLLECTION_SCHEMA,
+    _canonical,
+    _digest,
 )
 from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal, PilotJournalError
 
@@ -79,7 +83,10 @@ def _packet(
             raise ValueError()
         data = value.as_dict()
         if (not isinstance(data, dict) or set(data) != _PACKET_KEYS
-            or data["schema_version"] != COLLECTION_SCHEMA or data["mode"] != "read-only"
+            or data["schema_version"] not in {
+                LEGACY_COLLECTION_SCHEMA, COLLECTION_SCHEMA,
+            }
+            or data["mode"] != "read-only"
             or data["phase"] != phase or data["scope"] != expected_scope
             or any(data[key] is not False for key in _FALSE_FLAGS)
             or hashlib.sha256(_canonical(data)).hexdigest() != value.record_hash):
@@ -170,7 +177,11 @@ def archive_collected_pilot_pair(
             "after": _collection_record(after_data, after.record_hash),
         },
         nowistay_sources={
-            "before": "nowistay-public-rest",
-            "after": "nowistay-public-rest",
+            phase: (
+                "nowistay-readonly"
+                if data["schema_version"] == LEGACY_COLLECTION_SCHEMA
+                else "nowistay-public-rest"
+            )
+            for phase, data in (("before", before_data), ("after", after_data))
         },
     )
