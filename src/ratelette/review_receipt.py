@@ -175,8 +175,8 @@ def _check_package(files, scope, window, days, currency, generated):
                 band, listing_id=scope["listing_id"], default_currency=currency,
                 evidence_ref=band["evidence_ref"],
             ))
-        tip = row["airbnb_tip"]
-        if tip is not None:
+        evidence = [row["airbnb_tip"]] if row["airbnb_tip"] is not None else row.get("conflicting_tips", [])
+        for tip in evidence:
             _require(tip["currency"] in (None, currency))
             tips.append(AirbnbTipState(
                 stay_date=date.fromisoformat(tip["stay_date"]),

@@ -1864,7 +1864,7 @@ def run_operator(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> in
             )
             airbnb_tips = []
             for tips_path in args.airbnb_tips:
-                airbnb_tips.extend(load_airbnb_tips_file(tips_path))
+                airbnb_tips.extend(load_airbnb_tips_file(tips_path, listing_id=args.listing))
             review = build_six_month_review(
                 listing_id=args.listing,
                 property_id=args.property_id,

@@ -60,6 +60,37 @@ class ReviewCurrencyTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "conflicting review currencies"):
                     self.review(prices=prices)
 
+    def test_normalized_price_wrappers_preserve_row_and_parent_scope(self):
+        daily = {"date": self.day.isoformat(), "price": 110}
+
+        def review_wrapped(wrapper, entry):
+            prices = normalize_pricelabs_snapshot(
+                {"listing_detail": {"id": "demo", "currency": "EUR"},
+                 "listing_prices": {wrapper: [entry]}},
+                listing_id="demo", property_id="987654", pms="channex",
+                observed_at="2030-04-09T12:00:00Z", default_currency="EUR",
+            ).as_dict()
+            return self.review(prices=prices)
+
+        for wrapper in ("data", "results"):
+            for entry in (
+                {**daily, "listing_id": "other"},
+                {**daily, "currency": "USD"},
+                {**daily, "currency": "EUR", "currency_code": "USD"},
+                {"listing_id": "other", "prices": [daily]},
+                {"property_id": "other", "prices": [daily]},
+                {"currency": "USD", "prices": [daily]},
+            ):
+                with self.subTest(wrapper=wrapper, entry=entry), self.assertRaises(ValueError):
+                    review_wrapped(wrapper, entry)
+            with self.subTest(wrapper=wrapper, compatible=True):
+                review = review_wrapped(wrapper, {
+                    "property_id": "987654", "currency": "eur",
+                    "prices": [{**daily, "listing_id": "demo", "currency": "EUR"}],
+                })
+                self.assertEqual(review.items[0].action, ACTION_MINMAX_ONLY_CANDIDATE)
+                self.assertEqual(len(review.approval_package()["candidates"]), 1)
+
     def test_listing_and_price_group_currency_must_be_unambiguous(self):
         for snapshot in (
             {"listing_detail": {"listings": []}},

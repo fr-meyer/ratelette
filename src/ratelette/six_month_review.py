@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from ratelette.evidence.airbnb import parse_price_tip_csv, parse_price_tip_json
 from ratelette.nowistay_refresh import availability_from_mapping, availability_from_status
+from ratelette.pricelabs_refresh import price_evidence_nodes
 from ratelette.ranges import parse_date, parse_datetime, parse_money
 
 
@@ -156,6 +157,7 @@ class SixMonthReviewItem:
     proposed_price: Decimal | None = None
     proposed_min_price: Decimal | None = None
     proposed_max_price: Decimal | None = None
+    conflicting_tips: tuple[AirbnbTipState, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -172,6 +174,7 @@ class SixMonthReviewItem:
             "nowistay": self.nowistay.as_dict() if self.nowistay else None,
             "local_range": self.local_range.as_dict() if self.local_range else None,
             "airbnb_tip": self.airbnb_tip.as_dict() if self.airbnb_tip else None,
+            **({"conflicting_tips": [tip.as_dict() for tip in self.conflicting_tips]} if self.conflicting_tips else {}),
         }
 
 
@@ -271,7 +274,8 @@ def _pricelabs_evidence(value: Any) -> Iterable[dict[str, Any]]:
             yield from _pricelabs_evidence(item)
     elif isinstance(value, dict):
         yield value
-        for key in ("listing", "listing_detail", "listings", "listing_prices", "prices",
+        yield from price_evidence_nodes(value.get("listing_prices"))
+        for key in ("listing", "listing_detail", "listings", "prices",
                     "calendar", "calendar_data", "days", "dates", "date_prices",
                     "overrides", "items", "data"):
             if key in value:
@@ -357,7 +361,7 @@ def build_six_month_review(
                 and 0 <= item.local_min <= item.target <= item.local_max):
             raise ValueError("invalid local range")
         ranges_by_date[item.stay_date] = item
-    tips_by_date = select_latest_airbnb_tips(airbnb_tips)
+    tips_by_date, conflicts = _select_review_tips(airbnb_tips)
     pricelabs_by_date = merge_pricelabs_state(pricelabs_state)
     nowistay_by_date = load_nowistay_index(nowistay_state)
 
@@ -369,6 +373,7 @@ def build_six_month_review(
             nowistay=nowistay_by_date.get(stay_date),
             local_range=ranges_by_date.get(stay_date),
             airbnb_tip=tips_by_date.get(stay_date),
+            conflicting_tips=conflicts.get(stay_date, ()),
         )
         for stay_date in iter_dates(start, end)
     ]
@@ -419,8 +424,15 @@ def classify_review_date(
     nowistay: NowistayDateState | None,
     local_range: LocalRangeState | None,
     airbnb_tip: AirbnbTipState | None,
+    conflicting_tips: tuple[AirbnbTipState, ...] = (),
 ) -> SixMonthReviewItem:
     flags: list[str] = []
+    if conflicting_tips:
+        return SixMonthReviewItem(
+            listing_id=listing_id, stay_date=stay_date, action=ACTION_HOLD, write_shape=None,
+            flags=["conflicting-airbnb-tips"], reason="conflicting-airbnb-tips", pricelabs=pricelabs,
+            nowistay=nowistay, local_range=local_range, airbnb_tip=None, conflicting_tips=conflicting_tips,
+        )
     if pricelabs is None:
         return held_item(
             listing_id,
@@ -612,6 +624,8 @@ def held_item(
 
 def validate_approval_candidates(candidates: list[SixMonthReviewItem]) -> None:
     for item in candidates:
+        if item.conflicting_tips:
+            raise ApprovalPackageValidationError("approval package blocked: conflicting Airbnb tips")
         if not _currencies_agree(item.pricelabs, item.nowistay, item.local_range, item.airbnb_tip):
             raise ApprovalPackageValidationError("approval package blocked: incompatible currency")
     minmax_candidates = [item for item in candidates if item.action == ACTION_MINMAX_ONLY_CANDIDATE]
@@ -664,6 +678,8 @@ def load_local_ranges_file(path: str | Path, *, listing_id: str, default_currenc
     text = source.read_text(encoding="utf-8")
     if source.suffix.lower() == ".json":
         payload = json.loads(text)
+        if isinstance(payload, dict) and payload.get("listing_id") not in (None, listing_id):
+            raise ValueError("local range listing mismatch")
         rows = payload.get("ranges") if isinstance(payload, dict) else payload
         if not isinstance(rows, list):
             raise ValueError("range JSON must be a list or contain ranges")
@@ -726,10 +742,11 @@ def local_range_from_mapping(
     )
 
 
-def load_airbnb_tips_file(path: str | Path) -> list[AirbnbTipState]:
+def load_airbnb_tips_file(path: str | Path, *, listing_id: str | None = None) -> list[AirbnbTipState]:
     source = Path(path).expanduser().resolve()
     text = source.read_text(encoding="utf-8")
-    evidence = parse_price_tip_json(text) if source.suffix.lower() == ".json" else parse_price_tip_csv(text)
+    parse = parse_price_tip_json if source.suffix.lower() == ".json" else parse_price_tip_csv
+    evidence = parse(text, listing_id=listing_id)
     tips = []
     for item in evidence:
         if item.price_tip is None:
@@ -746,23 +763,24 @@ def load_airbnb_tips_file(path: str | Path) -> list[AirbnbTipState]:
     return tips
 
 
-def select_latest_airbnb_tips(airbnb_tips: Iterable[AirbnbTipState]) -> dict[date, AirbnbTipState]:
-    by_date: dict[date, AirbnbTipState] = {}
+def _select_review_tips(airbnb_tips: Iterable[AirbnbTipState]):
+    grouped: dict[date, list[AirbnbTipState]] = {}
     for tip in airbnb_tips:
-        current = by_date.get(tip.stay_date)
-        if current is None or airbnb_tip_is_newer(tip, current):
-            by_date[tip.stay_date] = tip
-    return by_date
-
-
-def airbnb_tip_is_newer(candidate: AirbnbTipState, current: AirbnbTipState) -> bool:
-    if candidate.captured_at is not None and current.captured_at is not None:
-        if candidate.captured_at != current.captured_at:
-            return candidate.captured_at > current.captured_at
-        return True
-    # Mixed or absent timestamps are not comparable. Preserve the file's
-    # chronological override contract by letting the later row win.
-    return True
+        grouped.setdefault(tip.stay_date, []).append(tip)
+    selected, conflicts = {}, {}
+    for day, tips in grouped.items():
+        # A trailing undated row is a documented legacy file override. Otherwise
+        # compare all dated captures, including offsets representing the same instant.
+        if tips[-1].captured_at is None:
+            selected[day] = tips[-1]
+            continue
+        latest = max(t.captured_at for t in tips if t.captured_at is not None)
+        tied = [t for t in tips if t.captured_at == latest]
+        if len({(t.price_tip, (t.currency or "").upper(), t.evidence_ref) for t in tied}) > 1:
+            conflicts[day] = tuple(tied)
+        else:
+            selected[day] = tied[0]
+    return selected, conflicts
 
 
 def _review_date(row: dict[str, Any]) -> date:
@@ -955,6 +973,7 @@ ACTION_LABELS = {
 }
 
 REASON_LABELS = {
+    "conflicting-airbnb-tips": "Conflicting Airbnb tips at the latest capture time",
     "closed-or-booked": "Closed/booked date",
     "closed-or-booked-date-reviewed-held": "Closed/booked date",
     "existing-fixed-final-price-hold-airbnb-tip-provenance": "Existing fixed price, awaiting Airbnb-tip provenance",

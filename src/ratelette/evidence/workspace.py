@@ -209,7 +209,7 @@ def load_local_evidence_bundle(
     manifest = load_evidence_workspace_manifest(manifest_path)
     ranges = load_price_ranges(manifest.ranges)
     current_prices = load_current_prices(manifest.current_prices)
-    airbnb_tips = load_airbnb_tips(manifest.airbnb_tips)
+    airbnb_tips = load_airbnb_tips(manifest.airbnb_tips, listing_id=manifest.listing_id)
     booking_history = load_booking_history(manifest.booking_history)
     return LocalEvidenceBundle(
         manifest=manifest,
@@ -263,12 +263,13 @@ def load_current_prices(paths: Iterable[Path]) -> list[CurrentPrice]:
     return prices
 
 
-def load_airbnb_tips(paths: Iterable[Path]) -> list[AirbnbPriceTipEvidence]:
+def load_airbnb_tips(paths: Iterable[Path], *, listing_id: str | None = None) -> list[AirbnbPriceTipEvidence]:
     tips: list[AirbnbPriceTipEvidence] = []
     for path in paths:
         text = read_text_file(path)
         try:
-            loaded = parse_price_tip_json(text) if path.suffix.lower() == ".json" else parse_price_tip_csv(text)
+            parse = parse_price_tip_json if path.suffix.lower() == ".json" else parse_price_tip_csv
+            loaded = parse(text, listing_id=listing_id)
         except ValueError as exc:
             raise EvidenceWorkspaceError(f"{path}: {exc}") from exc
         tips.extend(loaded)

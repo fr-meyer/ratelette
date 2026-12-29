@@ -43,6 +43,12 @@ incompatible currencies. It never converts amounts. A nonzero override in
 `price`, `final_price` or `listing_price` precludes a min/max-only proposal,
 even when the override omits its price type.
 
+The review checks listing and currency labels in nested PriceLabs price
+groups, including custom response wrappers. Conflicting Airbnb tips at the
+latest capture time put that date on hold. The report retains both sources
+and excludes the date from the proposal. A trailing undated tip retains
+the legacy file-order override behavior.
+
 Check the reviewed source with offline tests and static, architecture and shell
 checks first. Obtain separate permission for any live read. The runner performs
 a one-date provider canary, a PriceLabs read-only snapshot, a Nowistay public

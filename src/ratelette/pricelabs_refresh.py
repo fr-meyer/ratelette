@@ -170,6 +170,7 @@ def normalize_pricelabs_snapshot(
         raise ValueError("pms is required")
     observed = parse_datetime(observed_at, "observed_at")
     currency = normalize_currency(default_currency)
+    _validate_price_context(snapshot.get("listing_prices"), listing_id, property_id, pms, currency)
     rows = list(iter_price_rows(snapshot.get("listing_prices")))
     items: list[PriceLabsStateItem] = []
     current_prices: list[CurrentPrice] = []
@@ -222,6 +223,45 @@ def normalize_pricelabs_snapshot(
         errors=errors,
         asserted_operations=asserted_operations or [],
     )
+
+
+def price_evidence_nodes(payload: Any) -> Iterable[dict[str, Any]]:
+    """Include parent groups and fallback wrappers accepted by iter_price_rows."""
+    if isinstance(payload, dict):
+        yield payload
+        for value in payload.values():
+            yield from price_evidence_nodes(value)
+    elif isinstance(payload, list):
+        for item in payload:
+            yield from price_evidence_nodes(item)
+
+
+def _validate_price_context(payload, listing_id, property_id, pms, default_currency):
+    # Normalized rows inherit the request identity and can be exported without
+    # the source snapshot. Refuse conflicting labels before that information is lost.
+    expected = {"id": listing_id, "listing_id": listing_id, "listingId": listing_id,
+                "property_id": property_id, "propertyId": property_id, "pms": pms}
+    codes = set()
+    for node in price_evidence_nodes(payload):
+        for field, target in expected.items():
+            if field not in node or target is None:
+                continue
+            value = node[field]
+            if type(value) is int and field != "pms":
+                value = str(value)
+            if value != target:
+                raise ValueError(f"PriceLabs snapshot scope mismatch: {field}")
+        for key in CURRENCY_KEYS:
+            if node.get(key) not in (None, ""):
+                codes.add(normalize_currency(node[key]))
+        if has_price_row_shape(node):
+            if not first_present(node, CURRENCY_KEYS):
+                codes.add(default_currency)
+            dates = [node[key] for key in DATE_KEYS if node.get(key) not in (None, "")]
+            if len(dates) > 1 and len({parse_date(day, "date") for day in dates}) != 1:
+                raise ValueError("conflicting PriceLabs stay dates")
+    if len(codes) > 1:
+        raise ValueError("conflicting review currencies")
 
 
 def iter_price_rows(payload: Any) -> Iterable[dict[str, Any]]:

@@ -328,6 +328,48 @@ class SixMonthReviewTests(unittest.TestCase):
         self.assertEqual(approval["summary"]["minmax_only_candidates"], 0)
         self.assertEqual(approval["summary"]["clean_minmax_only_candidates"], 0)
 
+    def test_conflicting_latest_tips_hold_the_date_in_either_order_before_export(self):
+        first = "2026-07-11,115,EUR,2026-07-10T12:00:00Z,shot#1"
+        second = "2026-07-11,145,EUR,2026-07-10T14:00:00+02:00,shot#2"
+        newer = "2026-07-11,130,EUR,2026-07-10T12:01:00Z,shot#3"
+        with self.tmpdir() as tmp:
+            def review(*rows):
+                path = tmp / "tips.csv"
+                path.write_text("date,price_tip,currency,captured_at,screenshot_ref\n" + "\n".join(rows))
+                return build_six_month_review(
+                    listing_id=LISTING_ID, property_id="demo-property",
+                    pricelabs_state=self.pricelabs_state(), nowistay_state=self.nowistay_state(),
+                    local_ranges=self.ranges(tmp), airbnb_tips=load_airbnb_tips_file(path),
+                    start_date="2026-07-11", end_date="2026-07-11",
+                )
+
+            for n, rows in enumerate(((first, second), (second, first))):
+                with self.subTest(rows=rows):
+                    result = review(*rows)
+                    item, = result.items
+                    self.assertEqual((item.action, item.reason), (ACTION_HOLD, "conflicting-airbnb-tips"))
+                    self.assertIsNone(item.proposed_price)
+                    self.assertEqual({t.price_tip for t in item.conflicting_tips}, {115, 145})
+                    output = tmp / f"conflict-{n}"
+                    write_six_month_review_package(output, result)
+                    self.assertEqual(json.loads((output / "approval-package.json").read_text())["candidates"], [])
+            self.assertEqual(review(first, first).items[0].proposed_price, Decimal(115))
+            self.assertEqual(review(first, newer, second).items[0].proposed_price, Decimal(130))
+
+    def test_tip_and_range_imports_reject_another_listing_before_discarding_scope(self):
+        with self.tmpdir() as tmp:
+            for name, text in (
+                ("tips.csv", "date,price_tip,currency,listing_id\n2026-07-11,115,EUR,other\n"),
+                ("tips.json", '{"listing_id":"other","price_tips":[]}'),
+                ("tips.json", '[{"listingId":"other","date":"2026-07-11","price_tip":115}]'),
+            ):
+                (tmp / name).write_text(text)
+                with self.subTest(text=text), self.assertRaisesRegex(ValueError, "listing mismatch"):
+                    load_airbnb_tips_file(tmp / name, listing_id=LISTING_ID)
+            (tmp / "bands.json").write_text('{"listing_id":"other","ranges":[]}')
+            with self.assertRaisesRegex(ValueError, "listing mismatch"):
+                load_local_ranges_file(tmp / "bands.json", listing_id=LISTING_ID)
+
     def test_later_undated_airbnb_tip_supersedes_timestamped_earlier_row(self):
         with self.tmpdir() as tmp:
             tips_path = tmp / "tips.csv"

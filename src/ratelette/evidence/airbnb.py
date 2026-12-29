@@ -25,7 +25,15 @@ class AirbnbPriceTipEvidence:
     note: str | None = None
 
 
-def parse_price_tip_csv(text: str) -> list[AirbnbPriceTipEvidence]:
+def _check_listing(row: dict[str, Any], listing_id: str | None) -> None:
+    if listing_id is None:
+        return
+    for key in ("listing_id", "listingId"):
+        if row.get(key) is not None and str(row[key]) != listing_id:
+            raise AirbnbEvidenceError("Airbnb tip listing mismatch")
+
+
+def parse_price_tip_csv(text: str, *, listing_id: str | None = None) -> list[AirbnbPriceTipEvidence]:
     reader = csv.DictReader(StringIO(text))
     if reader.fieldnames is None:
         raise AirbnbEvidenceError("CSV header is required")
@@ -37,16 +45,19 @@ def parse_price_tip_csv(text: str) -> list[AirbnbPriceTipEvidence]:
     for index, row in enumerate(reader, start=2):
         if not any((value or "").strip() for value in row.values()):
             continue
+        _check_listing(row, listing_id)
         evidence.append(parse_price_tip_row(row, line_number=index))
     return evidence
 
 
-def parse_price_tip_json(text: str) -> list[AirbnbPriceTipEvidence]:
+def parse_price_tip_json(text: str, *, listing_id: str | None = None) -> list[AirbnbPriceTipEvidence]:
     try:
         payload = json.loads(text)
     except json.JSONDecodeError as exc:
         raise AirbnbEvidenceError(f"invalid JSON: {exc.msg}") from exc
 
+    if isinstance(payload, dict):
+        _check_listing(payload, listing_id)
     rows = payload.get("price_tips") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise AirbnbEvidenceError("JSON payload must be a list or contain price_tips")
@@ -55,6 +66,7 @@ def parse_price_tip_json(text: str) -> list[AirbnbPriceTipEvidence]:
     for index, row in enumerate(rows, start=1):
         if not isinstance(row, dict):
             raise AirbnbEvidenceError(f"entry {index}: price-tip entry must be an object")
+        _check_listing(row, listing_id)
         evidence.append(parse_price_tip_mapping(row, entry_number=index))
     return evidence
 
