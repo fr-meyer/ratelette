@@ -271,6 +271,9 @@ class PilotBindingTests(unittest.TestCase):
             journal=binding_journal,
             handle=binding_evidence,
         )
+        self.assertEqual(binding_record["nowistay_sources"], {
+            "before": "nowistay-readonly", "after": "nowistay-readonly",
+        })
         self.assertEqual(
             binding_record["collection_records"]["before"]["schema_version"],
             LEGACY_SCHEMA,
@@ -354,6 +357,9 @@ class PilotBindingTests(unittest.TestCase):
             after=self.after,
         )
         stored = self.archive.inspect(journal=self.journal, handle=evidence)
+        self.assertEqual(stored["nowistay_sources"], {
+            "before": "nowistay-readonly", "after": "nowistay-public-rest",
+        })
         self.assertEqual(
             stored["collection_records"]["before"]["schema_version"],
             LEGACY_SCHEMA,
