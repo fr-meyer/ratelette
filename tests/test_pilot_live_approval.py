@@ -216,6 +216,17 @@ class PilotLiveApprovalTests(unittest.TestCase):
             self.consume(package=package, packet=packet,
                          message=replace(self.message, text=pilot_live_approval_command(packet)))
 
+    def test_past_stay_is_rejected_even_inside_a_fresh_window(self):
+        # Move both clocks and rebuild the packet so only the stay date is stale.
+        shifted = self.fixture.now + timedelta(days=60)
+        start = shifted + timedelta(minutes=1)
+        with patch("ratelette.pilot_decision_packet._utc_now", return_value=shifted):
+            packet = self.fixture.prepare(window_start=start, window_end=start + timedelta(minutes=4))
+        with patch("ratelette.pilot_live_approval._utc_now", return_value=start), \
+                self.assertRaisesRegex(PilotLiveApprovalError, "^approval-packet-blocked$"):
+            check_pilot_decision_binding(packet=packet, package=self.package,
+                                         reason="synthetic bounds", route=self.route)
+
     def test_closed_stay_remains_blocked_even_with_an_exact_owner_message(self):
         base = self.fixture.fixture
         batch = replace(base.batch, overrides=[replace(base.batch.overrides[0], date="2026-12-01")])
