@@ -163,7 +163,7 @@ def _check_states(files, scope, window, days, currency, generated, observed):
     })
 
 
-def _check_package(files, scope, window, days, currency, generated, run_dir):
+def _check_package(files, scope, window, days, currency, generated):
     review = files["review/six-month-review.json"]
     _require([row["stay_date"] for row in review["items"]] == days)
     ranges, tips = [], []
@@ -197,7 +197,7 @@ def _check_package(files, scope, window, days, currency, generated, run_dir):
     # by a report. A restored copy may be at a different absolute location.
     result = files["six-month-review-result.json"]
     root = Path(result["outputs"]["review_json"]).parent.parent
-    _require(root.is_absolute())
+    _require(root.is_absolute() and root.name and ".." not in root.parts)
     paths = {
         "review_json": str(root / "review/six-month-review.json"),
         "approval_package_json": str(root / "review/approval-package.json"),
@@ -210,14 +210,17 @@ def _check_package(files, scope, window, days, currency, generated, run_dir):
     }})
     summary = files["summary.json"]
     recorded = Path(summary["provider_canary_path"]).parent
-    # PriceLabs and the operator resolve parents. Nowistay retains the
-    # absolute spelling, which can differ on hosts where /tmp is an alias.
+    # PriceLabs and the operator resolve the original parent. The shell
+    # and Nowistay retain its alias, which may no longer exist on replay.
+    calendar_root = Path(files["nowistay-snapshot-result.json"]["outputs"]["state"]).parent
+    _require(calendar_root.is_absolute() and ".." not in calendar_root.parts)
+    _require(recorded.name == root.name == calendar_root.name and ".." not in recorded.parts)
     if recorded.is_absolute():
-        _require(recorded == root or (recorded == run_dir.absolute() and root == run_dir.resolve()))
+        _require(recorded == calendar_root)
     else:
-        _require(root.parts[-len(recorded.parts):] == recorded.parts)
+        _require(calendar_root.parts[-len(recorded.parts):] == recorded.parts)
     for name in ("pricelabs", "nowistay"):
-        state_root = recorded if name == "nowistay" and recorded.is_absolute() else root
+        state_root = calendar_root if name == "nowistay" else root
         _equal(files[f"{name}-snapshot-result.json"]["outputs"], {
             "state": str(state_root / f"{name}-state.json"),
             "current_prices": str(root / "current-prices-pricelabs.csv") if name == "pricelabs" else None,
@@ -250,7 +253,7 @@ def build_review_receipt(
     _require(generated.astimezone(ZoneInfo("Asia/Seoul")).date() == start)
     observed = _check_canary(files["provider-canary.json"], scope, start_date, generated)
     _check_states(files, scope, window, days, currency, generated, observed)
-    _check_package(files, scope, window, days, currency, generated, run_dir)
+    _check_package(files, scope, window, days, currency, generated)
     return {
         "schema_version": SCHEMA, "status": "artifacts-consistent", **_READ_ONLY,
         "window": window, "unique_review_dates": len(days),

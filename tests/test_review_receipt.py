@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -148,6 +149,25 @@ class ReviewReceiptTests(unittest.TestCase):
         self.save(path, state)
         with self.assertRaises(ValueError):
             build_review_receipt(self.root, **self.args)
+
+    def test_restored_run_preserves_alias_spelling_without_resolving_saved_paths(self):
+        with tempfile.TemporaryDirectory() as work:
+            alias = Path(work) / "alias"
+            alias.symlink_to(self.root.parent, target_is_directory=True)
+            original = alias / self.root.name
+            for name in ("summary.json", "nowistay-snapshot-result.json"):
+                path = self.root / name
+                path.write_text(path.read_text().replace(str(self.root), str(original)))
+            expected = build_review_receipt(original, **self.args)
+            restored = Path(work) / "restored"
+            shutil.copytree(self.root, restored)
+            alias.unlink()
+            self.assertEqual(build_review_receipt(restored, **self.args), expected)
+            for name in ("summary.json", "nowistay-snapshot-result.json"):
+                path = restored / name
+                path.write_text(path.read_text().replace(str(original), str(alias / "other-run")))
+            with self.assertRaises(ValueError):
+                build_review_receipt(restored, **self.args)
 
     def test_validation_uses_independent_scope_and_window(self):
         for field, value in (("listing_id", "other"), ("property_id", "321"), ("pms", "other"),
