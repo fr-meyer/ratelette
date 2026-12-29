@@ -99,6 +99,12 @@ with the original handles and no observation after a restart to rediscover
 the hold. Replacement inputs cannot clear it. Missing, inconsistent or
 damaged local evidence also requires manual investigation.
 
+An unknown schema or a mismatched archive hash cannot create a hold.
+Once the schema, its calling arguments and the archive hash match,
+unexpected fields and malformed values retain an `invalid-observation`
+hold. The archive records only the refusal and its bindings, even when
+the supplied value cannot be serialized.
+
 A conflict may first come to light after the five-minute freshness window.
 The archived pair's original assessment and storage bindings can still
 support a refusal. Both the pair digest and attempt marker are checked

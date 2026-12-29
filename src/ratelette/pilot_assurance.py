@@ -268,18 +268,26 @@ def assess_pilot_assurance(
         if (downstream.immediate_archive_hash != immediate.record_hash
             or _digest(pair["assessment"]) != _digest(asdict(historical))):
             return unresolved
-        supplied = _freeze(observation)
+        # Bind the envelope before validating its contents. A malformed field
+        # in an otherwise bound observation must still leave a durable refusal.
+        if type(observation) is not dict:
+            return PilotAssuranceAssessment("observation-unbound")
+        supplied = observation.copy()
+        schema = supplied.get("schema_version")
+        bound = supplied.get("downstream_archive_hash")
+        if (type(schema) is not str or schema not in (SCHEMA, DRIFT_SCHEMA)
+            or type(bound) is not str or bound != downstream.record_hash):
+            return PilotAssuranceAssessment("observation-unbound")
         allowed = {"schema_version", "downstream_archive_hash", "draft", "commit", "current", "guest"}
-        if type(supplied) is dict and supplied.get("schema_version") == DRIFT_SCHEMA:
+        if schema == DRIFT_SCHEMA:
             allowed.add("fresh_identity")
         elif preapproval_override is not None or fresh_identity_hash is not None:
             return PilotAssuranceAssessment("observation-unbound")
-        if (type(supplied) is not dict or supplied.get("schema_version") not in (SCHEMA, DRIFT_SCHEMA)
-            or supplied.get("downstream_archive_hash") != downstream.record_hash
-            or set(supplied) - allowed):
-            return PilotAssuranceAssessment("observation-unbound")
         try:
-            code = _compare(packet, pair, supplied, commit_hash, preapproval_override, fresh_identity_hash)
+            if set(supplied) - allowed:
+                code = "invalid-observation"
+            else:
+                code = _compare(packet, pair, _freeze(supplied), commit_hash, preapproval_override, fresh_identity_hash)
         except (ValueError, KeyError, IndexError, TypeError, ArithmeticError):
             code = "invalid-observation"
         if code is None:

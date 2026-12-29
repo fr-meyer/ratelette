@@ -279,10 +279,17 @@ class PilotAssuranceTests(unittest.TestCase):
                 self.assert_manual(asdict(result))
 
     def test_refusals_survive_two_fresh_processes_and_replacement_inputs(self):
+        def conflict_with_extra_field(packet):
+            packet["current"]["revision_hash"] = _digest("new")
+            packet["note"] = "PRIVATE_NOTE"
+
         rows, expected, journals = [], [], {}
         for reason, change in (
             ("owner-revision-conflict", lambda p: p["current"].update(owner_hash=_digest("foreign"))),
             ("owner-revision-conflict", lambda p: p["current"].update(revision_hash=_digest("new"))),
+            ("invalid-observation", conflict_with_extra_field),
+            ("invalid-observation", lambda p: p["guest"].update(nightly_price=float("nan"))),
+            ("invalid-observation", lambda p: p["current"].update(token="PRIVATE_NOTE")),
             ("partial-reversal", lambda p: p["current"].update(min_price="120")),
             ("partial-reversal", lambda p: p["current"].update(max_price="300")),
             ("draft-ownership-unproven", lambda p: p["draft"].pop("owner_hash")),
@@ -305,7 +312,8 @@ class PilotAssuranceTests(unittest.TestCase):
             expected.append(["accepted-unverified", asdict(result)])
             hold, = args["archive"].root.glob("assurance_hold_*")
             self.assertEqual(hold.stat().st_mode & 0o777, 0o600)
-            for field in ("owner_hash", "revision_hash", "nightly_price", "guest_terms_hash", "request_hash"):
+            for field in ("owner_hash", "revision_hash", "nightly_price", "guest_terms_hash", "request_hash",
+                          "PRIVATE_NOTE"):
                 self.assertNotIn(field, hold.read_text())
         # First restart has no new observations. The second offers a clean
         # replacement of each conflicting packet. Neither may remove a hold.
@@ -317,6 +325,25 @@ class PilotAssuranceTests(unittest.TestCase):
             self.assertEqual([json.loads(line) for line in child.stdout.splitlines()], expected)
         for journal, before in journals.items():
             self.assertEqual({f.name: f.read_bytes() for f in journal.iterdir()}, before)
+
+    def test_extra_fields_only_retain_a_hold_for_bound_observations(self):
+        for drift in (False, True):
+            with self.subTest(drift=drift):
+                args = self.prepare(drift=drift)
+                packet = args["observation"]
+                packet["note"] = "PRIVATE_NOTE"
+                for mismatch in (dict(schema_version="unknown"), dict(downstream_archive_hash=_digest("other"))):
+                    with patch.dict(packet, mismatch):
+                        result = assess_pilot_assurance(**args)
+                        self.assertEqual(result.blocking_code, "observation-unbound")
+                        self.assertFalse(result.hold_retained)
+                self.assertFalse(list(args["archive"].root.glob("assurance_hold_*")))
+                result = assess_pilot_assurance(**args)
+                self.assertEqual(result.blocking_code, "invalid-observation")
+                self.assertTrue(result.hold_retained)
+                self.assert_manual(asdict(result))
+                hold, = args["archive"].root.glob("assurance_hold_*")
+                self.assertNotIn("PRIVATE_NOTE", hold.read_text())
 
     def test_wrong_archive_or_commit_cannot_redefine_current_revision(self):
         args = self.prepare()
