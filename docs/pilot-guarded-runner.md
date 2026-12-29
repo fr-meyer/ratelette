@@ -13,6 +13,17 @@ separate durable roots for approvals, journal and archive. Shared or nested
 roots are rejected. Collector identity and credentials must agree with the
 packet scope. Original bounds and the retained evidence destination must be
 checked against the private approved package by the host operator.
+
+An enabled runner also requires `current_native_authority`, a synchronous
+callback to the current native owner. Only literal `True` passes a check.
+The runner checks again under the approval-store lock after its scan,
+before reads, around reservation and dispatch, and at the final HTTP
+boundary. Revocation blocks further activity. Preserve any sealed receipt.
+If the native owner cannot seal a receipt after dispatch, the attempt
+remains unresolved. The [native effect protocol](pilot-native-effects.md)
+describes how the offline rehearsal delegates storage and transport. Both
+the starter and native transport remain locked.
+
 The supplied HTTP transport must pin the complete canonical decision packet,
 including its hash, execution ID, route and both window endpoints. A transport
 from another packet is rejected before approval consumption or provider reads,

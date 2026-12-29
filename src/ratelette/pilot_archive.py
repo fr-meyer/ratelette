@@ -491,9 +491,9 @@ class PilotEvidenceArchive:
     Hashes bind supplied evidence; they do not authenticate its provider origin.
     """
 
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path, *, native_effects=None):
         try:
-            self._storage = PilotExecutionJournal(root)
+            self._storage = PilotExecutionJournal(root, native_effects=native_effects)
         except PilotJournalError as exc:
             raise PilotArchiveError(exc.code) from None
         self.root = self._storage.root

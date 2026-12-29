@@ -1,6 +1,6 @@
 # Ratelette
 
-Ratelette is a future Airbnb/Nowistay/PriceLabs automation CLI for safe short-term-rental pricing operations.
+Ratelette is a CLI for reviewing short-term rental prices using Airbnb, Nowistay and PriceLabs evidence.
 
 The first objective is deliberately narrow:
 
@@ -14,7 +14,7 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 ## Current State
 
-This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, disabled write machinery, and Speculoos metadata. The [supervised pilot runner source](docs/pilot-guarded-runner.md) binds an exact owner message to one packet and one guarded attempt. It is disabled by default and needs a separately reviewed native GCP ingress adapter; no live pilot runtime is deployed by this implementation.
+The read-only CLI collects and compares pricing evidence. The [supervised pilot runner](docs/pilot-guarded-runner.md) binds one exact owner decision to one guarded attempt. It defaults to disabled. The [native approval adapter](docs/pilot-native-ingress.md) and [fixed starter](docs/pilot-native-starter.md) support offline rehearsal only. Live native dispatch and provider submission are locked, and this repository installs no channel listener or scheduled write.
 
 [Pullfrog review](docs/hosted-review-loop.md) covers the exact PR revision and its base before merging into `dev`.
 

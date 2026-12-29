@@ -113,7 +113,8 @@ class PilotRunnerTests(unittest.TestCase):
                     route=self.route, message=self.message, approvals=self.approvals,
                     journal=self.journal, collector=self.collector, archive=self.archive,
                     safety=self.private.safety, evidence=self.private.evidence,
-                    credentials=self.collector.credentials, transport=self.transport, runtime_enabled=True)
+                    credentials=self.collector.credentials, transport=self.transport, runtime_enabled=True,
+                    current_native_authority=lambda: True)
         args.update(changed)
         return run_guarded_pilot(**args)
 

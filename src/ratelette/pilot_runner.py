@@ -7,6 +7,7 @@ channel metadata/configuration, pinned private inputs and explicit readers.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import inspect
 import math
 import ssl
 import threading
@@ -43,6 +44,23 @@ class PilotRunnerError(ValueError):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
+
+
+def _require_native_authority(current_native_authority: Callable[[], bool]) -> None:
+    """Ask the trusted native owner now; a DTO or awaitable is no authority.
+
+    The fixed host bridge owns this synchronous callback. It must obtain a
+    current native account/sender/route decision, including after any private
+    IPC wait, and refuse owner loss or uncertainty. Nothing is cached here.
+    """
+    try:
+        result = current_native_authority()
+        if inspect.iscoroutine(result):
+            result.close()
+        if result is not True:
+            raise ValueError()
+    except Exception:
+        raise PilotRunnerError("pilot-native-authority-blocked") from None
 
 
 class PinnedPilotPriceLabsTransport:
@@ -110,7 +128,7 @@ class _BoundPilotPriceLabsTransport:
     """Private one-attempt capability, retained only by the runner boundary."""
 
     def __init__(self, *, packet: PilotDecisionPacket, credentials: PriceLabsCredentials,
-                 before_open: Callable[[], None]):
+                 before_open: Callable[[], None], native_effects=None):
         if (type(credentials) is not PriceLabsCredentials
             or type(credentials.credential) is not str or not credentials.credential
             or not callable(before_open)):
@@ -122,7 +140,8 @@ class _BoundPilotPriceLabsTransport:
         self._headers = {"Accept": "application/json", "Content-Type": "application/json",
                          "User-Agent": WRITE_USER_AGENT, "X-API-Key": credentials.credential}
         self._before_open = before_open
-        self._opener = _build_pilot_write_opener()
+        self._native_effects = native_effects
+        self._opener = _build_pilot_write_opener() if native_effects is None else None
         self._lock = threading.Lock()
         self._attempted = False
 
@@ -141,6 +160,11 @@ class _BoundPilotPriceLabsTransport:
                     or type(timeout) not in (int, float) or not math.isfinite(timeout)
                     or not 0 < timeout <= 30):
                     raise ValueError()
+                if self._native_effects is not None:
+                    self._before_open()
+                    if not self._start <= _approval_clock._utc_now() < self._end:
+                        raise ValueError()
+                    return self._native_effects.post(method, path, body, timeout)
                 url = PL_ORIGIN + path
                 request = urllib.request.Request(url, data=_canonical(body), headers=self._headers, method=method)
                 # Recheck the exact approval, handle and unresolved dispatch
@@ -168,21 +192,26 @@ class _BoundPilotPriceLabsTransport:
 class _PinnedPilotWriterReaders:
     """Repeat exact scoped pinned reads for the existing writer's preflight."""
 
-    def __init__(self, *, collector, package, reason):
+    def __init__(self, *, collector, package, reason, before_read=None):
         self.collector, self.package = collector, package
         self.batch = build_pilot_exact_minmax_batch(package=package, reason=reason)
+        self.before_read = before_read
 
     def overrides(self, *, pms, listing_id):
         if pms != self.collector.pms or listing_id != self.collector.listing_id:
             raise PilotRunnerError("pilot-reader-scope-blocked")
         client = _PinnedPriceLabsClient(self.collector.credentials, listing_id=listing_id,
                                        pms=pms, timeout=self.collector.timeout)
+        if self.before_read is not None:
+            self.before_read()
         return client.overrides(pms=pms, listing_id=listing_id)
 
     def read_current_state(self, *, pms, listing_id, exact_dates):
         if (pms != self.collector.pms or listing_id != self.collector.listing_id
             or exact_dates != self.batch.dates()):
             raise PilotRunnerError("pilot-reader-scope-blocked")
+        if self.before_read is not None:
+            self.before_read()
         before = self.collector.collect(stay_date=exact_dates[0], phase="before")
         check_pilot_before(package=self.package, batch=self.batch, before=before)
         data = before.as_dict()
@@ -214,6 +243,8 @@ def run_guarded_pilot(
     safety: PrivatePilotSafetyReport, evidence: PrivatePilotEvidenceBundle,
     credentials: PriceLabsCredentials, transport: PinnedPilotPriceLabsTransport,
     runtime_enabled: bool = False,
+    current_native_authority: Callable[[], bool] | None = None,
+    native_effects=None,
 ) -> GuardedPilotResult:
     """Consume one exact decision, reserve once, dispatch once, archive once.
 
@@ -224,6 +255,16 @@ def run_guarded_pilot(
     """
     if runtime_enabled is not True:
         raise PilotRunnerError("pilot-runner-disabled")
+    if (not callable(current_native_authority)
+        or inspect.iscoroutinefunction(current_native_authority)):
+        raise PilotRunnerError("pilot-native-authority-required")
+    from ratelette.pilot_native_effects import NativePilotEffects
+    contexts = tuple(getattr(store, "_native_effects", None) for store in (
+        getattr(approvals, "_storage", None), journal, getattr(archive, "_storage", None)))
+    if native_effects is not None or any(context is not None for context in contexts):
+        if (type(native_effects) is not NativePilotEffects
+            or any(context is not native_effects for context in contexts)):
+            raise PilotRunnerError("pilot-native-effect-context-blocked")
     try:
         if (type(approvals) is not PilotLiveApprovalStore
             or type(journal) is not PilotExecutionJournal
@@ -251,12 +292,20 @@ def run_guarded_pilot(
 
     # Consumption is durable before provider reads, including a failed before
     # observation. Shared roots enforce replay protection across processes.
-    approval = approvals.consume(packet=packet, package=package, reason=reason, route=route, message=message)
+    def assert_native_authority() -> None:
+        _require_native_authority(current_native_authority)
+
+    assert_native_authority()
+    approval = approvals.consume(
+        packet=packet, package=package, reason=reason, route=route, message=message,
+        before_consume=assert_native_authority)
     try:
         check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         approvals.assert_consumed(approval)
         # Both durable consumption and its retained-record read can outlast
         # the window. Check again before starting the first provider read.
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+        _require_native_authority(current_native_authority)
         check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         before = collector.collect(stay_date=scope["stay_date"], phase="before")
         # A completed observation belongs to this consumed attempt even if
@@ -273,15 +322,21 @@ def run_guarded_pilot(
             approved_at=entry.decided_at, plan_id=plan["id"], plan_hash=package.plan_hash,
             execution_id=packet.execution_id, after_snapshot_path=data["after_snapshot_path"],
             exact_dates=[scope["stay_date"]])
+        _require_native_authority(current_native_authority)
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         reserved = reserve_pilot_prepared_intent(
             package=package, reason=reason, before=before, safety=safety,
             evidence=evidence, gate=gate, journal=journal)
+        assert_native_authority()
+        check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
         approvals.bind_execution(approval=approval, handle=reserved.handle, before=before)
 
         def assert_live_decision() -> None:
             check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
             transport.assert_packet(packet)
             approvals.assert_execution(approval=approval, handle=reserved.handle, before=before)
+            check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
+            _require_native_authority(current_native_authority)
             check_pilot_decision_binding(packet=packet, package=package, reason=reason, route=route)
 
         assert_live_decision()
@@ -292,22 +347,29 @@ def run_guarded_pilot(
             if (saved["phase"] != "dispatch-unresolved"
                 or _digest(saved["intent"]["request"]) != packet.request_hash):
                 raise PilotRunnerError("pilot-dispatch-record-blocked")
+            # The journal read and its locks can outlast an owner decision.
+            # This is the last owner check after HTTP request construction.
+            _require_native_authority(current_native_authority)
 
         # Do not store or return this capability on the caller-supplied object.
         # Only the journal boundary receives it; credentials/headers are pinned
         # independently of the incoming writer request.
         delegate = _BoundPilotPriceLabsTransport(
-            packet=packet, credentials=credentials, before_open=assert_http_open)
+            packet=packet, credentials=credentials, before_open=assert_http_open,
+            native_effects=native_effects)
         boundary = JournalBoundPriceLabsTransport(
             journal=journal, handle=reserved.handle, delegate=delegate,
             before_dispatch=assert_live_decision)
-        readers = _PinnedPilotWriterReaders(collector=collector, package=package, reason=reason)
+        readers = _PinnedPilotWriterReaders(
+            collector=collector, package=package, reason=reason,
+            before_read=assert_live_decision)
         writer = PriceLabsOverrideWriter(
             credentials, transport=boundary, live_reader=readers,
             preflight_reader=readers, writes_enabled=True)
         sequence = run_reserved_pilot_sequence(
             package=package, reserved=reserved, before=before, journal=journal,
-            boundary=boundary, writer=writer, gate=gate, collector=collector, archive=archive)
+            boundary=boundary, writer=writer, gate=gate, collector=collector, archive=archive,
+            before_after_collection=assert_native_authority)
         return GuardedPilotResult(packet.packet_hash, approval.approval_hash, reserved.handle, sequence)
     except Exception:
         raise PilotRunnerError("pilot-runner-attempt-unresolved") from None

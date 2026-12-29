@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_after import (
@@ -53,6 +54,7 @@ def run_reserved_pilot_sequence(
     boundary: JournalBoundPriceLabsTransport, writer: PriceLabsOverrideWriter,
     gate: PriceLabsLiveWriteGate, collector: GcpPilotEvidenceCollector,
     archive: PilotEvidenceArchive,
+    before_after_collection: Callable[[], None] | None = None,
 ) -> PilotSequenceAssessment:
     """Attempt one reserved writer step, then one read-only after collection.
 
@@ -120,7 +122,8 @@ def run_reserved_pilot_sequence(
     try:
         collect_and_archive_pilot_after(
             collector=collector, archive=archive, journal=journal,
-            handle=reserved.handle, approved_plan=plan, before=before)
+            handle=reserved.handle, approved_plan=plan, before=before,
+            before_collection=before_after_collection)
     except Exception:
         return PilotSequenceAssessment(
             "after-evidence-unresolved", restart.journal_phase, writer_outcome)
