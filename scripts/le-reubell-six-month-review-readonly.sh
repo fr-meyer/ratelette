@@ -180,7 +180,13 @@ summary = {
 with summary_path.open("x", encoding="utf-8") as handle:
     handle.write(json.dumps(summary, indent=2) + "\n")
 summary_path.chmod(0o600)
-print(json.dumps(summary, indent=2))
+
 PY
 
+PYTHONPATH=src python3 -m ratelette.review_receipt \
+  --run-dir "$RUN_DIR" \
+  --listing "$LISTING_ID" --property-id "$PROPERTY_ID" --pms "$PMS" \
+  --currency "$CURRENCY" --start-date "$START_DATE" --end-date "$END_DATE" \
+  --output "$RUN_DIR/review-receipt.json"
 run_complete=1
+cat "$RUN_DIR/summary.json"

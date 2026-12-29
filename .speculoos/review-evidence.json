@@ -5,71 +5,38 @@
       "local_validation",
       "github_checks"
     ],
-    "optional_sources": [
-      "self_managed",
-      "mergeguez_review",
-      "pullfrog"
-    ],
+    "optional_sources": [],
     "reviewers": {
-      "self_managed": {
-        "policy": "optional"
-      },
-      "mergeguez_review": {
-        "policy": "optional"
-      },
-      "pullfrog": {
-        "policy": "optional"
+      "pullfrog_review": {
+        "policy": "required"
       }
     },
     "reviewer_groups": {
       "required_pr_review": {
         "policy": "required",
         "primary": [
-          "mergeguez_review"
+          "pullfrog_review"
         ],
-        "fallback_any_of": [
-          "self_managed"
-        ],
-        "summary": "Hosted Mergeguez review evidence is the primary required PR-review source.",
-        "fallback_summary": "Self-managed evidence is accepted only as an emergency fallback when hosted Mergeguez review is unavailable."
+        "fallback_any_of": [],
+        "summary": "A clean Pullfrog review must cover the exact PR head and base."
       }
     }
   },
   "sources": {
     "local_validation": {
       "kind": "local_validation",
-      "status": "passed",
-      "summary": "Current source snapshot passed 49 offline acceptance tests, including reproduced collection-time evidence loss, exact retention/restart refusal and retention-time expiry. Current exact-head GCP/Speculoos/full-diff attestation is recorded externally after commit; historical receipts alone do not satisfy it.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150",
-      "updated_at": "2026-09-30"
+      "status": "pending",
+      "summary": "Verify against the current PR revision before merge."
     },
     "github_checks": {
       "kind": "github_checks",
-      "status": "failed",
-      "summary": "Preserved failed exact-head check for reviewed e57f7d8; fresh exact-head live broker review/check evidence is required before merge.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/runs/109816771312",
-      "updated_at": "2026-09-30"
-    },
-    "mergeguez_review": {
-      "kind": "mergeguez_review",
-      "status": "changes_requested",
-      "summary": "Reviewed snapshot e57f7d8 received one Medium completed before-evidence retention finding. Raw payload matches the published finding. The local revision needs fresh exact-head validation/review; no failed check is overridden.",
-      "evidence_ref": "https://github.com/fr-meyer/ratelette/pull/150#pullrequestreview-5364019274",
-      "updated_at": "2026-09-30"
-    },
-    "self_managed": {
-      "kind": "self_managed",
       "status": "pending",
-      "summary": "Ignored local self-managed reviewer artifact is the emergency fallback if hosted Mergeguez review evidence is unavailable.",
-      "evidence_ref": "tmp/speculoos/reviews/pr-098-hosted-review-loop-docs/self-managed-review.json",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+      "summary": "Verify against the current PR revision before merge."
     },
-    "pullfrog": {
-      "kind": "pullfrog",
-      "status": "not-run",
-      "summary": "Pullfrog is optional for this PR and should not be required for the hosted Mergeguez bake.",
-      "evidence_ref": "broker:mergeguez pr-state --json",
-      "updated_at": "pr-098-hosted-review-loop-docs"
+    "pullfrog_review": {
+      "kind": "pullfrog_review",
+      "status": "pending",
+      "summary": "Verify against the current PR revision before merge."
     }
   }
 }

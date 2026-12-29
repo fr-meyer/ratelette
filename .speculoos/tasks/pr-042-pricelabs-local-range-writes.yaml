@@ -1,12 +1,13 @@
 id: pr-042-pricelabs-local-range-writes
 title: PriceLabs min/max-only floor-clamp writes
-status: in-review
+status: merged
 github:
+  merge_commit: 3205237a7a9f60cc558db1a2e17701c4a0468280
   issue: 85
   pull_request: 86
   issue_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwqHeA
   pull_request_project_item: PVTI_lAHOAZY4Cs4BbTT3zgwq7us
-  project_status: In Progress
+  project_status: null
 scope:
   - include date-level fixed local min and max fields in PriceLabs override payloads
   - validate fixed target prices against supplied local min/max ranges

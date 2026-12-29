@@ -1,13 +1,14 @@
 id: pr-nowistay-public-rest-migration
 title: Replace the Nowistay runtime bridge with the public REST API
-status: in-progress
-branch: speculoos/pr-nowistay-public-rest-migration-20261012
+status: merged
+branch: speculoos/pr-nowistay-public-rest-final-remediation-20261108
 github:
-  pull_request:
+  merge_commit: 8858bbd95f5ec4cf0edc5a05d18c12ae7540d745
+  pull_request: 154
   issue:
   project_item:
   pull_request_project_item:
-  project_status: In progress
+  project_status: null
 scope:
 - Add a fixed-origin client-credentials Nowistay calendar REST client limited to calendar.read
 - Migrate live preflight, provider canary, pilot evidence, six-month review, and scheduler drafts
@@ -25,10 +26,14 @@ acceptance:
 - Complete unit, compilation, shell, architecture, and diff checks pass
 - One-property one-date canary and complete six-month review pass with both write flags false before rollout
 documentation_impact:
-  status: none
-  rationale: This remediation preserves the documented REST-only scheduler contract while fixing interpreter-path fidelity, rejecting unbound scheduler job extensions, and restoring safety assertions; no public API or operator workflow changes.
+  status: updated
+  rationale: The read-only review produces an independently replayable consistency receipt.
 delivery_policy:
   mode: inherit_branch_policy
 evidence:
 - Baseline origin/dev c12c0a95ec37f03b2f1dc32b1531556cbd0e681c passed 508 tests and static checks
 - Implementation is isolated in a clean worktree; the dirty primary checkout is not modified
+- PRs 151, 152, 153 and 154 merged into dev. Runtime activation remains separate.
+- Pullfrog reviewed all ten files on ed805bd7b3e9f9206d3d09246d46d4cf9a3da96e against a0497322a010c6cbebd69c8b5a134403cd53d407 without findings.
+- https://github.com/fr-meyer/ratelette/pull/154#pullrequestreview-6540485046
+- https://github.com/fr-meyer/ratelette/actions/runs/52455955471

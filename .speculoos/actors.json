@@ -2,19 +2,19 @@
   "schema_version": "0.1",
   "defaults": {
     "commit_actor": "human_approved_agent_assisted",
-    "push_actor": "mergeguez_explicit_override",
-    "pr_actor": "mergeguez_explicit_override",
+    "push_actor": "user_publication",
+    "pr_actor": "user_publication",
     "merge_actor": "user_api",
-    "release_actor": "mergeguez_explicit_override",
-    "review_actor": "mergeguez_review"
+    "release_actor": "human_web",
+    "review_actor": "pullfrog_review"
   },
   "branch_policies": [
     {
       "name": "feature_to_dev",
       "base_refs": ["dev"],
       "head_patterns": ["speculoos/pr-*"],
-      "pr_actor": "mergeguez_explicit_override",
-      "review_actor": "mergeguez_review",
+      "pr_actor": "user_publication",
+      "review_actor": "pullfrog_review",
       "merge_actor": "user_api",
       "native_review_requires_distinct_author": true,
       "exact_pr_base_head_sha_required": true,
@@ -32,7 +32,7 @@
       "credential_location": "repo_git_config",
       "requires_explicit_approval": true,
       "secrets_in_repo": false,
-      "attribution": "human author plus mergeguez bot co-author trailer"
+      "attribution": "approved human author with GitHub noreply identity"
     },
     "user_api": {
       "kind": "github_app_user_access_token",
@@ -53,14 +53,14 @@
         "merged_by_verification"
       ]
     },
-    "mergeguez_explicit_override": {
-      "kind": "github_app_installation_broker",
-      "roles": ["push_actor", "pr_actor", "merge_actor", "release_actor"],
-      "status": "available_explicit_override",
-      "credential_location": "host_broker",
+    "user_publication": {
+      "kind": "github_user",
+      "roles": ["push_actor", "pr_actor"],
+      "status": "requires_approval",
+      "credential_location": "authenticated_github_client",
       "requires_explicit_approval": true,
       "secrets_in_repo": false,
-      "attribution": "GitHub App or bot actor; not the default merge actor"
+      "attribution": "approved user publication to this private repository"
     },
     "human_web": {
       "kind": "github_web_ui",
@@ -71,32 +71,14 @@
       "secrets_in_repo": false,
       "attribution": "human clicks the GitHub UI action"
     },
-    "mergeguez_review": {
+    "pullfrog_review": {
       "kind": "review_service",
       "roles": ["review_actor"],
-      "status": "hosted_listener",
-      "credential_location": "host_broker",
-      "requires_explicit_approval": false,
-      "secrets_in_repo": false,
-      "attribution": "hosted Mergeguez PR review evidence only; no push, publish, or merge authority"
-    },
-    "self_managed_reviewer": {
-      "kind": "review_service",
-      "roles": ["review_actor"],
-      "status": "available_local_evidence",
-      "credential_location": "private_byok_runtime",
-      "requires_explicit_approval": false,
-      "secrets_in_repo": false,
-      "attribution": "ignored local reviewer evidence only; no push, publish, or merge authority"
-    },
-    "pullfrog_optional": {
-      "kind": "review_service",
-      "roles": ["review_actor"],
-      "status": "optional",
+      "status": "required",
       "credential_location": "github_actions_workflow",
-      "requires_explicit_approval": false,
+      "requires_explicit_approval": true,
       "secrets_in_repo": false,
-      "attribution": "external review evidence only; no merge authority"
+      "attribution": "Pullfrog provides review evidence only"
     }
   }
 }

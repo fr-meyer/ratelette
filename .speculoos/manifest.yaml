@@ -32,18 +32,12 @@ release_policy:
   release_gate: every-pr-to-main
   first_tag_status: not-started
 validation:
-  private_data_check:
-    status: passed
-    command: speculoos validate --repo . --task pr-pilot-approval-runner --base dev
-    result: Historical GCP receipts and current source identity are separated in .speculoos/evidence/pr-pilot-approval-runner-validation.json; current post-commit exact-head attestation is required before publication/review
-  preflight:
-    status: pending-refresh
-    command: speculoos merge-plan --repo . --task pr-pilot-approval-runner --base dev --pr 150 --actor user_api --dry-run --live-check
-    result: "Preparation snapshot: PR150 was draft at reviewede57f7d8; local revision needs fresh exact-head receipt/review. Live state must be refreshed through the broker; native ingress/shared-root/live pilot remain pending"
-  no_write_code:
-    status: passed
-    command: bounded source inspection
-    result: Local guarded runner source with synthetic tests only; no live provider contact or runtime rollout
+  commands:
+  - PYTHONPATH=src python3 -m unittest discover -s tests
+  - python3 -m compileall -q src tests scripts
+  - bash -n scripts/le-reubell-six-month-review-readonly.sh
+  - python3 scripts/check-nowistay-rest-boundary.py
+  - git diff --check origin/dev...HEAD
 commit_identity:
   default_mode: human_approved_agent_assisted
   public_email_policy: github_noreply_only
@@ -51,11 +45,8 @@ commit_identity:
   human_author:
     name: Franck MEYER
     email: 26621962+fr-meyer@users.noreply.github.com
-  co_authored_by:
-    required: true
-    name: mergeguez[bot]
-    email: 285669409+mergeguez[bot]@users.noreply.github.com
-    source: github_bot_user_api
+actor_policy:
+  review_actor: pullfrog_review
 surfaces:
   manifest:
     enabled: true
@@ -71,7 +62,7 @@ surfaces:
   github_pull_request:
     enabled: true
     status: none-active
-    pull_request: 150
+    pull_request: null
     base_branch: dev
     default_branch_when_published: main
     head_branch: null
@@ -102,8 +93,14 @@ gates:
   - no-real-production-data-in-repo
 current_task: null
 review_policy:
-  mergeguez_review:
+  pullfrog_review:
     policy: primary
+  mergeguez_review:
+    policy: disabled
+  self_managed:
+    policy: disabled
   required_pr_review:
+    policy: required
     primary:
-    - mergeguez_review
+    - pullfrog_review
+    fallback_any_of: []

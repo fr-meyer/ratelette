@@ -1,33 +1,35 @@
-# Hosted Review Loop
+# Pullfrog review for Ratelette
 
-Ratelette opts in to hosted Mergeguez review only for Speculoos-managed PR branches on `dev`.
+Use the private repository's Pullfrog workflow for changes from a
+`speculoos/pr-*` branch into `dev`. Keep live credentials, provider responses,
+owner messages and private paths out of the review request. The review
+authorizes no deployment, provider operation, release or merge.
 
-The accepted review request form is:
+## Request a review
 
-```text
-@mergeguez review --sha <exact-head-sha>
-```
+1. Confirm the PR is open, ready, from this repository and aimed at `dev`.
+   Record both full commit IDs and the changed files. Review workflow changes
+   before dispatching anything from a branch.
+2. Run the offline tests, compile checks, shell checks, REST boundary and
+   whitespace check. Check changed files for private data.
+3. With authorization, use the repository's **Pullfrog** workflow on the
+   verified PR branch. Include the PR number, full head and base commit IDs
+   and a request for a review of the complete diff. Check for an existing
+   review or running job first. A PR mention alone may not start the job.
 
-Operators should use the exact PR head SHA from broker readback, not a short SHA or a moving branch name. The listener rejects unsupported commands, unexpected bases, and branch names outside the Ratelette opt-in pattern.
+## Verify and merge
 
-## Boundary
+Find the review submitted by `pullfrog[bot]` on that exact commit. Confirm
+the verdict, file coverage and base. A successful workflow alone can also
+mean findings were posted. Resolve every finding, rerun validation and get
+a fresh review if the commit pair changes. A missing review, incomplete
+coverage or unresolved discussion blocks the merge.
 
-- Allowed base: `dev`.
-- Allowed head pattern: `speculoos/pr-*`.
-- Review authority: read PR state and diff, publish review evidence, and optionally publish a review check.
-- No authority: push, merge, release, Project mutation, provider calls, or pricing writes.
-
-## Merge Gate
-
-Before strict `user_api` merge, collect:
-
-- local validation evidence;
-- hosted Mergeguez review evidence on the exact head SHA;
-- broker PR state showing open, clean, expected base, expected head branch, and expected head SHA;
-- `merge-plan --dry-run` with actor `user_api`.
-
-The merge approval must name the PR number, base branch, head branch, exact head SHA, and actor.
-
-## Closeout
-
-After merge, close Ratelette metadata with `surface-sync --close-merged-task`, sync local `dev`, verify Plancha idle readback, and delete the merged same-repo PR branch only through the guarded branch cleanup command when PR number, branch, and SHA all match.
+Before a user-authorized merge, read the PR again. Check the repository,
+branches, both commit IDs, mergeability, threads, CI matrix and workflow
+conclusion. Use the approved user identity and require the reviewed head
+SHA in the merge request. Compare the resulting merge parents and source
+tree with the reviewed pair. Record the PR, review URL, CI and merge
+commit privately. Sync a clean local `dev` without modifying any operator
+checkout. Branch cleanup, release and runtime activation are separate
+operations.
