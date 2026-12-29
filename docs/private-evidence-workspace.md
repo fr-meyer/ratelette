@@ -10,17 +10,17 @@ The repository ignores these folders by default:
 - `evidence-private/`
 - `reports-private/`
 
-Real Example Lodge exports, screenshots, provider payloads, listing IDs, reservation data, guest data, and business details should stay in those ignored folders or outside the repository entirely.
+Real exports, screenshots, provider payloads, listing IDs, reservation data, guest data, and business details should stay in those ignored folders or outside the repository entirely.
 
 ## Manifest
 
-Create a JSON manifest next to the private files:
+Create a JSON manifest next to the private files. The listing and property identifiers below belong to a fictional example.
 
 ```json
 {
   "schema_version": "ratelette.evidence_workspace/v1",
-  "listing_id": "demo-listing",
-  "property_id": "demo-property",
+  "listing_id": "example-lodge",
+  "property_id": "987654",
   "files": {
     "ranges": ["ranges.csv"],
     "current_prices": ["current-prices.csv"],
@@ -81,12 +81,12 @@ Normalize a private Nowistay read-only export into a current-price CSV that can 
 
 ```bash
 ratelette snapshot \
-  --listing demo-listing \
-  --property-id demo-property \
-  --nowistay-export private/demo/nowistay-calendar.json \
-  --observed-at 2026-06-22T10:00:00Z \
-  --output-current-prices private/demo/current-prices-nowistay.csv \
-  --output-state private/demo/nowistay-current-state.json
+  --listing example-lodge \
+  --property-id 987654 \
+  --nowistay-export private/example-lodge/nowistay-calendar.json \
+  --observed-at 2030-02-01T10:00:00Z \
+  --output-current-prices private/example-lodge/current-prices-nowistay.csv \
+  --output-state private/example-lodge/nowistay-current-state.json
 ```
 
 All commands are read-only. There is still no provider write or `apply` command.

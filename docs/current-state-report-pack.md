@@ -20,9 +20,9 @@ If the evidence is stale or otherwise not reviewable, the command still writes t
 
 ```bash
 ratelette pack \
-  --evidence-manifest private/demo/manifest.json \
-  --output-dir reports-private/demo/current-state-pack \
-  --reference-date 2026-06-22 \
+  --evidence-manifest private/example-lodge/manifest.json \
+  --output-dir reports-private/example-lodge/current-state-pack \
+  --reference-date 2030-02-01 \
   --max-evidence-age-days 7
 ```
 
@@ -30,8 +30,8 @@ Use JSON output when another local tool needs to read the pack manifest:
 
 ```bash
 ratelette pack \
-  --evidence-manifest private/demo/manifest.json \
-  --output-dir reports-private/demo/current-state-pack \
+  --evidence-manifest private/example-lodge/manifest.json \
+  --output-dir reports-private/example-lodge/current-state-pack \
   --format json
 ```
 

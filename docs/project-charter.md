@@ -40,8 +40,8 @@ When Airbnb exposes a price tip for a date:
 - No dependence on Airbnb trademarked naming.
 - No hidden secrets or API keys in repo files, memory notes, or logs.
 
-## Publication And Licensing
+## Sharing and licensing
 
-Ratelette should be published as a private repository first. The initial GitHub Project should also be private and linked only after the repository is created.
-
-Ratelette is proprietary / all rights reserved for now. Do not add an open-source license until there is an explicit decision to split out a sanitized, generic package that does not expose production pricing strategy, provider payloads, listing identifiers, or operational history.
+Keep operational materials private. Share only reviewed, sanitized code,
+documentation and fictional examples. See the [license notice](../NOTICE.md)
+for rights and restrictions.

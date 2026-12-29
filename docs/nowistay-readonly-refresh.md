@@ -6,12 +6,12 @@ Ratelette can normalize a private Nowistay read-only export into its current-pri
 
 ```bash
 ratelette snapshot \
-  --listing demo-listing \
-  --property-id demo-property \
-  --nowistay-export private/demo/nowistay-calendar.json \
-  --observed-at 2026-06-22T10:00:00Z \
-  --output-current-prices private/demo/current-prices-nowistay.csv \
-  --output-state private/demo/nowistay-current-state.json
+  --listing example-lodge \
+  --property-id 987654 \
+  --nowistay-export private/example-lodge/nowistay-calendar.json \
+  --observed-at 2030-02-01T10:00:00Z \
+  --output-current-prices private/example-lodge/current-prices-nowistay.csv \
+  --output-state private/example-lodge/nowistay-current-state.json
 ```
 
 The output CSV can be referenced from a private evidence manifest as `current_prices`. The state JSON is a review artifact for inspecting the normalized Nowistay rows.
@@ -51,6 +51,6 @@ A future live caller may feed JSON into this CLI only after it uses a narrow rea
 - `nowistay__list_bookings`
 - `nowistay__list_properties`
 
-Do not use a generic Gateway `/tools/invoke` bridge for production PMS operations. Write-capable calendar, rate, reservation, messaging, upload, confirm, cancel, or update tools are outside the PR-018 scope.
+Do not use a generic Gateway `/tools/invoke` bridge for production PMS operations. Write-capable calendar, rate, reservation, messaging, upload, confirm, cancel, or update tools fall outside this read-only contract.
 
 The shared provider refresh contract in `docs/provider-refresh-contracts.md` makes this boundary testable for future live callers.

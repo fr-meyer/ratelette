@@ -1,79 +1,64 @@
 # Ratelette
 
-Ratelette is a future Airbnb/Nowistay/PriceLabs automation CLI for safe short-term-rental pricing operations.
+Ratelette is a command-line tool for reviewing short-term rental prices. It compares nightly rates with local minimums, targets and maximums, then prepares a plan for human review. It reads local price ranges, Airbnb tip evidence and current prices. Provider access is read-only. There is no `apply` command or live write path.
 
-The first objective is deliberately narrow:
+## Try a comparison offline
 
-- collect read-only pricing, market, availability, discount, and booking evidence;
-- maintain a per-open-date `local_min`, `target`, and `local_max` price range;
-- use Airbnb price tips as bounded target anchors when they are compatible with the safe range;
-- preserve per-date pricing history before proposing changes;
-- produce reviewable plans, diffs, and audit logs before any production write exists.
+Use Python 3.10 or newer. This example uses fictional data for Example Lodge. It needs no provider account, API key or installation.
 
-Ratelette must not start as an autonomous pricing writer. Production writes are out of scope until a later explicitly approved Speculoos task.
-
-## Current State
-
-This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, and Speculoos metadata. It does not contain live API write code.
-
-## CLI Shape
-
-The initial CLI surface is read-only:
-
-```bash
-ratelette snapshot
-ratelette analyze
-ratelette plan
-ratelette diff
-ratelette pack
+```sh
+PYTHONPATH=src python3 -m ratelette.cli analyze \
+  --evidence-manifest examples/example-lodge/manifest.json \
+  --report price-comparison --reference-date 2030-04-01
 ```
 
-There is intentionally no `apply` command yet. Provider writes are deferred to a later explicitly approved Speculoos task.
+The first rate is below the local minimum, the second is within range and the third exceeds the maximum. No prices are sent to a provider.
 
-The first provider connectors are also read-only. See `docs/pricelabs-readonly.md` and `docs/nowistay-readonly.md`.
+## Working with your own data
 
-Private Nowistay read-only exports can be normalized into current-price evidence. See `docs/nowistay-readonly-refresh.md`.
+Keep real exports, provider IDs, pricing rules and review results outside the source tree. The [private workspace guide](docs/private-evidence-workspace.md) explains how to reference them. Never replace the example data with a real export.
 
-Airbnb price tips start as evidence ingestion, not browser automation. See `docs/airbnb-evidence.md`.
+## CLI commands
 
-Per-date local pricing guardrails are modeled as `local_min`, `target`, and `local_max` ranges. See `docs/price-ranges.md`.
+Run `PYTHONPATH=src python3 -m ratelette.cli --help` to list the commands. Use
+`--help` after a command to see its inputs and outputs.
 
-Range CSV/JSON import and normalized export helpers are documented in `docs/range-import-export.md`.
+| Command | Purpose |
+| --- | --- |
+| `snapshot` | Normalize a local Nowistay calendar export. |
+| `analyze` | Check evidence quality and compare prices with local ranges. |
+| `plan` | Propose nightly price changes for human review. |
+| `diff` | Show the planned read-only scope. This command does not calculate a diff yet. |
+| `approval` | Record or list human decisions in a local audit ledger. |
+| `pack` | Generate private reports from a local evidence manifest. |
+| `export-approval` | Package a plan and safety report for review. |
 
-Current/exported prices can be compared against local ranges with the report shape in `docs/price-comparison.md`.
+## Guides
 
-Airbnb price-tip evidence can be reconciled against local ranges without auto-following tips. See `docs/airbnb-tip-reconciliation.md`.
+- **Collect evidence** with the [private workspace](docs/private-evidence-workspace.md),
+  [Airbnb tips](docs/airbnb-evidence.md), [PriceLabs connector](docs/pricelabs-readonly.md),
+  [Nowistay adapter](docs/nowistay-readonly.md) and [Nowistay calendar import](docs/nowistay-readonly-refresh.md).
+  The [provider refresh contracts](docs/provider-refresh-contracts.md) define permitted calls.
+- **Check prices** using [local ranges](docs/price-ranges.md), [range imports and exports](docs/range-import-export.md),
+  [price comparisons](docs/price-comparison.md), [tip reconciliation](docs/airbnb-tip-reconciliation.md)
+  and [evidence quality checks](docs/evidence-trust.md).
+- **Review changes** using [recommendation plans](docs/recommendation-plans.md),
+  [plan and diff formats](docs/plan-diff-envelope.md), [prioritized reports](docs/prioritized-review-reports.md)
+  and [report packs](docs/current-state-report-pack.md).
+- **Record decisions** using [price history](docs/price-history-store.md), [plan safety checks](docs/plan-safety-policy.md),
+  [approval packages](docs/approval-ready-export.md) and the [local audit ledger](docs/approval-audit-ledger.md).
+- **Understand the design** in the [project charter](docs/project-charter.md),
+  [safety model](docs/safety-model.md) and [storage model](docs/storage-model.md).
 
-Review-only plan/diff envelopes are documented in `docs/plan-diff-envelope.md`.
+## Tests
 
-Private local evidence workspaces are supported for ignored CSV/JSON source files. See `docs/private-evidence-workspace.md`.
+Run the Python test suite from the source root. The provider tests use synthetic responses.
 
-Read-only recommendation plans can turn local reports into review-only target changes. See `docs/recommendation-plans.md`.
+```sh
+PYTHONPATH=src:tests python3 -B -m unittest discover -s tests
+```
 
-Prioritized review reports group review-only plans by urgency, risk, date context, and reason. See `docs/prioritized-review-reports.md`.
-
-Evidence trust reports classify private bundles as reviewable or not reviewable before planning. See `docs/evidence-trust.md`.
-
-Local approval decisions can be recorded as audit-only JSONL entries. See `docs/approval-audit-ledger.md`.
-
-Current-state report packs regenerate trust, comparison, plan, and prioritized review outputs into ignored private storage. See `docs/current-state-report-pack.md`.
-
-Append-only local price history stores preserve previous trusted current prices before later approval/write workflows. See `docs/price-history-store.md`.
-
-Plan safety policy marks review-only plans as reviewable or approval-blocked based on previous-state and delta rules. See `docs/plan-safety-policy.md`.
-
-Approval-ready exports package a plan, safety status, evidence links, risk flags, and approval form stub for private human review. See `docs/approval-ready-export.md`.
-
-Provider refresh contracts define the read-only PriceLabs/Nowistay live-caller boundary and reject generic invocation/write-capable tools. See `docs/provider-refresh-contracts.md`.
-
-## Publication Policy
-
-Ratelette should stay private while the safety-critical pricing core is being built.
-
-- GitHub visibility: private.
-- GitHub Project: private and linked only after the private repository exists.
-- License: proprietary / all rights reserved for now; no open-source license is granted.
-- Future public release: only after separating harmless reusable code from operational strategy, production traces, provider payloads, and account-specific behavior.
+See [NOTICE.md](NOTICE.md) for the terms of use.
 
 ## Safety Rule
 

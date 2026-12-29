@@ -1,0 +1,4 @@
+listing_id,stay_date,currency,local_min,target,local_max,source,evidence_ref,evidence_observed_at,valid_from,valid_to,note
+example-lodge,2030-04-10,EUR,100,125,150,manual,example:range-1,2030-04-01T08:00:00Z,,,synthetic
+example-lodge,2030-04-11,EUR,100,125,150,manual,example:range-2,2030-04-01T08:00:00Z,,,synthetic
+example-lodge,2030-04-12,EUR,100,125,150,manual,example:range-3,2030-04-01T08:00:00Z,,,synthetic
