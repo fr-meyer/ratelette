@@ -601,6 +601,11 @@ class SchedulerRequestTests(unittest.TestCase):
                     expected_execution_sha256=request["execution_contract_sha256"],
                     command_runner=successful_runner,
                 )
+                # The second run rewrites identical fixtures. Model a prior run
+                # even when both writes fit in one filesystem timestamp tick.
+                for output in (*request["steps"][0]["outputs"], *request["steps"][1]["outputs"],
+                               request["expected_outputs"]["sync_check_summary"]):
+                    os.utime(output, (1, 1))
                 second = execute_scheduler_request(
                     request,
                     expected_execution_sha256=request["execution_contract_sha256"],

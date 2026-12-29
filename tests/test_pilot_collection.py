@@ -244,6 +244,8 @@ class PilotCollectionTests(unittest.TestCase):
             opener=opener,
             timeout_seconds=90,
             max_response_bytes=2_000_000,
+            # Test the configured limit independently of host scheduling.
+            monotonic=lambda: 100.0,
         )
         collector = GcpPilotEvidenceCollector(
             **{**self.options, "nowistay_client": supplied, "timeout_seconds": 5}
@@ -255,7 +257,7 @@ class PilotCollectionTests(unittest.TestCase):
         for call in opener.calls:
             self.assertGreater(call["timeout"], 0)
             self.assertLessEqual(call["timeout"], 5.0)
-            self.assertAlmostEqual(call["timeout"], 5.0, delta=0.01)
+            self.assertEqual(call["timeout"], 5.0)
         self.assertEqual(collector.nowistay_client.max_response_bytes, MAX_BYTES)
         self.assertEqual(supplied.timeout_seconds, 90.0)
         self.assertEqual(supplied.max_response_bytes, 2_000_000)
