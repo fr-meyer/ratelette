@@ -1,5 +1,7 @@
 import json
 import unittest
+from dataclasses import replace
+from decimal import Decimal
 
 from ratelette.airbnb_reconciliation import (
     FLAG_ABOVE_MAX,
@@ -68,6 +70,27 @@ class AirbnbReconciliationTests(unittest.TestCase):
         self.assertEqual(decision.status, STATUS_CANDIDATE_TARGET)
         self.assertEqual(str(decision.candidate_target), "350")
         self.assertIn(FLAG_ABOVE_MAX, decision.flags)
+
+    def test_foreign_tip_retains_its_currency_and_is_not_compared_to_local_bounds(self):
+        tips = parse_price_tip_csv("date,price_tip,currency\n2026-12-24,350,USD\n")
+        report = reconcile_airbnb_tips(tips, [self.make_range()], listing_id="demo-listing")
+
+        decision, = report.as_dict()["decisions"]
+        self.assertEqual(decision["status"], STATUS_NEEDS_REVIEW)
+        self.assertIn("currency-mismatch", decision["flags"])
+        self.assertNotIn(FLAG_ABOVE_MAX, decision["flags"])
+        self.assertIsNone(decision["candidate_target"])
+        self.assertEqual((decision["price_tip"], decision["currency"]), ("350", "USD"))
+        self.assertEqual(decision["evidence"]["currency"], "USD")
+        self.assertEqual(decision["range"]["currency"], "EUR")
+
+    def test_direct_invalid_tip_amounts_cannot_bypass_import_validation(self):
+        tip, = self.tips()
+        for amount in ("0", "-1", "Infinity", "NaN"):
+            with self.subTest(amount=amount), self.assertRaisesRegex(ValueError, "finite and positive"):
+                reconcile_airbnb_tips(
+                    [replace(tip, price_tip=Decimal(amount))], [self.make_range()], listing_id="demo-listing"
+                )
 
     def test_missing_range_needs_review(self):
         report = reconcile_airbnb_tips(

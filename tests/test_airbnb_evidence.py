@@ -36,6 +36,14 @@ class AirbnbEvidenceTests(unittest.TestCase):
         with self.assertRaises(AirbnbEvidenceError):
             parse_price_tip_csv("date,price_tip,currency\n2026-12-24,not-a-number,EUR\n")
 
+    def test_nonpositive_and_nonfinite_tips_cannot_become_price_objectives(self):
+        for value in ("0", "-1", "NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value):
+                with self.assertRaises(AirbnbEvidenceError):
+                    parse_price_tip_csv(f"date,price_tip,currency\n2026-12-24,{value},EUR\n")
+                with self.assertRaises(AirbnbEvidenceError):
+                    parse_price_tip_json('[{"date":"2026-12-24","price_tip":"' + value + '","currency":"EUR"}]')
+
     def test_build_snapshot(self):
         rows = parse_price_tip_csv("date,price_tip,currency\n2026-12-24,250,EUR\n")
 

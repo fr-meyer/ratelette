@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable, TypeVar
 
-from ratelette.evidence.airbnb import AirbnbPriceTipEvidence
-from ratelette.ranges import PriceRange, parse_date, validate_price_ranges
+from ratelette.comparison import FLAG_CURRENCY_MISMATCH
+from ratelette.evidence.airbnb import AirbnbEvidenceError, AirbnbPriceTipEvidence
+from ratelette.ranges import PriceRange, parse_date, parse_datetime, validate_price_ranges
 
 
 AIRBNB_RECONCILIATION_SCHEMA = "ratelette.airbnb_tip_reconciliation/v1"
@@ -18,6 +19,32 @@ FLAG_BELOW_FLOOR = "below-floor"
 FLAG_ABOVE_MAX = "above-max"
 FLAG_MISSING_RANGE = "missing-range"
 FLAG_MISSING_TIP = "missing-tip"
+
+_Row = TypeVar("_Row")
+
+
+def latest_tip_candidates(
+    rows: list[_Row], *, evidence: Callable[[_Row], AirbnbPriceTipEvidence],
+) -> list[_Row]:
+    """Select the newest capture for a single stay date, retaining unresolved ties."""
+    if len(rows) < 2:
+        return rows
+    stamps = [
+        parse_datetime(tip.captured_at, "captured_at") if tip.captured_at else None
+        for tip in map(evidence, rows)
+    ]
+    latest = max((stamp for stamp in stamps if stamp is not None), default=None)
+    tied = [row for row, stamp in zip(rows, stamps) if stamp == latest]
+    fingerprints = {(tip.price_tip, tip.currency, tip.screenshot_ref) for tip in map(evidence, tied)}
+    return tied[:1] if len(fingerprints) == 1 else tied
+
+
+def currencies_match(currency: str | None, *others: str | None) -> bool:
+    """Only compare amounts with an explicit, common currency."""
+    return (
+        isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha()
+        and all(isinstance(code, str) and code.upper() == currency.upper() for code in others)
+    )
 
 
 @dataclass(frozen=True)
@@ -109,8 +136,12 @@ def reconcile_one_tip(
     candidate_target = None
     if evidence.price_tip is None:
         flags.append(FLAG_MISSING_TIP)
+    elif not evidence.price_tip.is_finite() or evidence.price_tip <= 0:
+        raise AirbnbEvidenceError("price_tip must be finite and positive")
     if price_range is None:
         flags.append(FLAG_MISSING_RANGE)
+    elif evidence.price_tip is not None and not currencies_match(evidence.currency, price_range.currency):
+        flags.append(FLAG_CURRENCY_MISMATCH)
     elif evidence.price_tip is not None:
         if evidence.price_tip < price_range.local_min:
             flags.append(FLAG_BELOW_FLOOR)

@@ -15,6 +15,7 @@ from ratelette.operator import (
     build_operator_apply_approved_package,
     build_operator_check_sync_package,
     build_operator_prepare_package,
+    render_approval_request_markdown,
     render_operator_apply_approved_text,
     render_operator_check_sync_text,
     render_operator_prepare_text,
@@ -73,6 +74,87 @@ def write_operator_fixture(root: Path) -> Path:
 
 
 class OperatorPrepareTests(unittest.TestCase):
+    def prepare_tips(self, rows, current="240"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = write_operator_fixture(root)
+            (root / "current-prices.csv").write_text(
+                "listing_id,stay_date,currency,price,source,evidence_ref,observed_at\n"
+                f"demo-listing,2026-12-24,EUR,{current},fixture,current:1,2026-06-22T10:00:00Z\n",
+                encoding="utf-8",
+            )
+            (root / "airbnb-tips.csv").write_text(
+                "date,price_tip,currency,captured_at,screenshot_ref\n"
+                + "".join(f"2026-12-24,{row}\n" for row in rows),
+                encoding="utf-8",
+            )
+            return build_operator_prepare_package(
+                load_local_evidence_bundle(manifest), reference_date="2026-06-22",
+                max_evidence_age_days=7, generated_at="2026-06-22T12:00:00Z",
+            )
+
+    def test_foreign_tip_is_held_and_absent_from_approval_wording(self):
+        result = self.prepare_tips(["350,USD,2026-06-22T11:00:00Z,foreign"])
+        row, = result.package["normalized_tip_rows"]
+        self.assertEqual(result.package["status"], "blocked")
+        self.assertEqual(row["status"], "held")
+        self.assertIn("currency-mismatch", row["blockers"])
+        self.assertEqual((row["evidence"]["price_tip"], row["evidence"]["currency"]), ("350", "USD"))
+        self.assertIsNone(row["target_price"])
+        self.assertFalse(row["approvable"])
+        self.assertEqual(row["warnings"], [])
+        self.assertEqual(result.plan.changes, [])
+        self.assertEqual(result.plan.approval_status, "approval-blocked")
+        self.assertTrue(result.approval_package["approval_blocked"])
+        self.assertEqual(result.approval_package["diff"], [])
+        request = render_approval_request_markdown(result.package, result.plan.as_dict())
+        self.assertNotIn("Approve Ratelette apply-approved", request)
+        self.assertNotIn("350 EUR", request)
+
+        result = self.prepare_tips(["350,EUR,2026-06-22T11:00:00Z,local"])
+        row, = result.package["normalized_tip_rows"]
+        self.assertEqual(row["status"], "ready")
+        self.assertTrue(row["approvable"])
+        self.assertIn(WARNING_ABOVE_MAX, row["warnings"])
+        self.assertFalse(result.approval_package["approval_blocked"])
+        change, = result.approval_package["diff"]
+        self.assertEqual((change["after_price"], change["currency"]), ("350", "EUR"))
+        request = render_approval_request_markdown(result.package, result.plan.as_dict())
+        self.assertIn("2026-12-24=350 EUR", request)
+
+    def test_operator_selects_latest_instant_even_when_new_tip_already_matches(self):
+        old = "350,EUR,2026-06-22T13:00:00+03:00,old"
+        new = "255,EUR,2026-06-22T11:00:00Z,new"
+        for rows in ((old, new), (new, old)):
+            with self.subTest(rows=rows):
+                result = self.prepare_tips(rows)
+                row, = result.package["normalized_tip_rows"]
+                self.assertEqual(row["status"], "ready")
+                self.assertEqual(row["warnings"], [])
+                change, = result.approval_package["diff"]
+                self.assertEqual((change["after_price"], change["evidence_ref"]), ("255", "new"))
+
+                result = self.prepare_tips(rows, current="255")
+                row, = result.package["normalized_tip_rows"]
+                self.assertEqual(row["status"], "already-matching")
+                self.assertEqual(row["evidence"]["screenshot_ref"], "new")
+                self.assertFalse(row["approvable"])
+                self.assertEqual(result.plan.changes, [])
+                self.assertEqual(result.approval_package["diff"], [])
+
+    def test_conflicting_prices_or_currencies_at_same_instant_are_held(self):
+        first = "350,EUR,2026-06-22T10:00:00Z,first"
+        for second in ("255,EUR,2026-06-22T12:00:00+02:00,second",
+                       "350,USD,2026-06-22T12:00:00+02:00,second"):
+            for rows in ((first, second), (second, first)):
+                with self.subTest(rows=rows):
+                    result = self.prepare_tips(rows)
+                    row, = result.package["normalized_tip_rows"]
+                    self.assertEqual(row["status"], "held")
+                    self.assertIn("duplicate-date-ambiguous", row["blockers"])
+                    self.assertFalse(row["approvable"])
+                    self.assertEqual(result.approval_package["diff"], [])
+
     def test_prepare_includes_warning_dates_and_holds_booked_blockers(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest_path = write_operator_fixture(Path(tmp))

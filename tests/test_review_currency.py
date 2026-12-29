@@ -28,12 +28,12 @@ class ReviewCurrencyTests(unittest.TestCase):
             nowistay_state={"listing_id": "demo", "property_id": "987654", "items": [calendar]},
             local_ranges=[LocalRangeState("demo", self.day, band, Decimal(90), Decimal(110),
                                           Decimal(130), "synthetic", "local-range")],
-            airbnb_tips=[] if not tip else [AirbnbTipState(self.day, Decimal(110), tip, "synthetic")],
+            airbnb_tips=[] if tip is None else [AirbnbTipState(self.day, Decimal(110), tip, "synthetic")],
         )
 
     def test_conflicts_never_create_candidates_or_claim_a_fixed_tip_is_set(self):
         for options in [
-            {"band": "USD"}, {"tip": "USD"}, {"tip": "EUR", "band": "USD"},
+            {"band": "USD"}, {"tip": ""}, {"tip": "USD"}, {"tip": "EUR", "band": "USD"},
             {"tip": "USD", "override": {"price": 110, "price_type": "fixed"}},
             {"nowistay": "USD"}, {"tip": "USD", "band": "USD"},
         ]:

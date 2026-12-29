@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from io import StringIO
@@ -16,6 +16,8 @@ from ratelette.airbnb_reconciliation import (
     FLAG_MISSING_TIP,
     STATUS_CANDIDATE_TARGET,
     AirbnbReconciliationReport,
+    currencies_match,
+    latest_tip_candidates,
     reconcile_airbnb_tips,
 )
 from ratelette.approval_export import build_approval_export_package, render_approval_export_json
@@ -23,6 +25,7 @@ from ratelette.approval_ledger import ApprovalLedgerEntry, plan_hash
 from ratelette.booking_history import STATUS_BLOCKED as BOOKING_STATUS_BLOCKED
 from ratelette.booking_history import STATUS_BOOKED, BookingHistoryRecord
 from ratelette.comparison import (
+    FLAG_CURRENCY_MISMATCH,
     FLAG_STALE_EVIDENCE,
     PriceComparisonReport,
     compare_prices,
@@ -30,6 +33,7 @@ from ratelette.comparison import (
 from ratelette.evidence.airbnb import AirbnbPriceTipEvidence, serialize_evidence
 from ratelette.evidence.workspace import LocalEvidenceBundle
 from ratelette.plans import (
+    APPROVAL_STATUS_BLOCKED,
     PlanEnvelope,
     ProposedPriceTarget,
     build_plan_envelope,
@@ -56,6 +60,7 @@ STATUS_PACKAGE_BLOCKED = "blocked"
 STATUS_NO_CHANGES = "no-changes"
 
 BLOCKER_BOOKED_OR_BLOCKED = "booked-or-blocked"
+BLOCKER_CURRENCY_MISMATCH = FLAG_CURRENCY_MISMATCH
 BLOCKER_DUPLICATE_AMBIGUOUS = "duplicate-date-ambiguous"
 BLOCKER_GLOBAL_TRUST = "global-trust-not-reviewable"
 BLOCKER_MISSING_CURRENT = "missing-current-price"
@@ -143,6 +148,10 @@ def build_operator_prepare_package(
         created_at=generated,
         large_delta_percent=large_delta_percent,
     )
+    if not plan.changes:
+        blockers = sorted({code for row in normalized_rows for code in row["blockers"]})
+        if blockers:
+            plan = replace(plan, approval_status=APPROVAL_STATUS_BLOCKED, approval_blockers=blockers)
     plan_payload = plan.as_dict()
     digest = plan_hash(plan_payload)
     approval_package = build_approval_export_package(
@@ -496,11 +505,8 @@ def dedupe_airbnb_tips(evidence: Iterable[AirbnbPriceTipEvidence]) -> dict[str, 
         if len(group) == 1:
             selected.append({"date": stay_date, "evidence": group[0], "dedupe_status": "single"})
             continue
-        ordered = sorted(group, key=tip_sort_key, reverse=True)
-        newest = ordered[0]
-        tied = [item for item in ordered if tip_sort_key(item) == tip_sort_key(newest)]
-        tied_fingerprints = {tip_fingerprint(item) for item in tied}
-        if len(tied) > 1 and len(tied_fingerprints) > 1:
+        tied = latest_tip_candidates(group, evidence=lambda item: item)
+        if len(tied) > 1:
             ambiguous.append(
                 {
                     "date": stay_date,
@@ -509,7 +515,7 @@ def dedupe_airbnb_tips(evidence: Iterable[AirbnbPriceTipEvidence]) -> dict[str, 
                 }
             )
             continue
-        selected.append({"date": stay_date, "evidence": newest, "dedupe_status": "latest"})
+        selected.append({"date": stay_date, "evidence": tied[0], "dedupe_status": "latest"})
     return {"selected": selected, "ambiguous": ambiguous}
 
 
@@ -548,19 +554,26 @@ def build_prepare_rows(
             blockers.append(BLOCKER_MISSING_SCREENSHOT)
         if comparison_item is None:
             blockers.append(BLOCKER_MISSING_CURRENT)
-        elif FLAG_STALE_EVIDENCE in comparison_item.flags:
-            blockers.append(BLOCKER_STALE_EVIDENCE)
+        else:
+            if FLAG_STALE_EVIDENCE in comparison_item.flags:
+                blockers.append(BLOCKER_STALE_EVIDENCE)
+            if FLAG_CURRENCY_MISMATCH in comparison_item.flags or (
+                decision.price_tip is not None
+                and not currencies_match(decision.currency, comparison_item.current.currency)
+            ):
+                blockers.append(BLOCKER_CURRENCY_MISMATCH)
         if booking_index.get(key) in {STATUS_BOOKED, BOOKING_STATUS_BLOCKED}:
             blockers.append(BLOCKER_BOOKED_OR_BLOCKED)
 
+        target = None if BLOCKER_CURRENCY_MISMATCH in blockers else decision.candidate_target
         needs_change = (
             decision.status == STATUS_CANDIDATE_TARGET
-            and decision.candidate_target is not None
+            and target is not None
             and current_price is not None
-            and current_price != decision.candidate_target
+            and current_price != target
         )
-        if current_price is not None and decision.candidate_target is not None:
-            if is_large_delta(current_price, decision.candidate_target, threshold):
+        if current_price is not None and target is not None:
+            if is_large_delta(current_price, target, threshold):
                 warnings.append(WARNING_LARGE_DELTA)
         approvable = needs_change and not blockers
         if approvable:
@@ -569,7 +582,7 @@ def build_prepare_rows(
                 ProposedPriceTarget(
                     listing_id=decision.listing_id,
                     stay_date=stay_date,
-                    target_price=decision.candidate_target,
+                    target_price=target,
                     reason="airbnb-tip-objective",
                     evidence_ref=evidence_ref,
                 )
@@ -586,8 +599,8 @@ def build_prepare_rows(
                 "needs_change": needs_change,
                 "approvable": approvable,
                 "current_price": str(current_price) if current_price is not None else None,
-                "target_price": str(decision.candidate_target) if decision.candidate_target is not None else None,
-                "currency": decision.currency or (comparison_item.current.currency if comparison_item else None),
+                "target_price": str(target) if target is not None else None,
+                "currency": comparison_item.current.currency if comparison_item else decision.currency,
                 "warnings": sorted(set(warnings)),
                 "blockers": sorted(set(blockers)),
                 "evidence": tip_payload(decision.evidence),
@@ -631,6 +644,8 @@ def blocker_flags_for_decision(flags: Iterable[str]) -> list[str]:
             blockers.append(BLOCKER_MISSING_RANGE)
         if flag == FLAG_MISSING_TIP:
             blockers.append(BLOCKER_MISSING_TIP)
+        if flag == FLAG_CURRENCY_MISMATCH:
+            blockers.append(BLOCKER_CURRENCY_MISMATCH)
     return blockers
 
 
@@ -1497,18 +1512,6 @@ def normalize_generated_at(value: datetime | str | None) -> datetime:
     if isinstance(value, str) and value.strip():
         return parse_datetime(value, "generated_at")
     return datetime.now(timezone.utc).replace(microsecond=0)
-
-
-def tip_sort_key(item: AirbnbPriceTipEvidence) -> tuple[str, str, str]:
-    return (
-        item.captured_at or "",
-        item.screenshot_ref or "",
-        str(item.price_tip) if item.price_tip is not None else "",
-    )
-
-
-def tip_fingerprint(item: AirbnbPriceTipEvidence) -> tuple[str, str | None, str | None]:
-    return (str(item.price_tip), item.currency, item.screenshot_ref)
 
 
 def tip_payload(item: AirbnbPriceTipEvidence) -> dict[str, Any]:

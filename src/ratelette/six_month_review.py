@@ -401,6 +401,8 @@ def _review_currency(*values: str | None) -> str | None:
 
 
 def _currencies_agree(pricelabs, nowistay, local_range, airbnb_tip) -> bool:
+    if airbnb_tip is not None and not airbnb_tip.currency:
+        return False
     try:
         _review_currency(*(state.currency for state in
                            (pricelabs, nowistay, local_range, airbnb_tip) if state is not None))

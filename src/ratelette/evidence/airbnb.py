@@ -116,9 +116,12 @@ def parse_optional_decimal(value: Any, *, line_number: int) -> Decimal | None:
     if text is None:
         return None
     try:
-        return Decimal(text)
+        amount = Decimal(text)
     except InvalidOperation as exc:
         raise AirbnbEvidenceError(f"line {line_number}: price_tip must be numeric") from exc
+    if not amount.is_finite() or amount <= 0:
+        raise AirbnbEvidenceError(f"line {line_number}: price_tip must be finite and positive")
+    return amount
 
 
 def require_text(value: Any, name: str, *, line_number: int) -> str:
