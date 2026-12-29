@@ -21,10 +21,10 @@ The `not-sent` fixture confirms that no downstream provider read or attempt
 marker is created for an ineligible journal.
 
 This proves the components can be called in sequence with the synthetic
-fixtures. It does not exercise GCP scheduling, owner-channel authentication,
+fixtures. It does not exercise scheduling, owner-channel authentication,
 live credentials, provider latency, production monitoring or real provider
-propagation. A live pilot and reopening a closed stay still require separate exact
-approvals.
+propagation. A live pilot and reopening closed dates each require separate
+approval.
 
 The additional `tests/test_pilot_live_approval.py` and
 `tests/test_pilot_runner.py` rehearse the exact owner-message binding and
@@ -53,23 +53,13 @@ replacing its opener before capture or mutating a retained opener after capture
 cannot intercept the request. Production constructs a fresh opener exclusively
 inside the private delegate; injection exists only through test mocks.
 
-## Exact-head validation receipt
+## Validation records
 
-Committed validation evidence separates historical receipts from the current
-source identity. A Git commit cannot contain its own commit SHA. The current
-source identity is the SHA256 of `git ls-tree -r HEAD` lines excluding paths under
-`.speculoos/`, joined with LF and a final LF. It includes file paths, modes and
-Git blob IDs for application code, tests, scripts and documentation.
+Run the full offline suite against the exact source under review. Check the
+complete change set for private data, including generated files and fixtures.
+Retain raw results privately. A sanitized review record can include the
+reviewed revisions, the file inventory, the checks run and their results.
+Repeat validation when the source or base changes.
 
-After the final commit is frozen, run the full offline GCP suite and Speculoos
-checks on that exact clean head. Separately scan the complete base-to-head diff
-in a disposable checkout. Retain raw receipts privately and create a sanitized
-post-commit attestation containing head, base and full tree SHAs, the source
-identity above, complete changed-file inventory/count and receipt SHA256s.
-Before requesting any hosted review, publish that attestation with the PR body
-or an evidence comment, verify its head/base/tree against the live broker state,
-and verify its source identity against the committed evidence. A historical
-receipt, a matching application tree or a metadata-only change alone does not
-satisfy the current exact-head gate. Any new commit requires a new exact-head
-attestation. Native authenticated ingress, real shared-root proof and a live
-pilot remain separate pending gates.
+The [hosted review process](hosted-review-loop.md) grants no authority to
+register a callback, enable a runtime or contact a live provider.

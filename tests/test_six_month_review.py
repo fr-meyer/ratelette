@@ -78,7 +78,7 @@ class SixMonthReviewTests(unittest.TestCase):
                             "price_type": "fixed",
                             "min_price": "100",
                             "max_price": "165",
-                            "reason": "Ratelette approved minmax correction c45f6b743986 - local range 100/120/165",
+                            "reason": "Ratelette approved minmax correction 012345abcdef - local range 100/120/165",
                         },
                     ]
                 }
@@ -123,7 +123,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.subTest("classification"), self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -168,7 +168,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -180,7 +180,9 @@ class SixMonthReviewTests(unittest.TestCase):
 
         message = render_six_month_review_whatsapp(review, approval_package_path="/tmp/approval-package.json")
 
-        self.assertIn("*Ratelette — Six-month review*", message)
+        self.assertEqual(message.splitlines()[0], "*Ratelette — Six-month review*")
+        self.assertNotIn(LISTING_ID, message)
+        self.assertNotIn("demo-property", message)
         self.assertIn("*Needs approval*", message)
         self.assertIn("• Fixed Airbnb-tip prices: 1", message)
         self.assertIn("  - 2026-07-12: €95", message)
@@ -197,7 +199,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -217,7 +219,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -248,7 +250,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -266,7 +268,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pms="channex",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
@@ -297,7 +299,7 @@ class SixMonthReviewTests(unittest.TestCase):
             )
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -332,7 +334,7 @@ class SixMonthReviewTests(unittest.TestCase):
             )
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),
@@ -492,7 +494,7 @@ class SixMonthReviewTests(unittest.TestCase):
                 effective_price=Decimal("108"),
                 override_price=Decimal("108"),
                 override_price_type="fixed",
-                reason="Ratelette approved minmax correction c45f6b743986 - local range 100/120/165",
+                reason="Ratelette approved minmax correction 012345abcdef - local range 100/120/165",
             ),
             nowistay=NowistayDateState(stay_date=stay_date_from_text("2026-09-16"), available=True),
             local_range=LocalRangeState(
@@ -531,7 +533,7 @@ class SixMonthReviewTests(unittest.TestCase):
         )
         review = SixMonthReview(
             listing_id=LISTING_ID,
-            property_id="987654",
+            property_id="demo-property",
             generated_at=datetime(2026, 7, 1, tzinfo=timezone.utc),
             start_date=stay_date_from_text("2026-09-16"),
             end_date=stay_date_from_text("2026-11-27"),
@@ -551,7 +553,7 @@ class SixMonthReviewTests(unittest.TestCase):
         with self.tmpdir() as tmp:
             review = build_six_month_review(
                 listing_id=LISTING_ID,
-                property_id="987654",
+                property_id="demo-property",
                 pricelabs_state=self.pricelabs_state(),
                 nowistay_state=self.nowistay_state(),
                 local_ranges=self.ranges(tmp),

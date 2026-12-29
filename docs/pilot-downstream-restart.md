@@ -18,6 +18,6 @@ an uncertain read. An orphan pair without its attempt marker and a partial pair 
 classification. The classifier exposes only a safe handle, status and
 blocking categories. Provider snapshots remain in private storage.
 
-This is source-only restart reconciliation. A trusted GCP runner still needs
+This is source-only restart reconciliation. A trusted runner still needs
 an approved bounded collection schedule, authenticated owner and provider
 inputs, and a separate exact live-pilot approval before production use.

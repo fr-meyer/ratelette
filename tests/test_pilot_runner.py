@@ -76,7 +76,7 @@ class PilotRunnerTests(unittest.TestCase):
         self.package = self.base.package
         now = freeze_decision_clock(self)
         self.start, self.end = now + timedelta(minutes=1), now + timedelta(minutes=5)
-        self.route = PilotWhatsAppRoute("main", "example-agent", "+12025550113", "+12025550111")
+        self.route = PilotWhatsAppRoute("example-account", "example-agent", "+12025550113", "+12025550111")
         self.packet = prepare_pilot_decision_packet(
             package=self.package, reason="synthetic bounds", execution_id="guarded-synthetic-1",
             window_start=self.start, window_end=self.end,

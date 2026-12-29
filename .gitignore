@@ -1,6 +1,10 @@
 .env
 .env.*
 !.env.example
+.venv/
+.DS_Store
+.speculoos/
+.codex/
 .openclaw/
 .agents/
 tmp/
@@ -9,6 +13,14 @@ private/
 local-evidence/
 evidence-private/
 reports-private/
+*.csv
+!examples/example-lodge/current-prices.csv
+!examples/example-lodge/ranges.csv
+*.jsonl
+*.log
+*.xlsx
+*.parquet
+*.zip
 *.sqlite
 *.sqlite3
 *.db

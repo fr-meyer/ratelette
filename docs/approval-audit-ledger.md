@@ -6,12 +6,12 @@ Ratelette can record local human approval decisions for review-only plan envelop
 
 ```bash
 ratelette approval \
-  --ledger private/demo/approvals.jsonl \
+  --ledger private/example-lodge/approvals.jsonl \
   --record \
-  --plan private/demo/review-plan.json \
+  --plan private/example-lodge/review-plan.json \
   --approver demo-approver \
   --decision approved \
-  --decided-at 2026-06-22T10:00:00Z \
+  --decided-at 2030-02-01T10:00:00Z \
   --evidence-ref review:1
 ```
 
@@ -20,8 +20,8 @@ The ledger is JSONL so records can be appended without rewriting prior decisions
 ## List A Ledger
 
 ```bash
-ratelette approval --ledger private/demo/approvals.jsonl
-ratelette approval --ledger private/demo/approvals.jsonl --format json
+ratelette approval --ledger private/example-lodge/approvals.jsonl
+ratelette approval --ledger private/example-lodge/approvals.jsonl --format json
 ```
 
 The JSON output is versioned as `ratelette.approval_ledger/v1`.

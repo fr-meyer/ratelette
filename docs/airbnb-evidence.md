@@ -23,9 +23,9 @@ This layer does not automate Airbnb, edit settings, send messages, or store scre
 ratelette snapshot \
   --airbnb-capture-workflow \
   --listing "$RATELETTE_LISTING_ID" \
-  --observed-at 2026-06-22T10:00:00Z \
-  --start-date 2026-12-01 \
-  --end-date 2026-12-31 \
+  --observed-at 2030-02-01T10:00:00Z \
+  --start-date 2030-05-01 \
+  --end-date 2030-05-31 \
   --screenshot-prefix screenshots/airbnb \
   --output-airbnb-template private/airbnb-tips.csv \
   --output-state private/airbnb-capture-workflow.json \

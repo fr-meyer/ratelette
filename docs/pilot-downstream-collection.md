@@ -27,6 +27,6 @@ does not prove provider causality or pilot completion.
 
 This is source preparation. The caller must still authenticate the owner
 channel and live pilot approval, retain the approved window in private audit
-evidence, establish a GCP runtime entrypoint and monitoring, and pass an
+evidence, establish a runtime entrypoint and monitoring, and pass an
 end-to-end rehearsal before any live use. No provider call is made by tests.
 The [operator guide](pilot-operator-guide.md) lists manual stop actions.

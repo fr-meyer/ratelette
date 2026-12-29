@@ -93,7 +93,7 @@ This auxiliary packet does not fulfill the writer gate's after_snapshot_path.
 The future live runner must bind and satisfy the exact owner-approved evidence
 destinations, collection order and archive location before execution. This
 component does not create approval entries, reserve a live operation, send a
-request, open the restricted period, or change price/availability/minimum stay.
+request, reopen closed dates or change prices, availability or minimum stays.
 
 The filesystem, process and calling operator are trusted. Same-user/root
 compromise, loss/deletion of a root, offline copies and alternate independent
@@ -102,7 +102,7 @@ private backups through a separately reviewed process.
 
 ## Validation
 
-Synthetic GCP tests cover durable restart/identity binding, recomputed blocked
+Synthetic tests cover durable restart/identity binding, recomputed blocked
 reports, input freezing, plan mismatch, replay across execution IDs, uncertain
 receipts, missing receipts, credential/JSON bounds, source completeness, unsafe
 paths/files, tampering, interrupted fsync, partial records, concurrent writers

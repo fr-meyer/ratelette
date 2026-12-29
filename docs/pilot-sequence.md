@@ -29,9 +29,9 @@ Synthetic tests exercise accepted-unverified, preflight not-sent, pre-send
 binding refusal, receipt failure after a fake send, and after-collection
 failure. They make no provider network request. The
 [guarded runner source](pilot-guarded-runner.md) now supplies a packet-bound
-owner-message gate and the sequence orchestration. Native GCP ingress
+owner-message gate and the sequence orchestration. Native ingress
 registration/authentication proof, production downstream readback, exact live
 approval and live execution still require separate work and authorization.
-Rollback and reopening a closed stay receive no authority here.
+This sequence cannot authorize rollback or reopening closed dates.
 
 Operator stop and restart decisions are summarized in [the one-date pilot operator guide](pilot-operator-guide.md).

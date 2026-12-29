@@ -56,4 +56,4 @@ ratelette analyze \
   --range-ceiling-ratio 1.15
 ```
 
-The output is for review and later planning steps only. `ratelette apply` can only generate disabled local dry-run artifacts and cannot write provider state.
+These ranges support planning only. Generating them leaves provider state unchanged.

@@ -5,16 +5,18 @@ mode writes provider state.
 
 ## Live REST snapshot
 
+Use only approved read-only credentials and independently verified scope.
+
 ```bash
 ratelette snapshot \
   --nowistay-live \
-  --listing demo-listing \
-  --property-id 987654 \
-  --start-date 2026-12-01 \
-  --end-date 2026-12-31 \
+  --listing "$RATELETTE_LISTING_ID" \
+  --property-id "$RATELETTE_PROPERTY_ID" \
+  --start-date "$START_DATE" \
+  --end-date "$END_DATE" \
   --nowistay-client-id-env NOWISTAY_CLIENT_ID \
   --nowistay-client-secret-env NOWISTAY_CLIENT_SECRET \
-  --output-state private/demo/nowistay-current-state.json
+  --output-state "$NOWISTAY_STATE_PATH"
 ```
 
 The live path uses the fixed `calendar.read` client-credentials flow and the exact
@@ -25,11 +27,11 @@ symlinks, incomplete date coverage, and unsafe responses fail closed.
 
 ```bash
 ratelette snapshot \
-  --nowistay-input private/demo/nowistay-calendar.json \
-  --listing demo-listing \
+  --nowistay-input private/example-lodge/nowistay-calendar.json \
+  --listing example-lodge \
   --property-id 987654 \
-  --observed-at 2026-12-01T10:00:00Z \
-  --output-state private/demo/nowistay-current-state.json
+  --observed-at 2030-05-01T10:00:00Z \
+  --output-state private/example-lodge/nowistay-current-state.json
 ```
 
 Local input is labelled `nowistay-local-input` and is not accepted as live provider

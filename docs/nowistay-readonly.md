@@ -11,7 +11,7 @@ carry missing or additional scope are refused. The token exchange is the only pe
 POST. Calendar requests use a bounded header-safe bearer token, contain no body, and
 are never retried automatically.
 
-The response contract was checked on 2026-10-12 against the published
+The response contract follows the published
 `https://api.nowistay.com/public/openapi.json` schemas `PublicCalendarResponse`,
 `PublicCalendarDay`, and `PublicCalendarRestriction`. Ratelette accepts the documented
 camel-case calendar fields and restriction enums. It additionally requires a present,

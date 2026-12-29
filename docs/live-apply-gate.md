@@ -6,22 +6,24 @@ It does not call PriceLabs or any provider transport. It writes a local gate rep
 
 ## Required Inputs
 
+This offline example uses a fictional listing and date. Set `RATELETTE_PMS` to match the local fixtures.
+
 ```bash
 ratelette apply \
   --live-gate \
-  --plan reports-private/demo/plan.json \
+  --plan reports-private/example-lodge/plan.json \
   --approval-ledger private/approvals.jsonl \
-  --safety-report reports-private/demo/safety.json \
-  --evidence-manifest private/demo/manifest.json \
-  --nowistay-state reports-private/demo/nowistay-state.json \
-  --pricelabs-state reports-private/demo/pricelabs-state.json \
-  --output-dir reports-private/demo/live-gate \
+  --safety-report reports-private/example-lodge/safety.json \
+  --evidence-manifest private/example-lodge/manifest.json \
+  --nowistay-state reports-private/example-lodge/nowistay-state.json \
+  --pricelabs-state reports-private/example-lodge/pricelabs-state.json \
+  --output-dir reports-private/example-lodge/live-gate \
   --provider pricelabs \
-  --pms channex \
-  --exact-listing demo-listing \
-  --exact-date 2026-10-10 \
-  --after-snapshot-path reports-private/demo/after-snapshot.json \
-  --reference-date 2026-06-23 \
+  --pms "$RATELETTE_PMS" \
+  --exact-listing example-lodge \
+  --exact-date 2030-03-20 \
+  --after-snapshot-path reports-private/example-lodge/after-snapshot.json \
+  --reference-date 2030-02-02 \
   --max-evidence-age-days 5
 ```
 

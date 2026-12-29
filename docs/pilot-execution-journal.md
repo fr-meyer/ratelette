@@ -1,9 +1,9 @@
 # Pilot execution journal
 
-This component records execution evidence on GCP. It does not enable writes,
+This component records execution evidence on the deployment host. It does not enable writes,
 call a provider, implement the live pilot runner, open availability, or verify
 PriceLabs/Nowistay propagation. The existing live writer gates remain required.
-the restricted period stays closed. Live execution needs separate exact owner approval.
+Closed or unapproved dates stay blocked. Live execution requires separate exact owner approval.
 
 ## Bound intent
 

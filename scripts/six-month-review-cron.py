@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Example Lodge read-only review with scheduler-visible failure status."""
+"""Run the read-only six-month review with scheduler-visible failure status."""
 
 from __future__ import annotations
 
@@ -12,6 +12,35 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+
+def configured_scope() -> dict[str, str]:
+    """Check local inputs before starting even a custom review command."""
+    listing = os.environ.get("RATELETTE_LISTING_ID", "")
+    property_id = os.environ.get("RATELETTE_PROPERTY_ID", "")
+    if any(not value or any(char.isspace() for char in value) for value in (listing, property_id)):
+        raise ValueError("listing and property IDs required")
+    if not property_id.isascii() or not property_id.isdecimal() or property_id.startswith("0"):
+        raise ValueError("positive decimal property ID required")
+
+    repo = Path(os.environ.get("RATELETTE_REPO_ROOT") or Path(__file__).resolve().parents[1])
+    evidence = os.environ.get("RATELETTE_EVIDENCE_DIR")
+    ranges = os.environ.get("RATELETTE_RANGES_FILE")
+    if evidence:
+        directory = repo / evidence
+        if not directory.is_dir() or not os.access(directory, os.R_OK | os.X_OK):
+            raise ValueError("evidence directory unavailable")
+        ranges = ranges or str(Path(evidence) / "date-price-bands-v4.csv")
+    if not ranges:
+        raise ValueError("ranges location missing")
+    path = repo / ranges
+    if not path.is_file() or not os.access(path, os.R_OK) or not path.stat().st_size:
+        raise ValueError("ranges file unavailable")
+    return {
+        "listing_id": listing,
+        "property_id": property_id,
+        "pms": os.environ.get("RATELETTE_PMS") or "channex",
+    }
 
 
 def checked_file(value: Any, *, root: Path, label: str) -> Path:
@@ -87,7 +116,7 @@ def checked_canary(
         raise ValueError("provider canary time or coverage verification failed") from exc
 
 
-def checked_summary(stdout: str, *, root: Path) -> str:
+def checked_summary(stdout: str, *, root: Path, scope: dict[str, str]) -> str:
     try:
         summary = json.loads(stdout)
     except json.JSONDecodeError as exc:
@@ -113,6 +142,8 @@ def checked_summary(stdout: str, *, root: Path) -> str:
         raise ValueError("review artifacts come from different runs")
     review = read_json(review_path, label="review")
     approval = read_json(approval_path, label="approval package")
+    if any(review.get(key) != expected for key, expected in scope.items()):
+        raise ValueError("review scope differs from configuration")
     if review.get("schema_version") != "ratelette.six_month_review/v1":
         raise ValueError("review schema invalid")
     if approval.get("schema_version") != "ratelette.six_month_review_approval_package/v1":
@@ -167,16 +198,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout-seconds", type=int, default=840)
     args = parser.parse_args(argv)
     run_root = os.environ.get("RATELETTE_RUN_ROOT")
-    if not run_root or args.timeout_seconds < 1:
+    if not run_root or not run_root.strip() or args.timeout_seconds < 1:
         print("URGENT — Ratelette read-only review failed: run root or timeout missing")
         return 1
-    root = Path(run_root).expanduser().resolve()
+    try:
+        scope = configured_scope()
+        root = Path(run_root).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError):
+        print("URGENT — Ratelette read-only review failed: invalid review configuration")
+        return 1
     if not root.is_dir():
         print("URGENT — Ratelette read-only review failed: run root missing")
         return 1
     try:
         child = subprocess.Popen(
             [args.review_script],
+            # The shell changes directory before using the run root.
+            env={**os.environ, "RATELETTE_RUN_ROOT": str(root)},
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -202,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     try:
-        message = checked_summary(stdout, root=root)
+        message = checked_summary(stdout, root=root, scope=scope)
     except (OSError, UnicodeError, ValueError, RuntimeError):
         print("URGENT — Ratelette read-only review failed: safety or artifact verification")
         return 1

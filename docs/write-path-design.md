@@ -1,21 +1,20 @@
 # Write Path Design
 
-This document defines the future Ratelette write path. Provider writes remain out of scope. The current code may include disabled/dry-run behavior, but write-capable adapters require a later explicitly approved Speculoos task.
+Provider writes remain disabled by default. Review any proposal to
+activate a writer separately from a change to planning or reporting.
 
-## Current Status
+## Current status
 
-- Provider writes are disabled.
-- `ratelette apply` supports local `--dry-run` artifacts only.
-- No production write adapter is implemented.
-- No provider settings are changed by Ratelette.
-- Approval exports and ledgers are review artifacts, not execution authority.
+- The command line prepares dry-run requests and checks local evidence.
+- The guarded pilot runner has no live channel integration.
+- Approval exports and ledger records cannot authorize execution on their own.
 
-## Required Gates Before Any Write-Capable Adapter
+## Requirements for a provider writer
 
-Before Ratelette can include a provider writer, a future PR must prove all of these:
+Before enabling a provider writer, verify each of these conditions.
 
-- explicit Example Owner approval for that PR and provider;
-- private repository target confirmed;
+- explicit owner approval for that PR and provider;
+- a verified private deployment target with restricted access to live activation settings and operating records;
 - provider read-after-write contract documented;
 - dry-run output matches the approval-ready plan schema;
 - safety policy blocks stale evidence, missing current state, missing approval, and large unreviewed deltas;
@@ -98,4 +97,9 @@ The first production pilot should be a separate PR and should include:
 - rollback notes;
 - post-run audit report.
 
-Until that pilot PR is explicitly approved, Ratelette remains a private planning and review tool.
+Keep live activation settings, approval records and provider evidence private.
+The public source supports planning and review. Keep runtime activation
+disabled. Merging a change cannot authorize a live pilot. The trusted operator
+must configure an exact allowed stay date and obtain a
+[separate owner decision](pilot-live-approval.md). Closed or unapproved
+stays remain blocked.

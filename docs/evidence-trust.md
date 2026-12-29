@@ -22,7 +22,7 @@ The trust report includes:
 When a freshness window is supplied, stale evidence is reported explicitly:
 
 ```bash
-ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report trust --reference-date 2026-06-22 --max-evidence-age-days 7
+ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report trust --reference-date 2030-02-01 --max-evidence-age-days 7
 ```
 
 `ratelette plan --evidence-manifest ...` also uses this trust check. If the bundle has stale current-state evidence, listing mismatches, currency mismatches, missing required evidence, or stale source evidence under the supplied freshness window, plan generation refuses before producing recommendations.

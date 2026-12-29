@@ -113,6 +113,8 @@ def _bound_packet(
         item = batch.overrides[0]
         start, end = _time(data["window_start"]), _time(data["window_end"])
         current = _utc_now()
+        # Only the trusted host may delimit the rehearsal. An inbound message
+        # or packet cannot open a closed date. An unset policy admits no stay.
         if (not timedelta(0) < end - start <= timedelta(minutes=10)
             or entry.decided_at > current or item.date < current.date().isoformat()
             or os.environ.get("RATELETTE_PILOT_ALLOWED_STAY_DATE") != item.date):
@@ -177,8 +179,8 @@ def render_pilot_live_approval_request(
         f"Packet: {packet.packet_hash}\nPlan: {packet.plan_hash}\n"
         f"Plan approval entry: {packet.entry_hash}\nRequest: {packet.request_hash}\n"
         f"Execution: {packet.execution_id}\n"
-        "One attempt only; results require manual review. No retry, rollback, other date, "
-        "reopening a closed stay or unattended automation is authorized. "
+        "One attempt only. Results require manual review. No retry, rollback, other date, "
+        "availability change or unattended automation is authorized. "
         "Reply in this existing direct chat during the dispatch window with exactly:\n"
         f"{pilot_live_approval_command(packet)}"
     )
@@ -293,10 +295,10 @@ class PilotLiveApprovalStore:
                 # Directory entry, locking and scans can be slow even though
                 # lock contention fails immediately. Admit and timestamp the
                 # decision using a fresh clock while holding the storage lock.
-                record["consumed_at"] = _utc_now().isoformat()
-                self._check_record(record)
                 if os.environ.get("RATELETTE_PILOT_ALLOWED_STAY_DATE") != record["stay_date"]:
                     raise ValueError()
+                record["consumed_at"] = _utc_now().isoformat()
+                self._check_record(record)
                 self._storage._write_new(root_fd, "approval_" + record["message_key"] + ".json", record)
             return PilotLiveApproval(_canonical(record), _digest(record), record["message_key"])
         except Exception:

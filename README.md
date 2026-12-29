@@ -1,20 +1,28 @@
 # Ratelette
 
-Ratelette is a future Airbnb/Nowistay/PriceLabs automation CLI for safe short-term-rental pricing operations.
+Ratelette is a command-line tool for reviewing short-term rental prices. It compares nightly rates with local minimums, targets and maximums, then prepares a plan for human review. It supports private Airbnb exports and read-only PriceLabs and Nowistay evidence.
 
-The first objective is deliberately narrow:
+## Try a comparison offline
 
-- collect read-only pricing, market, availability, discount, and booking evidence;
-- maintain a per-open-date `local_min`, `target`, and `local_max` price range;
-- use Airbnb price tips as bounded target anchors when they are compatible with the safe range;
-- preserve per-date pricing history before proposing changes;
-- produce reviewable plans, diffs, and audit logs before any production write exists.
+Use Python 3.10 or newer. This example uses fictional data for Example Lodge. It needs no provider account, API key or installation.
 
-Ratelette must not start as an autonomous pricing writer. Production writes are out of scope until a later explicitly approved Speculoos task.
+```sh
+PYTHONPATH=src python3 -m ratelette.cli analyze \
+  --evidence-manifest examples/example-lodge/manifest.json \
+  --report price-comparison --reference-date 2030-04-01
+```
+
+The first rate is below the local minimum, the second is within range and the third exceeds the maximum. No prices are sent to a provider.
+
+## Working with your own data
+
+Keep real exports, provider IDs, pricing rules and review results outside the source tree. The [private workspace guide](docs/private-evidence-workspace.md) explains how to reference them. Never replace the example data with a real export.
+
+The read-only review scripts require `RATELETTE_LISTING_ID`, `RATELETTE_PROPERTY_ID` and a local range file. Set `RATELETTE_RANGES_FILE` explicitly or supply `RATELETTE_EVIDENCE_DIR` containing `date-price-bands-v4.csv`. The scheduler wrapper also requires an existing private directory in `RATELETTE_RUN_ROOT`. Set the PMS and currency to match the listing. The defaults are `channex` and `EUR`. The [six-month review](docs/read-only-review-command.md) uses the calendar date in `Asia/Seoul` (KST) for its first night.
 
 ## Current State
 
-This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, disabled write machinery, and Speculoos metadata. The [supervised pilot runner source](docs/pilot-guarded-runner.md) binds an exact owner message to one packet and one guarded attempt. It is disabled by default and needs a separately reviewed native GCP ingress adapter; no live pilot runtime is deployed by this implementation.
+The [supervised pilot runner](docs/pilot-guarded-runner.md) can bind a single owner decision to one reviewed attempt. It stays disabled. This version has no channel adapter or scheduled writer. A trusted operator must set `RATELETTE_PILOT_ALLOWED_STAY_DATE` to the independently approved date. A missing, empty or mismatched value blocks approval. The setting cannot activate a runtime or change availability.
 
 [Pullfrog review](docs/hosted-review-loop.md) covers the exact PR revision and its base before merging into `dev`.
 
@@ -83,14 +91,16 @@ Live apply gate reports validate approval, safety, current-state freshness, exac
 
 Apply evidence reports compare local before/after state files and produce manual rollback instructions without provider execution. See `docs/apply-evidence.md`.
 
-## Publication Policy
+## Tests
 
-Ratelette should stay private while the safety-critical pricing core is being built.
+Run these from the source root with Python 3.10 or newer. On macOS use the physical temporary directory path, for example `export TMPDIR="$(cd /tmp && pwd -P)"`.
 
-- GitHub visibility: private.
-- GitHub Project: private and linked only after the private repository exists.
-- License: proprietary / all rights reserved for now; no open-source license is granted.
-- Future public release: only after separating harmless reusable code from operational strategy, production traces, provider payloads, and account-specific behavior.
+```sh
+PYTHONPATH=src:tests python3 -B -m unittest discover -s tests
+python3 scripts/check-nowistay-rest-boundary.py
+```
+
+The tests use synthetic provider responses. Keep private data out of test fixtures, issue descriptions, pull requests and CI logs. See [NOTICE.md](NOTICE.md) for licensing.
 
 ## Safety Rule
 

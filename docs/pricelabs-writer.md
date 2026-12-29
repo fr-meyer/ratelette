@@ -33,8 +33,7 @@ The writer also has a narrow correction path for a date that should have local
 min/max bounds but no fixed New Final Price. It omits both `price` and
 `price_type`, and sends only fixed `min_price` / `max_price` fields.
 
-Live evidence on 2026-06-26 showed PriceLabs rejects `price: 0` without
-`price_type` for this min/max-only write shape with HTTP 400.
+Do not substitute `price: 0` for an omitted final price. It can cause a validation error.
 
 Allowed fields for this correction path:
 
@@ -108,12 +107,12 @@ This adapter is machinery only. A real production write still requires a later r
 
 The production writer now requires a ready `ratelette.live_apply_gate/v1` report whose approved plan hash, approver, listing, PMS, exact dates, and after-snapshot path match the execution gate. The writer also recomputes the supplied plan hash and compares every approved date, currency, final price or min/max bound to the outgoing batch. The report must be less than ten minutes old. Immediately before each PriceLabs transport call, an injected read-only reader must return fresh normalized Nowistay and PriceLabs state for those exact dates. Both provider snapshots and their date rows must be no more than ten minutes old; any closed Nowistay date, missing row, read error, currency mismatch, or scope mismatch blocks transport.
 
-The writer is still disabled by default. No production preflight reader is wired by this change, so enabling writes alone cannot send a PriceLabs request. The operator's existing apply-approved package continues to use an Ratelette's concrete local fake transport and reports no provider write. A later live orchestration change must supply the reader, persist after-snapshot evidence, and prove immediate and downstream readback before any pilot.
+The writer is still disabled by default. No production preflight reader is wired by this change, so enabling writes alone cannot send a PriceLabs request. The operator's existing apply-approved package continues to use Ratelette's concrete local fake transport and reports no provider write. A later live orchestration change must supply the reader, persist after-snapshot evidence, and prove immediate and downstream readback before any pilot.
 
-## GCP read-only preflight source
+## read-only preflight source
 
 `GcpLivePreflightReader` now implements the writer's dual-provider preflight
-interface for the GCP runtime. It is documented in
+interface for the runtime. It is documented in
 [`live-preflight-reader.md`](live-preflight-reader.md). Constructing or using
 this reader does not turn on the writer. The production apply entrypoint,
 readback, and separately approved pilot remain future work.

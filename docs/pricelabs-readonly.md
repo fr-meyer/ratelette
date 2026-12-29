@@ -36,18 +36,15 @@ Future live refresh callers must also satisfy the shared provider refresh contra
 
 ## Live Snapshot CLI
 
-`ratelette snapshot --pricelabs-live` is the first live-capable caller. It is still read-only:
+Use this read-only command only with approved credentials and a verified listing and PMS.
 
 ```bash
 ratelette snapshot \
   --pricelabs-live \
-  --listing "$PRICELABS_LISTING_ID" \
-  --pms channex \
-  --observed-at 2026-06-22T10:00:00Z \
+  --listing "$RATELETTE_LISTING_ID" \
+  --pms "$RATELETTE_PMS" \
+  --observed-at "$OBSERVED_AT" \
   --pricelabs-api-key-env PRICELABS_API_KEY \
-  --pricelabs-auth-profile pricelabs:default \
-  --pricelabs-auth-profiles-path ~/.openclaw/agents/main/agent/openclaw-agent.sqlite \
-  --openclaw-config-path ~/.openclaw/openclaw.json \
   --output-current-prices private/current-prices.csv \
   --output-state private/pricelabs-state.json \
   --format json
@@ -58,7 +55,7 @@ Safety rules:
 - the API key is read first from the named environment variable;
 - if the environment variable is absent and `--pricelabs-auth-profile` is supplied, Ratelette resolves the OpenClaw SecretRef-backed auth profile from the canonical per-agent SQLite store just in time and passes the key only in memory to the PriceLabs client;
 - older OpenClaw `auth-profiles.json` inputs remain supported; when that retired path is missing beside a canonical `openclaw-agent.sqlite`, Ratelette automatically reads the SQLite sibling;
-- generated OpenClaw scheduler requests include the `pricelabs:default` auth profile and auth/config paths by default, so isolated cron jobs do not require a long-lived exported `PRICELABS_API_KEY`;
+- for scheduled reads, verify the auth profile and private configuration paths before generating a request;
 - each installed scheduler command carries a reviewed SHA-256 outside the mutable request artifact; execution recomputes that digest over the complete provider scope, plan summary, credential names, commands, and outputs before any provider call;
 - missing credentials fail closed and print only the environment variable or auth profile name, never the value;
 - the caller asserts the PriceLabs provider refresh contract before invoking PriceLabs;
