@@ -109,11 +109,17 @@ None of those tests contacts PriceLabs, Nowistay or WhatsApp.
 
 ## Host handoff and exact live decision
 
-The remaining integration gate is a reviewed native GCP ingress adapter that
-maps actual authenticated OpenClaw metadata into this contract and uses the
-same durable roots across workers/restarts. Replay real envelope shapes only
-with synthetic provider transports first. Do not expose the runner as a
-generic LLM tool or synthesize trusted sender fields from text.
+The [native adapter](pilot-native-ingress.md) is available for offline
+rehearsal. Live use still requires authenticated OpenClaw channel hooks
+on GCP and proof that the same durable roots survive worker restarts.
+Replay actual envelope shapes with synthetic provider transports first.
+Do not expose the runner as a generic LLM tool or synthesize trusted
+sender fields from text.
+
+The [offline ownership and guest assessment](pilot-assurance.md) explains
+the separate evidence needed for a draft, a committed revision and a
+comparable guest quote. Retain the original preapproval observation and
+compare a fresh read for drift before considering any live integration.
 
 Before a live pilot is proposed, run the configured full GCP suite and
 Speculoos validation, satisfy the repository's exact-head review/publication

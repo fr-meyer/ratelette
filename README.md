@@ -20,6 +20,8 @@ The read-only CLI collects and compares pricing evidence. The [supervised pilot 
 
 The six-month review now checks both provider calendars and rebuilds the approval package before reporting success. Use the [offline receipt verifier](docs/review-receipt.md) to check a saved run without contacting either provider.
 
+The [offline pilot assessment](docs/pilot-assurance.md) compares redacted draft, ownership and guest quote evidence with a sealed attempt. A recorded conflict survives a restart. Even matching evidence requires manual review.
+
 ## CLI Shape
 
 The initial CLI surface is read-only:
