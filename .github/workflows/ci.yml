@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Set up Node for the offline native adapter tests
+        if: matrix.python-version == '3.13'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Rehearse native approval and restart handling
+        if: matrix.python-version == '3.13'
+        shell: bash
+        run: |
+          export RATELETTE_NATIVE_REST_TEST_PYTHON="$(command -v python)"
+          node --experimental-test-module-mocks --test --test-timeout=120000 --test-concurrency=2 tests/native_*.test.mjs
+      - name: Compile Python sources and tests
+        run: python -m compileall -q src tests scripts/check-nowistay-rest-boundary.py
+      - name: Validate shell scripts
+        shell: bash
+        run: find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+      - name: Enforce the Nowistay REST-only boundary
+        run: python scripts/check-nowistay-rest-boundary.py
+      - name: Check pull request diff whitespace
+        shell: bash
+        run: git diff --check "${{ github.event.pull_request.base.sha }}"...HEAD

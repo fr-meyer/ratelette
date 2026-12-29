@@ -6,7 +6,6 @@ from ratelette.airbnb_reconciliation import (
     FLAG_BELOW_FLOOR,
     FLAG_MISSING_RANGE,
     STATUS_CANDIDATE_TARGET,
-    STATUS_CONFLICT,
     STATUS_NEEDS_REVIEW,
     reconcile_airbnb_tips,
     render_airbnb_reconciliation_json,
@@ -46,25 +45,29 @@ class AirbnbReconciliationTests(unittest.TestCase):
         self.assertEqual(str(decision.candidate_target), "250")
         self.assertFalse(report.auto_follow_enabled)
 
-    def test_below_floor_tip_is_conflict(self):
+    def test_below_floor_tip_remains_candidate_target_with_review_flag(self):
         report = reconcile_airbnb_tips(
             self.tips("170"),
             [self.make_range()],
             listing_id="demo-listing",
         )
 
-        self.assertEqual(report.decisions[0].status, STATUS_CONFLICT)
-        self.assertIn(FLAG_BELOW_FLOOR, report.decisions[0].flags)
+        decision = report.decisions[0]
+        self.assertEqual(decision.status, STATUS_CANDIDATE_TARGET)
+        self.assertEqual(str(decision.candidate_target), "170")
+        self.assertIn(FLAG_BELOW_FLOOR, decision.flags)
 
-    def test_above_max_tip_is_conflict(self):
+    def test_above_max_tip_remains_candidate_target_with_review_flag(self):
         report = reconcile_airbnb_tips(
             self.tips("350"),
             [self.make_range()],
             listing_id="demo-listing",
         )
 
-        self.assertEqual(report.decisions[0].status, STATUS_CONFLICT)
-        self.assertIn(FLAG_ABOVE_MAX, report.decisions[0].flags)
+        decision = report.decisions[0]
+        self.assertEqual(decision.status, STATUS_CANDIDATE_TARGET)
+        self.assertEqual(str(decision.candidate_target), "350")
+        self.assertIn(FLAG_ABOVE_MAX, decision.flags)
 
     def test_missing_range_needs_review(self):
         report = reconcile_airbnb_tips(

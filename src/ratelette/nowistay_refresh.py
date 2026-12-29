@@ -18,8 +18,18 @@ NOWISTAY_CURRENT_STATE_SCHEMA = "ratelette.nowistay.current_state/v1"
 DATE_KEYS = ("stay_date", "date", "day")
 PRICE_KEYS = ("price", "rate", "amount", "nightly_rate", "current_price", "base_price")
 CURRENCY_KEYS = ("currency", "currency_code")
-MIN_STAY_KEYS = ("min_stay", "minimum_stay", "minimum_nights", "min_nights")
-AVAILABILITY_KEYS = ("available", "availability", "is_available", "open", "closed", "stop_sell", "status")
+MIN_STAY_KEYS = ("min_stay", "minStay", "minimum_stay", "minimum_nights", "min_nights")
+AVAILABILITY_KEYS = ("available", "availability", "is_available", "open")
+# These public REST fields are independent restrictions, not aliases.  Any
+# truthy signal closes the date even when the other flags are explicitly false.
+INDEPENDENT_CLOSURE_KEYS = (
+    "closed",
+    "stop_sell",
+    "stopSell",
+    "restricted",
+    "closedToArrival",
+    "closedToDeparture",
+)
 ROW_CONTAINER_KEYS = ("calendar", "calendar_ari", "ari", "data", "items", "days", "dates", "rates")
 
 
@@ -94,13 +104,15 @@ def normalize_nowistay_current_state(
     observed_at: str | datetime,
     property_id: str | None = None,
     default_currency: str = "EUR",
-    source: str = "nowistay-readonly",
-    evidence_ref: str = "nowistay-private-export",
+    source: str = "nowistay-local-input",
+    evidence_ref: str = "nowistay-private-input",
 ) -> NowistayRefreshResult:
     if not listing_id.strip():
         raise ValueError("listing_id is required")
     observed = parse_datetime(observed_at, "observed_at")
     currency = normalize_currency(default_currency)
+    if isinstance(payload, dict) and payload.get("currency") not in (None, ""):
+        currency = normalize_currency(payload["currency"])
     rows = list(iter_calendar_rows(payload))
     items: list[NowistayStateItem] = []
     current_prices: list[CurrentPrice] = []
@@ -113,6 +125,7 @@ def normalize_nowistay_current_state(
             )
         )
 
+    seen_dates: set[str] = set()
     for index, row in enumerate(rows, start=1):
         try:
             item = state_item_from_mapping(
@@ -124,6 +137,9 @@ def normalize_nowistay_current_state(
                 source=source,
                 evidence_ref=evidence_ref,
             )
+            if item.stay_date in seen_dates:
+                raise ValueError("duplicate Nowistay calendar date")
+            seen_dates.add(item.stay_date)
         except ValueError as exc:
             errors.append(NowistayNormalizationErrorDetail(index=index, message=str(exc)))
             continue
@@ -153,23 +169,23 @@ def normalize_nowistay_current_state(
     )
 
 
-def normalize_nowistay_export_file(
+def normalize_nowistay_input_file(
     path: str | Path,
     *,
     listing_id: str,
     observed_at: str | datetime,
     property_id: str | None = None,
     default_currency: str = "EUR",
-    source: str = "nowistay-readonly",
+    source: str = "nowistay-local-input",
     evidence_ref: str | None = None,
 ) -> NowistayRefreshResult:
     source_path = Path(path).expanduser().resolve()
     try:
         payload = json.loads(source_path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise ValueError(f"Nowistay export not found: {source_path}") from exc
+        raise ValueError(f"Nowistay input not found: {source_path}") from exc
     except json.JSONDecodeError as exc:
-        raise ValueError(f"invalid Nowistay export JSON: {exc.msg}") from exc
+        raise ValueError(f"invalid Nowistay input JSON: {exc.msg}") from exc
     return normalize_nowistay_current_state(
         payload,
         listing_id=listing_id,
@@ -283,21 +299,39 @@ def optional_int(value: Any) -> int | None:
 
 
 def availability_from_mapping(row: dict[str, Any]) -> bool | None:
-    if "closed" in row and row["closed"] not in (None, ""):
-        closed = normalize_bool(row["closed"])
-        return None if closed is None else not closed
-    if "stop_sell" in row and row["stop_sell"] not in (None, ""):
-        stopped = normalize_bool(row["stop_sell"])
-        return None if stopped is None else not stopped
+    availability_signals: list[bool] = []
     for key in AVAILABILITY_KEYS:
-        if key in ("closed", "stop_sell"):
-            continue
         value = row.get(key)
         if value in (None, ""):
             continue
-        if key == "status":
-            return availability_from_status(str(value))
-        return normalize_bool(value)
+        parsed = normalize_bool(value)
+        if parsed is not None:
+            availability_signals.append(parsed)
+
+    closure_signals: list[bool] = []
+    for key in INDEPENDENT_CLOSURE_KEYS:
+        value = row.get(key)
+        if value in (None, ""):
+            continue
+        parsed = normalize_bool(value)
+        if parsed is not None:
+            closure_signals.append(parsed)
+    if any(closure_signals):
+        return False
+
+    # A false closure flag means only that this particular restriction is not
+    # active.  It must never override explicit zero inventory or otherwise act
+    # as independent proof that the date is bookable.
+    signals = availability_signals
+    status = row.get("status")
+    if status not in (None, ""):
+        parsed = availability_from_status(str(status))
+        if parsed is not None:
+            signals.append(parsed)
+    if False in signals:
+        return False
+    if True in signals:
+        return True
     return None
 
 

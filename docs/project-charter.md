@@ -27,9 +27,9 @@ The global minimum is a safety rail. Date-level local ranges carry the real pric
 
 When Airbnb exposes a price tip for a date:
 
-- if the tip is inside `local_min` / `local_max`, use it as a target anchor;
-- if the tip is below `local_min`, flag a visibility-vs-floor conflict;
-- if the tip is above `local_max`, flag a market-model disagreement;
+- use the tip as the strongest local price objective for that date;
+- if the tip is below `local_min`, lower the proposed min enough to contain the tip and flag the floor-model disagreement for review;
+- if the tip is above `local_max`, raise the proposed max enough to contain the tip and flag the market-model disagreement for review;
 - if Airbnb, PriceLabs, and booking history disagree, produce a review reason instead of silently averaging them.
 
 ## Non-Goals For The First Tasks
