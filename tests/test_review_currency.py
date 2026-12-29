@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 import unittest
 
+from ratelette.pricelabs_refresh import normalize_pricelabs_snapshot
 from ratelette.six_month_review import (
     ACTION_FIXED_TIP_ALREADY_SET, ACTION_FIXED_TIP_CANDIDATE, ACTION_HOLD,
     ACTION_MINMAX_ONLY_CANDIDATE, AirbnbTipState, ApprovalPackageValidationError,
@@ -13,7 +14,8 @@ from ratelette.six_month_review import (
 class ReviewCurrencyTests(unittest.TestCase):
     day = date(2030, 4, 10)
 
-    def review(self, *, band="EUR", tip=None, override=None, nowistay=None, available=True, snapshot=None):
+    def review(self, *, band="EUR", tip=None, override=None, nowistay=None, available=True, snapshot=None,
+               prices=None):
         row = {"stay_date": self.day.isoformat(), "price": "110", "currency": "EUR"}
         if snapshot is None:
             snapshot = {"overrides": [{"date": row["stay_date"], **override}]} if override else {}
@@ -21,8 +23,8 @@ class ReviewCurrencyTests(unittest.TestCase):
         return build_six_month_review(
             listing_id="demo", pms="channex", property_id="987654",
             start_date=self.day, end_date=self.day,
-            pricelabs_state={"listing_id": "demo", "property_id": "987654", "pms": "channex",
-                             "items": [row], "snapshot": snapshot},
+            pricelabs_state=prices or {"listing_id": "demo", "property_id": "987654", "pms": "channex",
+                                       "items": [row], "snapshot": snapshot},
             nowistay_state={"listing_id": "demo", "property_id": "987654", "items": [calendar]},
             local_ranges=[LocalRangeState("demo", self.day, band, Decimal(90), Decimal(110),
                                           Decimal(130), "synthetic", "local-range")],
@@ -43,6 +45,35 @@ class ReviewCurrencyTests(unittest.TestCase):
                 self.assertIsNone(item.proposed_price)
                 self.assertIsNone(item.proposed_min_price)
                 self.assertEqual(review.approval_package()["candidates"], [])
+
+    def test_normalization_default_cannot_mask_listing_currency(self):
+        listing = {"id": "demo", "pms": "channex", "currency": "USD"}
+        daily = {"date": self.day.isoformat(), "price": 110}
+        for detail in (listing, {"listings": [listing]}):
+            with self.subTest(detail=detail):
+                prices = normalize_pricelabs_snapshot(
+                    {"listing_detail": detail, "listing_prices": [{"data": [daily]}]},
+                    listing_id="demo", property_id="987654", pms="channex",
+                    observed_at="2030-04-09T12:00:00Z", default_currency="EUR",
+                ).as_dict()
+                self.assertEqual(prices["items"][0]["currency"], "EUR")
+                with self.assertRaisesRegex(ValueError, "conflicting review currencies"):
+                    self.review(prices=prices)
+
+    def test_listing_and_price_group_currency_must_be_unambiguous(self):
+        for snapshot in (
+            {"listing_detail": {"listings": []}},
+            {"listing_detail": {"listings": [{}, {}]}},
+            {"listing_detail": {"listings": [None]}},
+            {"listing_detail": {"currency_code": "USD"}},
+            {"listing_prices": {"data": [{"currency": "USD", "prices": []}]}},
+            {"listing": {"currency": "EUR", "currency_code": "USD"}},
+            {"currency_code": "USD"},
+        ):
+            with self.subTest(snapshot=snapshot), self.assertRaises(ValueError):
+                self.review(snapshot=snapshot)
+        snapshot = {"listing_detail": {"listings": [{"currency": "eur"}]}}
+        self.assertEqual(self.review(snapshot=snapshot).items[0].action, ACTION_MINMAX_ONLY_CANDIDATE)
 
     def test_override_cannot_replace_the_currency_of_the_listing_price(self):
         for key in ("currency", "currency_code"):

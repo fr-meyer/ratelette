@@ -11,6 +11,7 @@ from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
 from ratelette.evidence.airbnb import parse_price_tip_csv, parse_price_tip_json
+from ratelette.nowistay_refresh import availability_from_mapping, availability_from_status
 from ratelette.ranges import parse_date, parse_datetime, parse_money
 
 
@@ -263,6 +264,20 @@ class SixMonthReview:
         }
 
 
+def _pricelabs_evidence(value: Any) -> Iterable[dict[str, Any]]:
+    """Visit the raw listing and calendar evidence before indexing by date."""
+    if isinstance(value, list):
+        for item in value:
+            yield from _pricelabs_evidence(item)
+    elif isinstance(value, dict):
+        yield value
+        for key in ("listing", "listing_detail", "listings", "listing_prices", "prices",
+                    "calendar", "calendar_data", "days", "dates", "date_prices",
+                    "overrides", "items", "data"):
+            if key in value:
+                yield from _pricelabs_evidence(value[key])
+
+
 def _validate_review_snapshot_scope(
     pricelabs: dict[str, Any], nowistay: dict[str, Any], *,
     listing_id: str, property_id: str | None, pms: str | None,
@@ -304,18 +319,8 @@ def _validate_review_snapshot_scope(
 
     # PriceLabs overrides are read directly from the embedded provider snapshot.
     # Its listing and calendar containers may also carry raw numeric IDs.
-    def check_raw(value: Any) -> None:
-        if isinstance(value, list):
-            for item in value:
-                check_raw(item)
-        elif isinstance(value, dict):
-            check(value, "PriceLabs", raw=True)
-            for key in ("listing", "listing_detail", "listings", "listing_prices", "prices",
-                        "overrides", "items", "data"):
-                if key in value:
-                    check_raw(value[key])
-
-    check_raw(pricelabs.get("snapshot"))
+    for row in _pricelabs_evidence(pricelabs.get("snapshot")):
+        check(row, "PriceLabs", raw=True)
 
 
 def build_six_month_review(
@@ -448,7 +453,8 @@ def classify_review_date(
             ["closed-or-booked"],
         )
 
-    if nowistay.available is not True or pricelabs.effective_price is None:
+    if (nowistay.available is not True or pricelabs.effective_price is None
+            or not pricelabs.effective_price.is_finite() or pricelabs.effective_price < 0):
         return held_item(
             listing_id, stay_date, pricelabs, nowistay, local_range, airbnb_tip,
             "incomplete-provider-evidence", ["incomplete-provider-evidence"],
@@ -693,7 +699,7 @@ def local_range_from_mapping(
     default_currency: str,
     evidence_ref: str,
 ) -> LocalRangeState:
-    stay_date = parse_date(first_present(row, ("stay_date", "date")), "date")
+    stay_date = _review_date(row)
     local_min = parse_money(
         first_present(row, ("local_min", "proposed_local_min_eur", "suggested_local_min_eur")),
         "local_min",
@@ -757,19 +763,44 @@ def airbnb_tip_is_newer(candidate: AirbnbTipState, current: AirbnbTipState) -> b
     return True
 
 
+def _review_date(row: dict[str, Any]) -> date:
+    dates = {parse_date(row[key], key) for key in ("stay_date", "date", "day")
+             if row.get(key) not in (None, "")}
+    if len(dates) != 1:
+        raise ValueError("missing or conflicting review date")
+    return dates.pop()
+
+
+def _closure_reason(*values: str | None) -> str | None:
+    for value in values:
+        if value and (availability_from_status(value) is False or
+                      any(token in value.lower() for token in ("booked", "unavailable", "blocked", "closed"))):
+            return value
+    return None
+
+
 def merge_pricelabs_state(payload: dict[str, Any]) -> dict[date, PriceLabsDateState]:
     by_date: dict[date, PriceLabsDateState] = {}
     snapshot = payload.get("snapshot", {})
     if not isinstance(snapshot, dict):
         raise ValueError("invalid PriceLabs snapshot")
     overrides = snapshot.get("overrides")
-    envelope = overrides if isinstance(overrides, dict) else {}
-    currency = _review_currency(payload.get("currency"), payload.get("currency_code"),
-                                snapshot.get("currency"), envelope.get("currency"), envelope.get("currency_code"))
+    detail = snapshot.get("listing_detail", {})
+    if not isinstance(detail, dict):
+        raise ValueError("invalid PriceLabs listing detail")
+    if "listings" in detail:
+        listings = detail["listings"]
+        if not isinstance(listings, list) or len(listings) != 1 or not isinstance(listings[0], dict):
+            raise ValueError("ambiguous PriceLabs listing detail")
+    # A daily price without a code may have inherited the configured default.
+    # It cannot supersede the currency stated by the listing or price group.
+    currency = _review_currency(payload.get("currency"), payload.get("currency_code"))
+    for source in _pricelabs_evidence(snapshot):
+        currency = _review_currency(currency, source.get("currency"), source.get("currency_code"))
     for row in payload.get("items") or []:
         if not isinstance(row, dict):
             continue
-        stay_date = parse_date(first_present(row, ("stay_date", "date")), "stay_date")
+        stay_date = _review_date(row)
         if stay_date in by_date:
             raise ValueError("duplicate PriceLabs listing price date")
         by_date[stay_date] = PriceLabsDateState(
@@ -781,7 +812,7 @@ def merge_pricelabs_state(payload: dict[str, Any]) -> dict[date, PriceLabsDateSt
 
     override_dates = set()
     for row in iter_pricelabs_override_rows(overrides):
-        stay_date = parse_date(first_present(row, ("stay_date", "date")), "date")
+        stay_date = _review_date(row)
         if stay_date in override_dates:
             raise ValueError("duplicate PriceLabs override date")
         override_dates.add(stay_date)
@@ -790,6 +821,7 @@ def merge_pricelabs_state(payload: dict[str, Any]) -> dict[date, PriceLabsDateSt
             currency=currency,
             effective_price=None,
         )
+        reason = optional_text(row.get("reason"))
         by_date[stay_date] = PriceLabsDateState(
             stay_date=stay_date,
             currency=_review_currency(current.currency, row.get("currency"), row.get("currency_code")),
@@ -800,7 +832,7 @@ def merge_pricelabs_state(payload: dict[str, Any]) -> dict[date, PriceLabsDateSt
             override_price_type=optional_text(row.get("price_type")),
             override_min_price=optional_money(row.get("min_price")),
             override_max_price=optional_money(row.get("max_price")),
-            reason=optional_text(row.get("reason")) or current.reason,
+            reason=_closure_reason(current.reason, reason) or reason or current.reason,
             updated_at=optional_text(row.get("updated_at")),
         )
     return by_date
@@ -825,14 +857,15 @@ def load_nowistay_index(payload: dict[str, Any]) -> dict[date, NowistayDateState
     for row in payload.get("items") or []:
         if not isinstance(row, dict):
             continue
-        stay_date = parse_date(first_present(row, ("stay_date", "date")), "stay_date")
+        stay_date = _review_date(row)
         if stay_date in by_date:
             raise ValueError("duplicate Nowistay date")
+        raw, status = optional_text(row.get("raw_status")), optional_text(row.get("status"))
         by_date[stay_date] = NowistayDateState(
             stay_date=stay_date,
             currency=_review_currency(currency, row.get("currency"), row.get("currency_code")),
-            available=optional_bool(row.get("available")),
-            raw_status=optional_text(row.get("raw_status") or row.get("status")),
+            available=False if availability_from_mapping(row) is False else optional_bool(row.get("available")),
+            raw_status=_closure_reason(raw, status) or raw or status,
             min_stay=optional_int(row.get("min_stay")),
         )
     return by_date
@@ -841,14 +874,7 @@ def load_nowistay_index(payload: dict[str, Any]) -> dict[date, NowistayDateState
 def is_closed_or_booked(pricelabs: PriceLabsDateState, nowistay: NowistayDateState) -> bool:
     if nowistay.available is False:
         return True
-    status_text = " ".join(
-        text for text in [
-            nowistay.raw_status,
-            pricelabs.reason,
-        ]
-        if text
-    ).lower()
-    return any(token in status_text for token in ("booked", "unavailable", "blocked", "closed"))
+    return _closure_reason(nowistay.raw_status, pricelabs.reason) is not None
 
 
 def _populated_override_prices(pricelabs: PriceLabsDateState) -> set[Decimal]:

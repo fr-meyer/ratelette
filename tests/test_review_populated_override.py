@@ -17,7 +17,7 @@ from ratelette.six_month_review import (
 
 
 class ReviewPopulatedOverrideTests(unittest.TestCase):
-    def review(self, fields, *, tip=None):
+    def review(self, fields, *, tip=None, listing=None, calendar=None):
         day = date(2027, 3, 18)
         scope = {"listing_id": "demo", "property_id": "987654"}
         row = {"date": day.isoformat(), "currency": "EUR", "min_price": 80, "max_price": 140, **fields}
@@ -26,14 +26,32 @@ class ReviewPopulatedOverrideTests(unittest.TestCase):
             generated_at="2027-03-01T00:00:00Z",
             pricelabs_state={
                 **scope, "pms": "demo-pms",
-                "items": [{"stay_date": day.isoformat(), "price": 115, "currency": "EUR"}],
+                "items": [{"stay_date": day.isoformat(), "price": 115, "currency": "EUR", **(listing or {})}],
                 "snapshot": {"overrides": {"overrides": [row]}},
             },
-            nowistay_state={**scope, "items": [{"stay_date": day.isoformat(), "available": True}]},
+            nowistay_state={**scope, "items": [{"stay_date": day.isoformat(), "available": True, **(calendar or {})}]},
             local_ranges=[LocalRangeState("demo", day, "EUR", Decimal(90), Decimal(120),
                                           Decimal(150), "sample", "band")],
             airbnb_tips=[] if tip is None else [AirbnbTipState(day, Decimal(tip), "EUR", "sample")],
         )
+
+    def test_open_flag_or_later_override_cannot_hide_closure_evidence(self):
+        for options in (
+            {"listing": {"reason": "Booked"}}, {"listing": {"price": -1}},
+            {"calendar": {"raw_status": "inactive"}}, {"calendar": {"raw_status": "stop-sell"}},
+            {"calendar": {"raw_status": "stopped"}}, {"calendar": {"stopSell": True}},
+            {"calendar": {"raw_status": "open", "status": "Booked"}},
+        ):
+            for tip in (None, 115):
+                with self.subTest(options=options, tip=tip):
+                    review = self.review({"reason": "updated limits"}, tip=tip, **options)
+                    self.assertIsNone(review.items[0].write_shape)
+                    self.assertEqual(review.approval_package()["candidates"], [])
+
+    def test_conflicting_dates_never_move_an_override_away_from_its_stay(self):
+        for field in ("stay_date", "day"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "conflicting review date"):
+                self.review({field: "2027-03-19", "price": 120, "price_type": "fixed"})
 
     def test_nonzero_override_in_any_field_blocks_minmax_and_package(self):
         for fields in (

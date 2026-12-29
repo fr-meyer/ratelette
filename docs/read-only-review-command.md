@@ -35,7 +35,9 @@ local calendar before relying on a report.
 For offline review, use normalized snapshots with the requested listing ID
 on both files, the requested property ID on both files when specified and
 the requested PMS on the PriceLabs file. Conflicting scope or duplicate
-provider dates stop the review before it writes a package. The review
+provider dates stop the review before it writes a package. PriceLabs
+listing details, price groups, daily prices and overrides must agree on
+currency, including when an unlabelled price inherited a default. The review
 holds dates with unconfirmed availability, missing listing prices or
 incompatible currencies. It never converts amounts. A nonzero override in
 `price`, `final_price` or `listing_price` precludes a min/max-only proposal,
