@@ -7,14 +7,14 @@ Ratelette can build a private daily snapshot/report workflow manifest. The manif
 ```bash
 ratelette workflow \
   --daily-snapshot \
-  --listing demo-listing \
-  --property-id demo-property \
+  --listing example-lodge \
+  --property-id 987654 \
   --work-dir private/example-lodge/daily \
-  --run-date 2026-06-22 \
-  --observed-at 2026-06-22T10:00:00Z \
-  --evidence-manifest private/example-lodge/daily/2026-06-22/evidence-manifest.json \
+  --run-date 2030-02-01 \
+  --observed-at 2030-02-01T10:00:00Z \
+  --evidence-manifest private/example-lodge/daily/2030-02-01/evidence-manifest.json \
   --strategy-config private/example-lodge/strategy.json \
-  --output-workflow private/example-lodge/daily/2026-06-22/daily-workflow.json \
+  --output-workflow private/example-lodge/daily/2030-02-01/daily-workflow.json \
   --format json
 ```
 

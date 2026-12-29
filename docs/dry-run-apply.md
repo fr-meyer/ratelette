@@ -9,8 +9,8 @@ The command does not call provider write endpoints, does not need write credenti
 ```bash
 ratelette apply \
   --dry-run \
-  --plan reports-private/demo/plan.json \
-  --output-dir reports-private/demo/apply-dry-run \
+  --plan reports-private/example-lodge/plan.json \
+  --output-dir reports-private/example-lodge/apply-dry-run \
   --provider pricelabs
 ```
 
@@ -29,4 +29,4 @@ Both artifacts include `writes_enabled=false` and `provider_writes_enabled=false
 
 Dry-run artifacts are evidence only. They do not approve, unlock, or imply a future live apply.
 
-A write-capable provider adapter still requires a separate Speculoos task with explicit Example Owner approval, fresh current-state evidence, approval ledger linkage, after-snapshot evidence, rollback evidence, and a small production pilot gate.
+A write-capable provider adapter still requires a separate review with explicit owner approval, fresh current-state evidence, approval ledger linkage, after-snapshot evidence, rollback evidence, and a small production pilot gate.

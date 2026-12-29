@@ -1,4 +1,4 @@
-# GCP Live Preflight Reader
+# Live Preflight Reader
 
 `GcpLivePreflightReader` supplies fresh normalized state from PriceLabs and Nowistay
 to the existing preflight gate. It makes read-only calls only. It does not approve a

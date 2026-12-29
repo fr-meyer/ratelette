@@ -4,9 +4,9 @@
 one-date reservation, writer, after archive and manual monitor. It is
 disabled by default. `runtime_enabled` is trusted operator configuration;
 message text cannot enable it. This source change does not register an agent
-tool, CLI command, scheduler or deployed GCP callback.
+tool, CLI command, scheduler or deployed callback.
 
-The future reviewed GCP callback supplies the pinned approval package,
+The future reviewed callback supplies the pinned approval package,
 decision packet, exact reason, independently verified route, trusted inbound
 metadata, private safety/evidence readers, collector, credentials and three
 separate durable roots for approvals, journal and archive. Shared or nested
@@ -47,7 +47,7 @@ The runner performs these bounded steps:
    Refresh the admission timestamp under the approval-store lock after record
    scanning. Recheck the saved approval and window after storage returns and
    again before the first collection begins.
-3. Collect fresh before evidence using the existing pinned GCP collector.
+3. Collect fresh before evidence using the existing pinned collector.
    Retain the completed observation in private storage even if collection
    outlasts the window. Then recheck the window before reservation; expiry
    during collection or retention permits no execution or dispatch. Evidence
@@ -86,7 +86,7 @@ safe sequence statuses. It grants no verification, completion, retry,
 rollback or automation authority. Immediate observations do not prove later
 provider propagation. Existing bounded downstream assessment/collection and
 restart tools remain separate manual-review steps; this runner installs no
-delayed schedule and never authorizes reopening a closed stay.
+delayed schedule and never authorizes reopening closed dates.
 
 `tests/test_pilot_runner.py` uses local synthetic helper subprocesses,
 synthetic HTTP openers and a socket-connect prohibition. It rehearses durable
@@ -111,7 +111,7 @@ None of those tests contacts PriceLabs, Nowistay or WhatsApp.
 
 The [native adapter](pilot-native-ingress.md) is available for offline
 rehearsal. Live use still requires authenticated OpenClaw channel hooks
-on GCP and proof that the same durable roots survive worker restarts.
+on the deployment host and proof that the same durable roots survive worker restarts.
 Replay actual envelope shapes with synthetic provider transports first.
 Do not expose the runner as a generic LLM tool or synthesize trusted
 sender fields from text.
@@ -121,16 +121,15 @@ the separate evidence needed for a draft, a committed revision and a
 comparable guest quote. Retain the original preapproval observation and
 compare a fresh read for drift before considering any live integration.
 
-Before a live pilot is proposed, run the configured full GCP suite and
-Speculoos validation, satisfy the repository's exact-head review/publication
-rules under separate authorization, and verify the private original bounds,
-fresh package/evidence and actual route. Create a new packet and short future
-UTC window, then render the exact approval request. A development approval is
-not this decision. The owner must review its concrete date/min/max/hash/window
-and send the exact reply through the existing direct conversation. Any changed
-packet needs a new decision. Preserve the resulting sealed records and
-perform manual immediate and bounded later readback assessment.
+Before considering a live pilot, run the full offline test suite and
+complete the [review process](hosted-review-loop.md). Verify the original
+bounds, current private evidence and actual route. Check that the trusted
+operator setting `RATELETTE_PILOT_ALLOWED_STAY_DATE` matches the packet's
+exact stay date. Missing, empty or mismatched values block approval. Keep
+closed dates blocked. This setting cannot activate the runner or change
+availability.
 
-No live packet values were invented for the Mac rehearsal. A current private
-GCP package, original bounds and future operating window are required to
-produce the actual approval request.
+An owner must separately review the exact date, bounds, packet hash and
+operating window. Only the [authenticated reply](pilot-live-approval.md)
+can record this decision. A changed packet needs a new decision. Preserve
+the sealed records and assess immediate and later readbacks manually.

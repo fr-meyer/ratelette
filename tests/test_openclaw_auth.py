@@ -4,10 +4,27 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ratelette.openclaw_auth import resolve_auth_profile_credential
+from ratelette.openclaw_auth import (
+    DEFAULT_PRICELABS_AUTH_PROFILE,
+    OpenClawAuthError,
+    resolve_auth_profile_credential,
+)
 
 
 class OpenClawAuthTests(unittest.TestCase):
+    def test_missing_default_profile_cannot_select_another_profile(self):
+        self.assertEqual(DEFAULT_PRICELABS_AUTH_PROFILE, "pricelabs:default")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store_path = root / "openclaw-agent.sqlite"
+            self.write_auth_store(store_path)
+            with self.assertRaisesRegex(OpenClawAuthError, "auth profile not found"):
+                resolve_auth_profile_credential(
+                    auth_profile=DEFAULT_PRICELABS_AUTH_PROFILE,
+                    auth_profiles_path=store_path,
+                    openclaw_config_path=root / "openclaw.json",
+                )
+
     def write_auth_store(self, path: Path) -> None:
         connection = sqlite3.connect(path)
         try:
@@ -23,11 +40,11 @@ class OpenClawAuthTests(unittest.TestCase):
                         {
                             "version": 1,
                             "profiles": {
-                                "pricelabs:default": {
+                                "pricelabs:example": {
                                     "type": "api_key",
                                     "provider": "pricelabs",
                                     "keyRef": {
-                                        "id": "/auth/profiles/pricelabs/example-lodge/api_key",
+                                        "id": "/auth/profiles/pricelabs/example/api_key",
                                         "provider": "local_file",
                                         "source": "file",
                                     },
@@ -51,8 +68,8 @@ class OpenClawAuthTests(unittest.TestCase):
                     "auth": {
                         "profiles": {
                             "pricelabs": {
-                                "example-lodge": {
-                                    "api_key": "super-secret",
+                                "example": {
+                                    "api_key": "synthetic-key",
                                 }
                             }
                         }
@@ -92,8 +109,8 @@ class OpenClawAuthTests(unittest.TestCase):
                         "auth": {
                             "profiles": {
                                 "pricelabs": {
-                                    "example-lodge": {
-                                        "api_key": "super-secret",
+                                    "example": {
+                                        "api_key": "synthetic-key",
                                     }
                                 }
                             }
@@ -123,11 +140,11 @@ class OpenClawAuthTests(unittest.TestCase):
                 json.dumps(
                     {
                         "profiles": {
-                            "pricelabs:default": {
+                            "pricelabs:example": {
                                 "type": "api_key",
                                 "provider": "pricelabs",
                                 "keyRef": {
-                                    "id": "/auth/profiles/pricelabs/example-lodge/api_key",
+                                    "id": "/auth/profiles/pricelabs/example/api_key",
                                     "provider": "local_file",
                                     "source": "file",
                                 },
@@ -139,13 +156,13 @@ class OpenClawAuthTests(unittest.TestCase):
             )
 
             credential = resolve_auth_profile_credential(
-                auth_profile="pricelabs:default",
+                auth_profile="pricelabs:example",
                 auth_profiles_path=profiles_path,
                 openclaw_config_path=config_path,
             )
 
-        self.assertEqual(credential.value, "super-secret")
-        self.assertEqual(credential.source, "auth-profile:pricelabs:default")
+        self.assertEqual(credential.value, "synthetic-key")
+        self.assertEqual(credential.source, "auth-profile:pricelabs:example")
 
     def test_resolves_secretref_backed_auth_profile_from_sqlite_store(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -155,13 +172,13 @@ class OpenClawAuthTests(unittest.TestCase):
             self.write_auth_store(store_path)
 
             credential = resolve_auth_profile_credential(
-                auth_profile="pricelabs:default",
+                auth_profile="pricelabs:example",
                 auth_profiles_path=store_path,
                 openclaw_config_path=config_path,
             )
 
-        self.assertEqual(credential.value, "super-secret")
-        self.assertEqual(credential.source, "auth-profile:pricelabs:default")
+        self.assertEqual(credential.value, "synthetic-key")
+        self.assertEqual(credential.source, "auth-profile:pricelabs:example")
 
     def test_missing_legacy_json_path_uses_canonical_sqlite_sibling(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -170,13 +187,13 @@ class OpenClawAuthTests(unittest.TestCase):
             self.write_auth_store(root / "openclaw-agent.sqlite")
 
             credential = resolve_auth_profile_credential(
-                auth_profile="pricelabs:default",
+                auth_profile="pricelabs:example",
                 auth_profiles_path=root / "auth-profiles.json",
                 openclaw_config_path=config_path,
             )
 
-        self.assertEqual(credential.value, "super-secret")
-        self.assertEqual(credential.source, "auth-profile:pricelabs:default")
+        self.assertEqual(credential.value, "synthetic-key")
+        self.assertEqual(credential.source, "auth-profile:pricelabs:example")
 
     def test_existing_legacy_json_path_wins_over_sqlite_sibling(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -187,10 +204,10 @@ class OpenClawAuthTests(unittest.TestCase):
                 json.dumps(
                     {
                         "profiles": {
-                            "pricelabs:default": {
+                            "pricelabs:example": {
                                 "type": "api_key",
                                 "provider": "pricelabs",
-                                "key": "legacy-secret",
+                                "key": "synthetic-legacy-key",
                             }
                         }
                     }
@@ -200,13 +217,13 @@ class OpenClawAuthTests(unittest.TestCase):
             self.write_auth_store(root / "openclaw-agent.sqlite")
 
             credential = resolve_auth_profile_credential(
-                auth_profile="pricelabs:default",
+                auth_profile="pricelabs:example",
                 auth_profiles_path=profiles_path,
                 openclaw_config_path=config_path,
             )
 
-        self.assertEqual(credential.value, "legacy-secret")
-        self.assertEqual(credential.source, "auth-profile:pricelabs:default")
+        self.assertEqual(credential.value, "synthetic-legacy-key")
+        self.assertEqual(credential.source, "auth-profile:pricelabs:example")
 
 
 if __name__ == "__main__":

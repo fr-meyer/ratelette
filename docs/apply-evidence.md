@@ -9,11 +9,11 @@ It does not call providers, read credentials, write prices, or execute rollback.
 ```bash
 ratelette apply \
   --evidence-report \
-  --plan reports-private/demo/plan.json \
-  --gate-report reports-private/demo/live-gate/live-gate-report.json \
-  --before-snapshot reports-private/demo/before.json \
-  --after-snapshot reports-private/demo/after.json \
-  --output-dir reports-private/demo/apply-evidence
+  --plan reports-private/example-lodge/plan.json \
+  --gate-report reports-private/example-lodge/live-gate/live-gate-report.json \
+  --before-snapshot reports-private/example-lodge/before.json \
+  --after-snapshot reports-private/example-lodge/after.json \
+  --output-dir reports-private/example-lodge/apply-evidence
 ```
 
 Outputs:

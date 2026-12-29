@@ -2,7 +2,7 @@
 
 This document is the Ratelette contract for future PriceLabs writes. It is not an approval to run live writes.
 
-Verified on 2026-06-23 against:
+## Provider reference material
 
 - PriceLabs Customer API overview: `https://help.pricelabs.co/portal/en/kb/articles/pricelabs-api`
 - PriceLabs Customer API SwaggerHub JSON: `https://api.swaggerhub.com/apis/Customer_API/customer_api/1.0.0-oas3`
@@ -12,7 +12,7 @@ Verified on 2026-06-23 against:
 
 Ratelette is operating as a customer-account automation tool, not as a PMS/channel-manager integration. The write candidate for date-level price changes is therefore the Customer API date-specific override route, not the PMS integration `/calendar` route.
 
-The PMS integration API is different: it uses integration credentials, `/integration`, `/listings`, `/calendar`, `/get_prices`, `/reservations`, and PMS-hosted callback URLs. That flow is for systems integrating with PriceLabs as a PMS/vendor. Ratelette must not implement that integration path unless Example Owner separately approves a PMS-integration project.
+The PMS integration API is different: it uses integration credentials, `/integration`, `/listings`, `/calendar`, `/get_prices`, `/reservations`, and PMS-hosted callback URLs. That flow is for systems integrating with PriceLabs as a PMS/vendor. Ratelette must not implement that integration path unless the owner separately approves a PMS-integration project.
 
 ## Date-Specific Override Write Candidate
 
@@ -32,7 +32,7 @@ Required transport:
 
 Supported per-date override fields from the public Swagger spec:
 
-- `date`: ISO date such as `2026-12-24`
+- `date`: ISO date such as `2030-05-14`
 - `price`: fixed price or percentage override value
 - `price_type`: `fixed` or `percent`
 - `currency`: currency code, required by Ratelette for fixed-price writes
@@ -67,9 +67,8 @@ If a date only has local range evidence, Ratelette should not set the DSO
 
 For a no-tip correction where a date should keep only local min/max bounds,
 Ratelette should omit both `price` and `price_type`, while sending fixed
-`min_price` / `max_price` in the same request. Live evidence on 2026-06-26
-showed that PriceLabs rejects `price: 0` without `price_type` for this
-min/max-only shape with HTTP 400.
+`min_price` / `max_price` in the same request. Do not substitute `price: 0` for an
+omitted final price. It can cause a validation error.
 
 This min/max-only payload is not a delete/rollback path. If preflight sees an
 existing fixed final price, the run must stop for a separate approved handling
@@ -113,7 +112,7 @@ unavailable). Therefore read-after-write pass/fail must compare the effective
 PMS-last-seen context only and must not be used as current-rate proof or as
 floor-clamp breakdown proof.
 
-Readback should retry the API on a timed loop before asking Example Owner for any UI
+Readback should retry the API on a timed loop before asking the owner for any UI
 action. If API read-after-write evidence cannot be collected or does not
 converge after the configured retries, the apply result is unresolved and no
 further write may run in the same batch. Manual PriceLabs UI save/refresh or
@@ -149,7 +148,7 @@ Public Customer API docs identify API use charges per synced listing but do not 
 - no `update_children` by default;
 - no delete/rollback automation.
 
-The first production pilot should be smaller than the default maximum unless Example Owner explicitly approves otherwise.
+The first production pilot should be smaller than the default maximum unless the owner explicitly approves otherwise.
 
 ## Error Handling Contract
 
@@ -169,9 +168,9 @@ Partial success must be treated as unresolved unless the provider response and r
 
 The first write-capable machinery must still forbid:
 
-- live writes without a separate explicit Example Owner approval for the run;
+- live writes without a separate explicit owner approval for the run;
 - provider writes from chat text or raw LLM output;
-- storing API keys in repo files, memory notes, chat logs, generated artifacts, or Speculoos metadata;
+- storing API keys in repo files, memory notes, chat logs, generated artifacts, or project metadata;
 - generic HTTP invocation tools as a writer;
 - changing listing-level base/min/max prices via `POST /v1/listings`;
 - `price_type: percent`;

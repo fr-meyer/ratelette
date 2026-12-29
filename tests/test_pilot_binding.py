@@ -123,6 +123,8 @@ class PilotBindingTests(unittest.TestCase):
         self.assertEqual((Path(self.tmp.name) / "archive").stat().st_mode & 0o777, 0o700)
 
     def test_archive_normalizes_legacy_metadata_authority_for_v2_round_trip(self):
+        # The fixture uses the legacy schema with synthetic property IDs
+        # and regenerated snapshot and record hashes.
         fixture_path = Path(__file__).with_name("fixtures") / "pilot-collection-v1.fixture"
         fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
         self.assertEqual(

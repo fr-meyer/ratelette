@@ -1,13 +1,13 @@
 # Pullfrog review for Ratelette
 
-Use the private repository's Pullfrog workflow for changes from a
-`speculoos/pr-*` branch into `dev`. Keep live credentials, provider responses,
-owner messages and private paths out of the review request. The review
-authorizes no deployment, provider operation, release or merge.
+Use the Pullfrog workflow on an authorized pull request. Keep live
+credentials, provider responses, owner messages and private paths out of
+the review request. The review authorizes no deployment, provider
+operation, release or merge.
 
 ## Request a review
 
-1. Confirm the PR is open, ready, from this repository and aimed at `dev`.
+1. Confirm the PR is open, ready, from this repository and aimed at the approved base branch.
    Record both full commit IDs and the changed files. Review workflow changes
    before dispatching anything from a branch.
 2. Run the offline tests, compile checks, shell checks, REST boundary and
@@ -30,6 +30,6 @@ branches, both commit IDs, mergeability, threads, CI matrix and workflow
 conclusion. Use the approved user identity and require the reviewed head
 SHA in the merge request. Compare the resulting merge parents and source
 tree with the reviewed pair. Record the PR, review URL, CI and merge
-commit privately. Sync a clean local `dev` without modifying any operator
+commit privately. Sync a clean local copy of the base branch without modifying any operator
 checkout. Branch cleanup, release and runtime activation are separate
 operations.

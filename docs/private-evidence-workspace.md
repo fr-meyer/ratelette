@@ -10,17 +10,20 @@ The repository ignores these folders by default:
 - `evidence-private/`
 - `reports-private/`
 
-Real Example Lodge exports, screenshots, provider payloads, listing IDs, reservation data, guest data, and business details should stay in those ignored folders or outside the repository entirely.
+Real exports, screenshots, provider payloads, listing IDs, reservation data, guest data, and business details should stay in those ignored folders or outside the repository entirely.
 
 ## Manifest
 
-Create a JSON manifest next to the private files:
+Create a JSON manifest next to the private files. These examples use the
+fictional Example Lodge, with listing `example-lodge` and property `987654`.
+They are offline examples only. Use independently verified identifiers for
+any authorized live read.
 
 ```json
 {
   "schema_version": "ratelette.evidence_workspace/v1",
-  "listing_id": "demo-listing",
-  "property_id": "demo-property",
+  "listing_id": "example-lodge",
+  "property_id": "987654",
   "files": {
     "ranges": ["ranges.csv"],
     "current_prices": ["current-prices.csv"],
@@ -118,10 +121,11 @@ Build a private daily workflow manifest:
 ```bash
 ratelette workflow \
   --daily-snapshot \
-  --listing demo-listing \
+  --listing example-lodge \
+  --property-id 987654 \
   --work-dir private/example-lodge/daily \
-  --run-date 2026-06-22 \
-  --evidence-manifest private/example-lodge/daily/2026-06-22/evidence-manifest.json \
+  --run-date 2030-02-01 \
+  --evidence-manifest private/example-lodge/daily/2030-02-01/evidence-manifest.json \
   --strategy-config private/example-lodge/strategy.json
 ```
 
@@ -129,12 +133,12 @@ Normalize private local Nowistay calendar JSON into a current-price CSV that can
 
 ```bash
 ratelette snapshot \
-  --listing demo-listing \
+  --listing example-lodge \
   --property-id 987654 \
-  --nowistay-input private/demo/nowistay-calendar.json \
-  --observed-at 2026-06-22T10:00:00Z \
-  --output-current-prices private/demo/current-prices-nowistay.csv \
-  --output-state private/demo/nowistay-current-state.json
+  --nowistay-input private/example-lodge/nowistay-calendar.json \
+  --observed-at 2030-02-01T10:00:00Z \
+  --output-current-prices private/example-lodge/current-prices-nowistay.csv \
+  --output-state private/example-lodge/nowistay-current-state.json
 ```
 
 All evidence commands are read-only. Use the [local apply modes](write-path-design.md) to preview a request, check prerequisites or compare snapshots. These commands leave provider state unchanged.

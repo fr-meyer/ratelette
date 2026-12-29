@@ -47,6 +47,11 @@ closure and effect settlement before the parent closes the descriptors.
 
 ## Remaining integration checks
 
+The fixed starter deliberately omits `RATELETTE_PILOT_ALLOWED_STAY_DATE`
+from its worker environment. Only test fixtures supply a synthetic date.
+A future integration would need an independently authorized host policy
+for the exact stay date. Incoming messages cannot set that policy.
+
 The selected OpenClaw build must supply original single-message facts and
 an authenticated `claimInboundMessage` callback with a live
 `executeCurrentEffect` capability. These interfaces are absent from the

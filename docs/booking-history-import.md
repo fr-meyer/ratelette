@@ -40,8 +40,8 @@ Add booking history to a private evidence manifest:
 ```json
 {
   "schema_version": "ratelette.evidence_workspace/v1",
-  "listing_id": "demo-listing",
-  "property_id": "demo-property",
+  "listing_id": "example-lodge",
+  "property_id": "987654",
   "files": {
     "ranges": ["ranges.csv"],
     "current_prices": ["current-prices.csv"],

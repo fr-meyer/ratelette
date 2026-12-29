@@ -119,7 +119,7 @@ class NowistayLiveTests(unittest.TestCase):
         )
         second = fetch_nowistay_live_refresh(
             client,
-            property_id="2777",
+            property_id="987655",
             listing_id="demo-listing",
             start="2026-12-02",
             end="2026-12-02",
@@ -133,7 +133,7 @@ class NowistayLiveTests(unittest.TestCase):
         self.assertEqual(second.receipts[0]["response_sha256"], "b" * 64)
         self.assertEqual(
             second.receipts[0]["route"],
-            "/public/v1/properties/2777/calendar",
+            "/public/v1/properties/987655/calendar",
         )
         self.assertEqual(
             second.receipts[0]["query"],

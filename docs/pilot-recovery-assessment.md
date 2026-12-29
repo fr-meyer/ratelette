@@ -87,7 +87,7 @@ against the assessed snapshot, investigate drift or uncertainty, obtain a
 new exact owner-approved recovery plan, and run the existing live writer
 and replay/journal gates. The original pilot approval authorizes no recovery
 request. This component never sends, retries, removes an override, changes
-availability/minimum stay, opens the restricted period, or emits a WhatsApp message.
+availability/minimum stay, reopens closed dates, or emits a WhatsApp message.
 
 Trusted collection/provenance, exclusive private archive persistence,
 monitoring, runtime integration and a reviewed live recovery runner remain

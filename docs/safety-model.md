@@ -54,7 +54,7 @@ The write must warn and require explicit confirmation when:
 Every override needs a reason, for example:
 
 - Airbnb price-tip anchoring;
-- Christmas/event market protection;
+- seasonal and special-event protections;
 - weak weekday;
 - orphan gap;
 - floor conflict;

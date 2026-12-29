@@ -1,7 +1,7 @@
 # Private one-date pilot approval package reader
 
 `load_pilot_approval_package` is source-only preparation for a future trusted
-runner. It reads an approved plan and JSONL ledger from a private GCP directory.
+runner. It reads an approved plan and JSONL ledger from a private directory.
 It does not reserve a journal, create approval, enable a writer, contact a
 provider, or prove that the owner authorized a live pilot.
 

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = ROOT / "scripts" / "six-month-review-cron.py"
+READONLY = ROOT / "scripts" / "six-month-review-readonly.sh"
 
 
 class ReadonlyCronWrapperTests(unittest.TestCase):
@@ -18,6 +19,19 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        self.ranges = self.root / "date-price-bands-v4.csv"
+        self.ranges.write_text(
+            "date,proposed_local_min_eur,proposed_target_eur,proposed_high_eur\n"
+            "2026-10-10,90,120,150\n", encoding="utf-8",
+        )
+        self.env = {
+            "HOME": str(self.root),
+            "PATH": os.defpath,
+            "RATELETTE_RUN_ROOT": str(self.root),
+            "RATELETTE_LISTING_ID": "demo",
+            "RATELETTE_PROPERTY_ID": "987654",
+            "RATELETTE_RANGES_FILE": str(self.ranges),
+        }
         self.run_dir = self.root / "run"
         self.review_dir = self.run_dir / "review"
         self.review_dir.mkdir(parents=True)
@@ -72,10 +86,12 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         self.markdown.write_text("# Review\n", encoding="utf-8")
         self.whatsapp.write_text("*Ratelette — Six-month review*\nRead-only.\n", encoding="utf-8")
         self.write_summary()
+        self.invoked = self.root / "invoked"
         self.fake = self.root / "fake-review.py"
         self.fake.write_text(
             f"#!{sys.executable}\n"
             "from pathlib import Path\n"
+            f"Path({str(self.invoked)!r}).touch()\n"
             f"print(Path({str(self.summary_file)!r}).read_text())\n",
             encoding="utf-8",
         )
@@ -99,20 +115,131 @@ class ReadonlyCronWrapperTests(unittest.TestCase):
         summary.update(changes)
         self.summary_file.write_text(json.dumps(summary), encoding="utf-8")
 
-    def run_wrapper(self, *, timeout_seconds=840):
+    def run_wrapper(self, *, timeout_seconds=840, env=None):
         return subprocess.run(
             [
+                sys.executable,
                 str(WRAPPER),
                 "--review-script",
                 str(self.fake),
                 "--timeout-seconds",
                 str(timeout_seconds),
             ],
-            env={**os.environ, "RATELETTE_RUN_ROOT": str(self.root)},
+            env=self.env if env is None else env,
             capture_output=True,
             text=True,
             timeout=15,
         )
+
+    def run_readonly(self, env):
+        # Stub the clock and stop at the first module invocation, before any provider code.
+        stub = self.root / "python3"
+        stub.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            f"Path({str(self.invoked)!r}).write_text(json.dumps(sys.argv[1:]))\n"
+            "if sys.argv[1:] == ['-']:\n"
+            "    print('2026-10-10 2027-04-10 2026-10-10T10:00:00+09:00 demo-run')\n"
+            "else:\n"
+            "    sys.exit(78)\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o700)
+        return subprocess.run(
+            [str(READONLY)],
+            env={**env, "PATH": f"{self.root}{os.pathsep}{os.defpath}"},
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    def test_missing_configuration_stops_both_entry_points_before_traffic(self):
+        empty = self.root / "empty.csv"
+        empty.touch()
+        for key, value in (
+            ("RATELETTE_LISTING_ID", None),
+            ("RATELETTE_PROPERTY_ID", None),
+            ("RATELETTE_LISTING_ID", "  "),
+            ("RATELETTE_PROPERTY_ID", " "),
+            ("RATELETTE_PROPERTY_ID", "demo-property"),
+            ("RATELETTE_PROPERTY_ID", "0"),
+            ("RATELETTE_PROPERTY_ID", "00012"),
+            ("RATELETTE_PROPERTY_ID", "+12"),
+            ("RATELETTE_PROPERTY_ID", "１２"),
+            ("RATELETTE_RANGES_FILE", None),
+            ("RATELETTE_RANGES_FILE", str(empty)),
+            ("RATELETTE_RANGES_FILE", str(self.root / "absent.csv")),
+            ("RATELETTE_EVIDENCE_DIR", str(self.root / "absent")),
+        ):
+            with self.subTest(key=key, value=value):
+                env = self.env.copy()
+                if value is None:
+                    del env[key]
+                else:
+                    env[key] = value
+                cron = self.run_wrapper(env=env)
+                self.assertEqual(cron.returncode, 1)
+                self.assertIn("invalid review configuration", cron.stdout)
+                self.assertNotIn(str(self.root), cron.stdout + cron.stderr)
+                self.assertFalse(self.invoked.exists())
+                direct = self.run_readonly(env)
+                self.assertEqual(direct.returncode, 2, direct.stderr)
+                self.assertFalse(self.invoked.exists())
+
+    def test_evidence_directory_can_supply_the_ranges_file(self):
+        env = {**self.env, "RATELETTE_EVIDENCE_DIR": str(self.root)}
+        del env["RATELETTE_RANGES_FILE"]
+        result = self.run_wrapper(env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        direct = self.run_readonly(env)
+        self.assertEqual(direct.returncode, 78, direct.stderr)
+        args = json.loads(self.invoked.read_text())
+        self.assertEqual(args[:2], ["-m", "ratelette.provider_canary"])
+        self.assertEqual(args[args.index("--pricelabs-auth-profile") + 1], "pricelabs:default")
+        self.assertNotIn("--pricelabs-api-key-file", args)
+
+    def test_explicit_scope_and_profile_reach_only_the_canary_on_failure(self):
+        env = {
+            **self.env,
+            "RATELETTE_LISTING_ID": "demo-listing-b",
+            "RATELETTE_PROPERTY_ID": "987655",
+            "RATELETTE_PMS": "demo-pms",
+            "PRICELABS_AUTH_PROFILE": "pricelabs:example",
+        }
+        result = self.run_readonly(env)
+        self.assertEqual(result.returncode, 78, result.stderr)
+        args = json.loads(self.invoked.read_text())
+        self.assertEqual(args[:2], ["-m", "ratelette.provider_canary"])
+        for flag, variable in (
+            ("--listing", "RATELETTE_LISTING_ID"),
+            ("--property-id", "RATELETTE_PROPERTY_ID"),
+            ("--pms", "RATELETTE_PMS"),
+            ("--pricelabs-auth-profile", "PRICELABS_AUTH_PROFILE"),
+        ):
+            self.assertEqual(args[args.index(flag) + 1], env[variable])
+        self.assertFalse(list(self.root.glob("six-month-review-*")))
+
+    def test_consistent_artifacts_for_another_configured_scope_are_rejected(self):
+        for key in ("RATELETTE_LISTING_ID", "RATELETTE_PROPERTY_ID", "RATELETTE_PMS"):
+            with self.subTest(key=key):
+                other = "987655" if key == "RATELETTE_PROPERTY_ID" else "other"
+                result = self.run_wrapper(env={**self.env, key: other})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("safety or artifact verification", result.stdout)
+                self.assertNotIn("Read-only.", result.stdout)
+
+    def test_child_receives_the_same_absolute_run_root_checked_by_cron(self):
+        received = self.root / "child-root"
+        with self.fake.open("a", encoding="utf-8") as script:
+            script.write(
+                "import os\n"
+                f"Path({str(received)!r}).write_text(os.environ['RATELETTE_RUN_ROOT'])\n"
+            )
+        relative = os.path.relpath(self.root)
+        result = self.run_wrapper(env={**self.env, "RATELETTE_RUN_ROOT": relative})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(received.read_text(), str(self.root.resolve()))
 
     def test_success_emits_only_checked_whatsapp_summary(self):
         result = self.run_wrapper()

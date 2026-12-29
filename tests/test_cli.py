@@ -917,7 +917,7 @@ class CliTests(unittest.TestCase):
                 json.dumps(
                     {
                         "profiles": {
-                            "pricelabs:default": {
+                            "pricelabs:example-lodge": {
                                 "provider": "pricelabs",
                                 "keyRef": {
                                     "id": "/auth/profiles/pricelabs/example-lodge/api_key",
@@ -946,7 +946,7 @@ class CliTests(unittest.TestCase):
                     "--pricelabs-api-key-env",
                     "RATELETTE_TEST_PRICELABS_KEY",
                     "--pricelabs-auth-profile",
-                    "pricelabs:default",
+                    "pricelabs:example-lodge",
                     "--pricelabs-auth-profiles-path",
                     str(profiles_path),
                     "--openclaw-config-path",

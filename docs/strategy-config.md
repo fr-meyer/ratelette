@@ -2,19 +2,21 @@
 
 Ratelette strategy config adjusts generated ranges for review. It is a private JSON input; it does not write provider settings or apply prices.
 
-## Schema
+## Fictional example
+
+The values below illustrate the schema. They are not pricing recommendations.
 
 ```json
 {
   "schema_version": "ratelette.strategy/v1",
   "event_windows": [
     {
-      "name": "christmas-market",
-      "start_date": "2026-11-20",
-      "end_date": "2026-12-31",
-      "local_min_multiplier": "1.20",
-      "target_multiplier": "1.30",
-      "local_max_multiplier": "1.40"
+      "name": "spring-festival",
+      "start_date": "2030-04-25",
+      "end_date": "2030-05-31",
+      "local_min_multiplier": "1.05",
+      "target_multiplier": "1.10",
+      "local_max_multiplier": "1.15"
     }
   ],
   "weekday_rules": [
@@ -26,15 +28,15 @@ Ratelette strategy config adjusts generated ranges for review. It is a private J
   ],
   "cost_constraints": {
     "minimum_price_by_currency": {
-      "EUR": "140"
+      "EUR": "90"
     }
   },
   "owner_constraints": {
     "minimum_price_by_currency": {
-      "EUR": "150"
+      "EUR": "100"
     },
     "maximum_price_by_currency": {
-      "EUR": "500"
+      "EUR": "300"
     }
   }
 }

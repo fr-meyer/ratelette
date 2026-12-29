@@ -16,6 +16,9 @@ from ratelette.pilot_journal import _digest
 def freeze_decision_clock(test):
     # Keep the synthetic approval after the ledger entry and before the stay.
     current = datetime(2026, 10, 10, 12, tzinfo=timezone.utc)
+    allowed = patch.dict("os.environ", {"RATELETTE_PILOT_ALLOWED_STAY_DATE": "2026-11-21"})
+    allowed.start()
+    test.addCleanup(allowed.stop)
     clock = patch("ratelette.pilot_decision_packet._utc_now", return_value=current)
     clock.start()
     test.addCleanup(clock.stop)
@@ -24,10 +27,6 @@ def freeze_decision_clock(test):
 
 class PilotDecisionPacketTests(unittest.TestCase):
     def setUp(self):
-        from unittest.mock import patch
-        allowed = patch.dict("os.environ", {"RATELETTE_PILOT_ALLOWED_STAY_DATE": "2026-11-21"})
-        allowed.start()
-        self.addCleanup(allowed.stop)
         self.fixture = fixtures.PilotBeforeTests(methodName="runTest")
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
@@ -38,7 +37,7 @@ class PilotDecisionPacketTests(unittest.TestCase):
             execution_id="pilot-review-1",
             owner_sender_e164="+12025550113",
             bot_receiver_e164="+12025550111",
-            bot_account_id="main",
+            bot_account_id="example-account",
             agent_id="example-agent",
             window_start=self.now + timedelta(minutes=1),
             window_end=self.now + timedelta(minutes=5),
@@ -56,7 +55,7 @@ class PilotDecisionPacketTests(unittest.TestCase):
         self.assertEqual(data["scope"]["property_id"], "987654")
         self.assertEqual(data["owner_approval_route"], {
             "channel": "whatsapp", "chat_kind": "direct",
-            "account_id": "main", "agent_id": "example-agent",
+            "account_id": "example-account", "agent_id": "example-agent",
             "sender_e164": "+12025550113",
             "receiver_e164": "+12025550111",
         })
@@ -92,7 +91,7 @@ class PilotDecisionPacketTests(unittest.TestCase):
         invalid = (
             {"execution_id": "../pilot"},
             {"execution_id": "x" * 97},
-            {"owner_sender_e164": "821012345678"},
+            {"owner_sender_e164": "12025550113"},
             {"owner_sender_e164": "+12025550111"},
             {"bot_account_id": "../main"},
             {"window_start": self.now - timedelta(seconds=1)},

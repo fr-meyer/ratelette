@@ -13,9 +13,9 @@ import { openPilotFixedInput } from "../scripts/pilot-native-fixed-inputs.mjs";
 import { createRatelettePilotEffectClaim } from "../scripts/openclaw-whatsapp-pilot-adapter.mjs";
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
-const route = { account_id: "main", agent_id: "example-agent", sender_e164: "+12025550113", receiver_e164: "+12025550111" };
-const input = () => ({ route: { accountId: "main", agentId: "example-agent" }, message: {
-  admission: { accountId: "main", account: { enabled: true }, isSelfChat: false,
+const route = { account_id: "example-account", agent_id: "example-agent", sender_e164: "+12025550113", receiver_e164: "+12025550111" };
+const input = () => ({ route: { accountId: "example-account", agentId: "example-agent" }, message: {
+  admission: { accountId: "example-account", account: { enabled: true }, isSelfChat: false,
     conversation: { kind: "direct", id: route.sender_e164 }, sender: { id: route.sender_e164 },
     ingress: { admission: "dispatch", decision: "allow" }, senderAccess: { allowed: true } },
   event: { id: "FIXEDSTARTER", timestamp: 1790766000000, approval: { schemaVersion: "whatsapp.inbound-approval/v1",

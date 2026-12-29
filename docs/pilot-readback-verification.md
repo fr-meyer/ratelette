@@ -13,13 +13,16 @@ The full supplied plan hash must match the journal intent. Before owner approval
 include this additional plan field (it becomes part of the approved plan hash):
 
 ```json
-"pilot_verification_scope": {
-  "property_id": "987654",
-  "price_basis": "nightly"
+{
+  "pilot_verification_scope": {
+    "property_id": "987654",
+    "price_basis": "nightly"
+  }
 }
 ```
 
-The property ID must be the trusted Nowistay mapping for the approved PriceLabs
+The example uses a fictional property ID. The actual property ID must match
+the trusted Nowistay mapping for the approved PriceLabs
 listing/PMS. The collector/operator must establish a common nightly price basis
 before requesting approval. Fees, taxes, FX, discounts or other channel price
 bases are not inferred or converted. Existing approval packages lacking this
@@ -88,7 +91,7 @@ minimum stay must remain unchanged afterwards. If a normalized raw status is
 present, only open/available/free is accepted; booked, closed and unknown status
 cannot contradict an available boolean. Closed, booked or unknown dates
 are ineligible; changing those controls needs separate exact approval.
-the restricted period remains closed under the current project policy.
+Keep all closed or unapproved dates blocked.
 
 ## Report meaning and limits
 

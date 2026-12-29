@@ -27,5 +27,6 @@ This source component does not collect the two later packets, persist them,
 decide a collection schedule, clear an attempt, or run in production. A future
 runner must bind the marker to two authenticated, time-ordered read-only
 packets. The [private downstream archive](pilot-downstream-archive.md) can
-retain the pair and its manual comparison; runner integration remains pending. Live provider writing, a pilot run,
-recovery and opening the restricted period remain separately approved actions.
+retain the pair and its manual comparison. Runner integration remains
+pending. Live provider writing, a pilot run,
+recovery and reopening closed dates each require separate approval.

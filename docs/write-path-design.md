@@ -17,8 +17,8 @@ and are disabled by default.
 
 Any proposal to activate a writer must establish all of the following.
 
-- explicit Example Owner approval for that PR and provider;
-- private repository target confirmed;
+- explicit owner approval for that PR and provider;
+- a verified private deployment target with restricted access to live activation settings and operating records;
 - provider read-after-write contract documented;
 - dry-run output matches the approval-ready plan schema;
 - safety policy blocks stale evidence, missing current state, missing approval, and large unreviewed deltas;
@@ -101,4 +101,9 @@ The first production pilot should be a separate PR and should include:
 - rollback notes;
 - post-run audit report.
 
-Until that pilot PR is explicitly approved, Ratelette remains a private planning and review tool.
+Keep live activation settings, approval records and provider evidence private.
+The public source supports planning and review. Keep runtime activation
+disabled. Merging a change cannot authorize a live pilot. The trusted operator
+must configure an exact allowed stay date and obtain a
+[separate owner decision](pilot-live-approval.md). Closed or unapproved
+stays remain blocked.

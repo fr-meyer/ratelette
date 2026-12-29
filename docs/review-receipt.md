@@ -23,7 +23,8 @@ different directory. Paths embedded in reports are compared as data and never
 opened. A missing, linked, non-private or oversized file (over 8 MiB) fails the
 check. No provider credentials, network or live scheduler are needed.
 
-The check uses the review date in Seoul, the canary time and the recorded
+The verifier checks that the review date in `Asia/Seoul` (KST) matches the
+first requested date. It also checks the canary time and the recorded
 calendar GET interval. It checks the normalized rows against the request and
 the stored PriceLabs snapshot against the pilot's strict provider schema.
 A booked night's optional numeric `booked_price` is checked separately for
@@ -44,7 +45,7 @@ to its file's SHA-256 digest. The scope digest binds the expected identifiers,
 currency and window. Keep both digests private.
 
 A successful receipt establishes **internal consistency**. For example,
-2026-10-25 through 2027-04-25 covers 183 calendar dates. That count says
+2030-01-01 through 2030-07-01 covers 182 calendar dates. That count says
 nothing about elapsed execution time. The receipt reports the saved write
 flags and normalization errors. It cannot independently count provider
 mutations, authenticate historical files or the original tip screenshots,

@@ -16,11 +16,11 @@ The command writes these files to the requested output directory:
 
 ```bash
 ratelette export-approval \
-  --plan reports-private/demo/plan.json \
-  --safety-report reports-private/demo/safety.json \
-  --output-dir reports-private/demo/approval-package \
-  --evidence-link reports-private/demo/trust.json \
-  --evidence-link reports-private/demo/review.json
+  --plan reports-private/example-lodge/plan.json \
+  --safety-report reports-private/example-lodge/safety.json \
+  --output-dir reports-private/example-lodge/approval-package \
+  --evidence-link reports-private/example-lodge/trust.json \
+  --evidence-link reports-private/example-lodge/review.json
 ```
 
 The package includes the canonical plan hash used by the approval ledger. If the supplied plan or safety report is approval-blocked, the export still succeeds but clearly marks the package as `approval-blocked`.

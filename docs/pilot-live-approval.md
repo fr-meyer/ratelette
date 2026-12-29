@@ -1,13 +1,17 @@
 # Exact direct WhatsApp pilot approval
 
-`PilotLiveApprovalStore.consume` admits an owner decision only when the
-trusted direct-message metadata matches both the packet route and the
-independently verified GCP route. `PilotWhatsAppRoute` identifies the account,
-agent, owner sender and bot receiver. The active conversation uses account
-`main` and agent `example-agent`: the owner receives the request in the existing
-phone conversation and replies to the linked bot account. No relinking is
-part of this implementation. Load the actual numbers from verified host
-configuration; the synthetic test numbers are not production configuration.
+`PilotLiveApprovalStore.consume` requires trusted direct-message metadata to
+match both the packet route and the independently authenticated channel route.
+`PilotWhatsAppRoute` identifies the account, agent, owner sender and bot
+receiver. Supply these values from verified host configuration. Test routes
+and synthetic phone numbers cannot establish an owner's identity.
+
+The trusted operator setting `RATELETTE_PILOT_ALLOWED_STAY_DATE` must match
+the packet's exact stay date in `YYYY-MM-DD` format. A missing, empty or
+mismatched value blocks approval. Never derive this setting from a message
+or an untrusted request. Closed or unapproved dates remain blocked. Setting
+the date alone grants no approval, activates no runtime and changes no live
+availability.
 
 `PilotInboundWhatsAppMessage` is a **trusted ingress contract**. Only the
 authenticated OpenClaw channel callback may construct it from transport
@@ -31,7 +35,7 @@ clock must still be within that window when consuming it. The interval
 includes its start and excludes its end, lasts at most ten minutes, and
 cannot be overridden with a caller-supplied clock. Generic approval,
 development approval, a changed hash/date/execution, outgoing/self-chat,
-forwarded/group messages and wrong routes grant no authority. the restricted period
+forwarded/group messages and wrong routes grant no authority. Closed or unapproved
 dates remain blocked even with exact command text.
 
 Before any provider read, consumption persists a private immutable record
@@ -63,6 +67,6 @@ safety/evidence inputs and the actual host route still require independent
 operator verification before presenting a live request.
 
 Synthetic tests in `tests/test_pilot_live_approval.py` cover route/text/time
-tampering, frozen packet/package mismatch, a closed stay, replay across
+tampering, frozen packet/package mismatch, excluded dates, replay across
 plans and restarts, concurrent store instances, and corrupt/partial storage.
 They use synthetic direct metadata and cannot prove live channel identity.

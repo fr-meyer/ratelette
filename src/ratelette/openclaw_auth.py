@@ -13,7 +13,6 @@ DEFAULT_OPENCLAW_AUTH_PROFILES_PATH = "~/.openclaw/agents/main/agent/openclaw-ag
 DEFAULT_PRICELABS_AUTH_PROFILE = "pricelabs:default"
 OPENCLAW_HOME_ALIASES = (
     Path("/home/node/.openclaw"),
-    
 )
 
 

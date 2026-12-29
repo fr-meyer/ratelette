@@ -227,6 +227,26 @@ class PilotLiveApprovalTests(unittest.TestCase):
             check_pilot_decision_binding(packet=packet, package=self.package,
                                          reason="synthetic bounds", route=self.route)
 
+    def test_missing_or_blank_allowed_date_never_consumes_an_exact_owner_message(self):
+        key = "RATELETTE_PILOT_ALLOWED_STAY_DATE"
+        for value in (None, "", " "):
+            with self.subTest(value=value), patch.dict(os.environ):
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+                with self.assertRaises(PilotLiveApprovalError):
+                    self.consume()
+                self.assertEqual(list(self.root.glob("*.json")), [])
+
+    def test_allowed_date_revoked_during_owner_check_never_consumes(self):
+        def revoke():
+            os.environ.pop("RATELETTE_PILOT_ALLOWED_STAY_DATE")
+
+        with patch.dict(os.environ), self.assertRaises(PilotLiveApprovalError):
+            self.consume(before_consume=revoke)
+        self.assertEqual(list(self.root.glob("*.json")), [])
+
     def test_closed_stay_remains_blocked_even_with_an_exact_owner_message(self):
         base = self.fixture.fixture
         batch = replace(base.batch, overrides=[replace(base.batch.overrides[0], date="2026-12-01")])

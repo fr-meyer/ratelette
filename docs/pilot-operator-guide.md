@@ -1,8 +1,8 @@
 # One-date pilot operator stop and recovery guide
 
 This guide describes how to review the **source-only** one-date pilot
-components. There is no deployed pilot runner or scheduled live write. Use the
-GCP private workspace for evidence and keep provider payloads, credentials and
+components. There is no deployed pilot runner or scheduled live write. Use a
+private workspace for evidence and keep provider payloads, credentials and
 approval records out of GitHub comments and chat. An observation or a
 successful synthetic rehearsal never grants permission to run a live pilot.
 
@@ -17,6 +17,13 @@ records and the fresh pinned read-only provider observations. Obtain a
 operating window are reviewable. A source merge, a generic approval to
 continue development, or an accepted HTTP receipt is not that approval.
 
+Before accepting a decision, independently verify that the stay date is
+open and authorized. The trusted operator must configure
+`RATELETTE_PILOT_ALLOWED_STAY_DATE` for exactly that date. An unset, empty
+or mismatched setting blocks approval. This check leaves the runtime
+disabled and cannot change live availability. See the
+[approval requirements](pilot-live-approval.md).
+
 The [private decision packet](pilot-decision-packet.md) can freeze the exact
 request and short proposed operating window for this separate decision. Its
 hash is a review reference, not proof of owner authentication or permission
@@ -24,10 +31,10 @@ to send.
 
 The [guarded runner source](pilot-guarded-runner.md) retains one execution ID, one-use journal reservation,
 the exact before packet, the dispatch and receipt record, the after-read
-attempt marker, and the sealed archive in private GCP storage. Check the
+attempt marker, and the sealed archive in private storage. Check the
 provider access preflight and the stop path before enabling the writer. Keep
-the restricted period dates closed; any availability, minimum-stay, schedule or price
-change beyond the approved one-date request needs its own decision.
+closed dates unavailable. Any change beyond the approved one-date request,
+including availability, minimum stay, schedule or price, needs a separate decision.
 
 ## Stop on an unresolved sequence
 
@@ -69,7 +76,7 @@ investigation. Every monitor result remains manual.
 
 Record the exact plan and approval-entry hashes, execution ID, journal phase,
 before and after collection hashes, archive handle, verified report status,
-read provenance, observation times, and any mismatch category in private GCP
+read provenance, observation times, and any mismatch category in private
 storage. Preserve the original sealed records and follow the
 [evidence archive checks](pilot-evidence-archive.md). Share a safe summary
 with the owner; do not expose raw provider data or private paths in the summary.
@@ -84,8 +91,8 @@ two reads and archive in one attempt. The caller still needs an authenticated
 schedule, trusted collection and owner-channel approval. If observations
 disagree, establish the current provider state
 through fresh, scoped reads and seek a new exact owner decision. The original
-pilot approval cannot authorize retry, rollback, another date, or opening
-the restricted period. Any separate recovery action must meet the
+pilot approval cannot authorize retry, rollback, another date or reopening
+closed dates. Any separate recovery action must meet the
 [recovery assessment](pilot-recovery-assessment.md) requirements and receive
 its own exact approval and write gate.
 
@@ -97,7 +104,7 @@ prices have stayed the same. Matching evidence still needs manual review.
 The current implementation stops at source and synthetic tests. The
 [packet-bound approval store](pilot-live-approval.md) and guarded runner now
 coordinate one local decision/attempt. The [native approval adapter](pilot-native-ingress.md)
-supports offline rehearsal only. Native GCP ingress wiring and its
+supports offline rehearsal only. Native ingress wiring and its
 authentication proof, production downstream collection, operator monitoring
 and a live pilot remain separate work. A fully populated fresh private packet
 and future UTC window are needed before requesting the exact live decision.

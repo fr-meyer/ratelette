@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRatelettePilotClaim } from "../scripts/openclaw-whatsapp-pilot-adapter.mjs";
 
-const route = { account_id: "main", agent_id: "example-agent", sender_e164: "+12025550113", receiver_e164: "+12025550111" };
+const route = { account_id: "example-account", agent_id: "example-agent", sender_e164: "+12025550113", receiver_e164: "+12025550111" };
 const command = `APPROVE PILOT ${"a".repeat(64)} 2026-10-06 native-synthetic-1`;
 function message() {
   const facts = Object.freeze({ schemaVersion: "whatsapp.inbound-approval/v1",
     messageId: "NATIVESYNTHETIC01", sentAt: 1790766000000, receivedAt: 1790766000100,
     fromMe: false, forwarded: false, plainText: true, singleton: true, text: command });
-  return { admission: { accountId: "main", account: { enabled: true }, isSelfChat: false,
+  return { admission: { accountId: "example-account", account: { enabled: true }, isSelfChat: false,
       conversation: { kind: "direct", id: route.sender_e164 }, sender: { id: route.sender_e164 },
       ingress: { admission: "dispatch", decision: "allow" }, senderAccess: { allowed: true } },
     event: { id: facts.messageId, timestamp: facts.sentAt, approval: facts },
     payload: { body: facts.text }, platform: { senderE164: route.sender_e164, selfE164: route.receiver_e164, fromMe: false } };
 }
-const resolved = { accountId: "main", agentId: "example-agent" };
+const resolved = { accountId: "example-account", agentId: "example-agent" };
 
 test("awaited singleton claim emits immutable producer DTO and no channel send", async () => {
   const values = [];

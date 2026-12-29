@@ -1,0 +1,4 @@
+listing_id,stay_date,currency,price,source,evidence_ref,observed_at
+example-lodge,2030-04-10,EUR,90,fixture,example:one,2030-04-01T09:00:00Z
+example-lodge,2030-04-11,EUR,125,fixture,example:two,2030-04-01T09:00:00Z
+example-lodge,2030-04-12,EUR,180,fixture,example:three,2030-04-01T09:00:00Z

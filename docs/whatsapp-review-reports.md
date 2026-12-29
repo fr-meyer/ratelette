@@ -1,6 +1,6 @@
 # WhatsApp review reports
 
-The Example Lodge six-month read-only review writes a dedicated
+The six-month read-only review writes a dedicated
 `six-month-review-whatsapp.txt` artifact alongside the JSON and Markdown
 reports. Generating this file does not send a WhatsApp message. A separately
 approved OpenClaw automation may select the artifact for operator delivery;
@@ -9,7 +9,7 @@ this feature does not install, enable, or modify that automation.
 The message is intentionally designed for quick human scanning:
 
 - a short title and read-only subtitle;
-- KST timestamp, review window, and number of dates reviewed;
+- timestamp with its time zone, review window, and number of dates reviewed;
 - a `Needs approval` section with exact fixed Airbnb-tip dates/prices;
 - a compact min/max-only summary, using a date range when there are many dates;
 - a `Review outcome` section with already-set, held, and no-action counts;

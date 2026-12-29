@@ -1,16 +1,24 @@
 # Ratelette
 
-Ratelette is a CLI for reviewing short-term rental prices using Airbnb, Nowistay and PriceLabs evidence.
+Ratelette is a command-line tool for reviewing short-term rental prices. It compares nightly rates with local minimums, targets and maximums, then prepares a plan for human review. It supports private Airbnb exports and read-only PriceLabs and Nowistay evidence.
 
-The first objective is deliberately narrow:
+## Try a comparison offline
 
-- collect read-only pricing, market, availability, discount, and booking evidence;
-- maintain a per-open-date `local_min`, `target`, and `local_max` price range;
-- use Airbnb price tips as bounded target anchors when they are compatible with the safe range;
-- preserve per-date pricing history before proposing changes;
-- produce reviewable plans, diffs, and audit logs before any production write exists.
+Use Python 3.10 or newer. This example uses fictional data for Example Lodge. It needs no provider account, API key or installation.
 
-Ratelette must not start as an autonomous pricing writer. Production writes are out of scope until a later explicitly approved Speculoos task.
+```sh
+PYTHONPATH=src python3 -m ratelette.cli analyze \
+  --evidence-manifest examples/example-lodge/manifest.json \
+  --report price-comparison --reference-date 2030-04-01
+```
+
+The first rate is below the local minimum, the second is within range and the third exceeds the maximum. No prices are sent to a provider.
+
+## Working with your own data
+
+Keep real exports, provider IDs, pricing rules and review results outside the source tree. The [private workspace guide](docs/private-evidence-workspace.md) explains how to reference them. Never replace the example data with a real export.
+
+The read-only review scripts require `RATELETTE_LISTING_ID`, `RATELETTE_PROPERTY_ID` and a local range file. Set `RATELETTE_RANGES_FILE` explicitly or supply `RATELETTE_EVIDENCE_DIR` containing `date-price-bands-v4.csv`. The scheduler wrapper also requires an existing private directory in `RATELETTE_RUN_ROOT`. Set the PMS and currency to match the listing. The defaults are `channex` and `EUR`. The [six-month review](docs/read-only-review-command.md) uses the calendar date in `Asia/Seoul` (KST) for its first night.
 
 ## Current State
 
@@ -85,14 +93,18 @@ Live apply gate reports validate approval, safety, current-state freshness, exac
 
 Apply evidence reports compare local before/after state files and produce manual rollback instructions without provider execution. See `docs/apply-evidence.md`.
 
-## Publication Policy
+## Tests
 
-Ratelette should stay private while the safety-critical pricing core is being built.
+Run these from the source root with Python 3.10 or newer and Node.js 24. On macOS use the physical temporary directory path, for example `export TMPDIR="$(cd /tmp && pwd -P)"`.
 
-- GitHub visibility: private.
-- GitHub Project: private and linked only after the private repository exists.
-- License: proprietary / all rights reserved for now; no open-source license is granted.
-- Future public release: only after separating harmless reusable code from operational strategy, production traces, provider payloads, and account-specific behavior.
+```sh
+PYTHONPATH=src:tests python3 -B -m unittest discover -s tests
+export RATELETTE_NATIVE_REST_TEST_PYTHON="$(command -v python3)"
+node --experimental-test-module-mocks --test --test-concurrency=2 --test-timeout=120000 tests/native_*.test.mjs
+python3 scripts/check-nowistay-rest-boundary.py
+```
+
+The tests use synthetic provider responses. Keep private data out of test fixtures, issue descriptions, pull requests and CI logs. See [NOTICE.md](NOTICE.md) for licensing.
 
 ## Safety Rule
 

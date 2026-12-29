@@ -288,7 +288,7 @@ class NowistayConnectorTests(unittest.TestCase):
                 assert_read_only_route(method, route)
         client, opener = self.client([])
         for property_id, window in (
-            (2777, DateWindow(DAY, DAY)),
+            (987655, DateWindow(DAY, DAY)),
             (987654, DateWindow("2026-12-02", DAY)),
             (987654, DateWindow("not-a-date", DAY)),
             (987654, DateWindow("2026-01-01", "2028-01-01")),
@@ -531,7 +531,7 @@ class NowistayConnectorTests(unittest.TestCase):
             {"code": "cut_off", "scope": "checkIn", "value": 1}
         ]
         invalid_payloads = (
-            calendar_payload(propertyId=2777),
+            calendar_payload(propertyId=987655),
             calendar_payload(propertyId=987654.0),
             calendar_payload(propertyId=True),
             calendar_payload(**{"from": "2026-12-02"}),

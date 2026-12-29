@@ -10,7 +10,7 @@ staleness and fixed final price refusal.
 
 The caller must load the package with owner-supplied exact hashes and approver
 from a separate trusted channel, then collect the packet through the configured
-GCP reader. A passing check is evidence only. It does not authenticate the
+reader. A passing check is evidence only. It does not authenticate the
 owner channel or independently prove provider origin, create a write gate,
 reserve a journal, enable transport, authorize retry or certify a live pilot.
 The eventual runner must still build the live gate from current trusted

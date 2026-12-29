@@ -12,11 +12,11 @@ import { createRatelettePilotProcessDispatch } from "../scripts/openclaw-whatsap
 import { createRatelettePilotClaim } from "../scripts/openclaw-whatsapp-pilot-adapter.mjs";
 
 const repo = resolve(import.meta.dirname, "..");
-const route = { account_id: "main", agent_id: "example-agent", sender_e164: "+12025550113", receiver_e164: "+12025550111" };
-const resolved = { accountId: "main", agentId: "example-agent" };
+const route = { account_id: "example-account", agent_id: "example-agent", sender_e164: "+12025550113", receiver_e164: "+12025550111" };
+const resolved = { accountId: "example-account", agentId: "example-agent" };
 
 function nativeMessage(payload) {
-  return { admission: { accountId: "main", account: { enabled: true }, isSelfChat: false,
+  return { admission: { accountId: "example-account", account: { enabled: true }, isSelfChat: false,
       conversation: { kind: "direct", id: route.sender_e164 }, sender: { id: route.sender_e164 },
       ingress: { admission: "dispatch", decision: "allow" }, senderAccess: { allowed: true } },
     event: { id: payload.message_id, timestamp: payload.sent_at_ms,

@@ -1,6 +1,6 @@
 # Private downstream evidence archive
 
-A trusted future GCP runner can call
+A trusted future runner can call
 `seal_supplied_pilot_downstream` after it has consumed the one-use
 [downstream read attempt marker](pilot-downstream-attempt.md) and collected two
 later read-only packets. The function makes no provider call. It checks that
@@ -25,7 +25,7 @@ the provider origin. A trusted runner must bind collection provenance to the
 owner-approved execution and keep the private archive available for operator
 review. Matching prices are still only a manual-review candidate; provider
 causality, successful pilot completion, retry, rollback, automation and
-reopening a closed stay are not established.
+authority to reopen closed dates are not established.
 
 The [read-only restart assessment](pilot-downstream-restart.md) classifies
 missing, unfinished and verified pairs after a process restart. It never

@@ -143,7 +143,7 @@ class PilotVerificationTests(unittest.TestCase):
 
     def test_wrong_scope_currency_source_and_schema_are_blocked(self):
         for provider in ("pricelabs", "nowistay"):
-            for key, value in (("listing_id", "other"), ("property_id", "2777"), ("schema_version", "other"), ("source", "manual")):
+            for key, value in (("listing_id", "other"), ("property_id", "987655"), ("schema_version", "other"), ("source", "manual")):
                 inputs = copy.deepcopy(self.inputs);inputs["journal"] = self.journal
                 inputs[provider + "_after"][key] = value
                 self.assert_blocked(inputs, provider + "-after-invalid")
@@ -248,7 +248,7 @@ class PilotVerificationTests(unittest.TestCase):
 
     def test_approved_verification_scope_is_required_and_hash_bound(self):
         self.inputs["approved_plan"] = copy.deepcopy(self.plan)
-        self.inputs["approved_plan"]["pilot_verification_scope"]["property_id"] = "2777"
+        self.inputs["approved_plan"]["pilot_verification_scope"]["property_id"] = "987655"
         self.assert_blocked(code="approved-plan-mismatch")
         # Journal itself still accepts old plans; they cannot certify readback.
         other = package();other_journal = PilotExecutionJournal(Path(self.tmp.name) / "other")
