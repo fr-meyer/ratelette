@@ -139,7 +139,11 @@ class PilotExecutionJournal:
     are never removed or retried by this API. Each approved plan is single use.
     """
 
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path, *, native_effects=None):
+        from ratelette.pilot_native_effects import NativePilotEffects
+        if native_effects is not None and type(native_effects) is not NativePilotEffects:
+            raise PilotJournalError("native-effect-context-blocked")
+        self._native_effects = native_effects
         path = Path(root)
         if ".." in path.parts or not path.name:
             raise PilotJournalError("unsafe-root")
@@ -149,7 +153,8 @@ class PilotExecutionJournal:
             parent_fd = self._open_parent()
             self._parent_identity = self._directory_identity(parent_fd)
             try:
-                os.mkdir(self.root.name, mode=0o700, dir_fd=parent_fd)
+                if native_effects is None:
+                    os.mkdir(self.root.name, mode=0o700, dir_fd=parent_fd)
             except FileExistsError:
                 pass
             root_fd = os.open(self.root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
@@ -225,10 +230,16 @@ class PilotExecutionJournal:
             self._check_root(root_fd)
             if self._directory_identity(root_fd) != self._root_identity:
                 raise PilotJournalError("unsafe-root")
-            lock_fd = os.open(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=root_fd)
+            flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+            if self._native_effects is None:
+                flags |= os.O_CREAT
+            lock_fd = os.open(".lock", flags, 0o600, dir_fd=root_fd)
             self._check_file(lock_fd)
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if self._native_effects is None:
+                    fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    self._native_effects.assert_root(self.root, root_fd, lock_fd)
             except BlockingIOError:
                 raise PilotJournalError("journal-busy") from None
             yield root_fd
@@ -246,6 +257,9 @@ class PilotExecutionJournal:
         data = _canonical(value)
         if len(data) > _MAX_RECORD_BYTES:
             raise PilotJournalError("invalid-record")
+        if self._native_effects is not None:
+            self._native_effects.write_new(self.root, name, data)
+            return
         try:
             fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=root_fd)
         except FileExistsError:

@@ -14,6 +14,16 @@ roots are rejected. Collector identity and credentials must agree with the
 packet scope. Original bounds and the retained evidence destination must be
 checked against the private approved package by the host operator.
 
+An enabled runner also requires `current_native_authority`, a synchronous
+callback to the current native owner. Only literal `True` passes a check.
+The runner checks again under the approval-store lock after its scan,
+before reads, around reservation and dispatch, and at the final HTTP
+boundary. Revocation blocks further activity. Preserve any sealed receipt.
+If the native owner cannot seal a receipt after dispatch, the attempt
+remains unresolved. The [native effect protocol](pilot-native-effects.md)
+describes how the offline rehearsal delegates storage and transport. Both
+the starter and native transport remain locked.
+
 The supplied HTTP transport must pin the complete canonical decision packet,
 including its hash, execution ID, route and both window endpoints. A transport
 from another packet is rejected before approval consumption or provider reads,
@@ -99,11 +109,17 @@ None of those tests contacts PriceLabs, Nowistay or WhatsApp.
 
 ## Host handoff and exact live decision
 
-Live use requires a separately reviewed adapter to authenticate OpenClaw
-channel metadata. Verify that workers and restarts share the same durable
-storage. Rehearse message handling only with synthetic data and mocked
-provider transports. Never expose the runner as a generic LLM tool or
-infer trusted sender fields from message text.
+The [native adapter](pilot-native-ingress.md) is available for offline
+rehearsal. Live use still requires authenticated OpenClaw channel hooks
+on the deployment host and proof that the same durable roots survive worker restarts.
+Replay actual envelope shapes with synthetic provider transports first.
+Do not expose the runner as a generic LLM tool or synthesize trusted
+sender fields from text.
+
+The [offline ownership and guest assessment](pilot-assurance.md) explains
+the separate evidence needed for a draft, a committed revision and a
+comparable guest quote. Retain the original preapproval observation and
+compare a fresh read for drift before considering any live integration.
 
 Before considering a live pilot, run the full offline test suite and
 complete the [review process](hosted-review-loop.md). Verify the original

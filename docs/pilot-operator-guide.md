@@ -96,9 +96,15 @@ closed dates. Any separate recovery action must meet the
 [recovery assessment](pilot-recovery-assessment.md) requirements and receive
 its own exact approval and write gate.
 
+Use the [offline pilot assessment](pilot-assurance.md) to compare the
+approved draft, owner and revision with the observed bounds and guest
+quote. Treat a retained conflict as a stop even after a restart or when
+prices have stayed the same. Matching evidence still needs manual review.
+
 The current implementation stops at source and synthetic tests. The
 [packet-bound approval store](pilot-live-approval.md) and guarded runner now
-coordinate one local decision and attempt. Channel integration and its
+coordinate one local decision/attempt. The [native approval adapter](pilot-native-ingress.md)
+supports offline rehearsal only. Native ingress wiring and its
 authentication proof, production downstream collection, operator monitoring
 and a live pilot remain separate work. A fully populated fresh private packet
 and future UTC window are needed before requesting the exact live decision.

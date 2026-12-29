@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable
 
 from ratelette.pilot_decision_packet import (
     PilotDecisionPacket, SCHEMA as PACKET_SCHEMA, _E164, _SAFE_ID,
@@ -205,9 +206,9 @@ class PilotLiveApprovalStore:
     packet/date/window. The store itself provides no transport authentication.
     """
 
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path, *, native_effects=None):
         try:
-            self._storage = PilotExecutionJournal(root)
+            self._storage = PilotExecutionJournal(root, native_effects=native_effects)
             self.root = self._storage.root
         except Exception:
             raise PilotLiveApprovalError("approval-storage-blocked") from None
@@ -248,6 +249,7 @@ class PilotLiveApprovalStore:
     def consume(
         self, *, packet: PilotDecisionPacket, package: PilotApprovalPackage,
         reason: str, route: PilotWhatsAppRoute, message: PilotInboundWhatsAppMessage,
+        before_consume: Callable[[], None] | None = None,
     ) -> PilotLiveApproval:
         """Admit one trusted direct message, then durably consume it once."""
         try:
@@ -295,8 +297,12 @@ class PilotLiveApprovalStore:
                 # Directory entry, locking and scans can be slow even though
                 # lock contention fails immediately. Admit and timestamp the
                 # decision using a fresh clock while holding the storage lock.
+                if before_consume is not None:
+                    before_consume()
                 if os.environ.get("RATELETTE_PILOT_ALLOWED_STAY_DATE") != record["stay_date"]:
                     raise ValueError()
+                # A private current-owner read can itself wait. Timestamp and
+                # check the packet window after it, immediately before writing.
                 record["consumed_at"] = _utc_now().isoformat()
                 self._check_record(record)
                 self._storage._write_new(root_fd, "approval_" + record["message_key"] + ".json", record)

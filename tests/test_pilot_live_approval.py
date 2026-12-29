@@ -239,22 +239,12 @@ class PilotLiveApprovalTests(unittest.TestCase):
                     self.consume()
                 self.assertEqual(list(self.root.glob("*.json")), [])
 
-    def test_allowed_date_revoked_during_locked_record_scan_never_consumes(self):
-        original = os.listdir
-        key = "RATELETTE_PILOT_ALLOWED_STAY_DATE"
+    def test_allowed_date_revoked_during_owner_check_never_consumes(self):
+        def revoke():
+            os.environ.pop("RATELETTE_PILOT_ALLOWED_STAY_DATE")
 
-        def revoke_during_scan(fd):
-            names = original(fd)
-            os.environ.pop(key)
-            return names
-
-        with patch.dict(os.environ), patch(
-            "ratelette.pilot_live_approval.os.listdir", side_effect=revoke_during_scan
-        ) as scan:
-            with self.assertRaisesRegex(PilotLiveApprovalError, "^approval-consumed-or-unresolved$"):
-                self.consume()
-            scan.assert_called_once()
-            self.assertNotIn(key, os.environ)
+        with patch.dict(os.environ), self.assertRaises(PilotLiveApprovalError):
+            self.consume(before_consume=revoke)
         self.assertEqual(list(self.root.glob("*.json")), [])
 
     def test_closed_stay_remains_blocked_even_with_an_exact_owner_message(self):

@@ -29,6 +29,18 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: Set up Node for the offline native adapter tests
+        if: matrix.python-version == '3.13'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Rehearse native approval and restart handling
+        if: matrix.python-version == '3.13'
+        shell: bash
+        run: |
+          export RATELETTE_NATIVE_REST_TEST_PYTHON="$(command -v python)"
+          node --experimental-test-module-mocks --test --test-timeout=120000 --test-concurrency=2 tests/native_*.test.mjs
       - name: Compile Python sources and tests
         run: python -m compileall -q src tests scripts/check-nowistay-rest-boundary.py
       - name: Validate shell scripts

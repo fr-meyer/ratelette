@@ -34,7 +34,7 @@ private paths. The [guarded runner source](pilot-guarded-runner.md) verifies the
 live-pilot decision against this packet hash and scope, ensures the window is
 still open, collects a fresh pinned before observation, repeats all live writer
 checks, reserves the shared one-use journal and stops on uncertainty. A changed
-packet requires a new decision. This version has no channel adapter.
+packet requires a new decision. The native ingress adapter stays disabled.
 The host must authenticate all inbound metadata independently.
 
 The synthetic tests do not contact PriceLabs or Nowistay.

@@ -22,11 +22,13 @@ The read-only review scripts require `RATELETTE_LISTING_ID`, `RATELETTE_PROPERTY
 
 ## Current State
 
-The [supervised pilot runner](docs/pilot-guarded-runner.md) can bind a single owner decision to one reviewed attempt. It stays disabled. This version has no channel adapter or scheduled writer. A trusted operator must set `RATELETTE_PILOT_ALLOWED_STAY_DATE` to the independently approved date. A missing, empty or mismatched value blocks approval. The setting cannot activate a runtime or change availability.
+The read-only CLI collects and compares pricing evidence. The [supervised pilot runner](docs/pilot-guarded-runner.md) binds one exact owner decision to one guarded attempt. It defaults to disabled. The [native approval adapter](docs/pilot-native-ingress.md) and [fixed starter](docs/pilot-native-starter.md) support offline rehearsal only. Live native dispatch and provider submission are locked, and this repository installs no channel listener or scheduled write.
 
 [Pullfrog review](docs/hosted-review-loop.md) covers the exact PR revision and its base before merging into `dev`.
 
 The six-month review now checks both provider calendars and rebuilds the approval package before reporting success. Use the [offline receipt verifier](docs/review-receipt.md) to check a saved run without contacting either provider.
+
+The [offline pilot assessment](docs/pilot-assurance.md) compares redacted draft, ownership and guest quote evidence with a sealed attempt. A recorded conflict survives a restart. Even matching evidence requires manual review.
 
 ## CLI Shape
 
@@ -93,10 +95,12 @@ Apply evidence reports compare local before/after state files and produce manual
 
 ## Tests
 
-Run these from the source root with Python 3.10 or newer. On macOS use the physical temporary directory path, for example `export TMPDIR="$(cd /tmp && pwd -P)"`.
+Run these from the source root with Python 3.10 or newer and Node.js 24. On macOS use the physical temporary directory path, for example `export TMPDIR="$(cd /tmp && pwd -P)"`.
 
 ```sh
 PYTHONPATH=src:tests python3 -B -m unittest discover -s tests
+export RATELETTE_NATIVE_REST_TEST_PYTHON="$(command -v python3)"
+node --experimental-test-module-mocks --test --test-concurrency=2 --test-timeout=120000 tests/native_*.test.mjs
 python3 scripts/check-nowistay-rest-boundary.py
 ```
 

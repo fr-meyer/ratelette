@@ -56,4 +56,4 @@ ratelette analyze \
   --range-ceiling-ratio 1.15
 ```
 
-These ranges support planning only. Generating them leaves provider state unchanged.
+The output is for review and planning. All three [local apply modes](write-path-design.md) leave provider state unchanged.

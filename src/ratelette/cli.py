@@ -719,7 +719,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
         help="Output format.",
     )
-    apply_help = "Generate local apply evidence; live provider writes are disabled."
+    apply_help = "Generate local apply evidence. Live provider writes are disabled."
     apply_parser = subparsers.add_parser("apply", help=apply_help, description=apply_help)
     apply_mode = apply_parser.add_mutually_exclusive_group()
     apply_mode.add_argument(
@@ -743,7 +743,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     apply_parser.add_argument(
         "--output-dir",
-        help="Private directory where dry-run apply artifacts will be written.",
+        help="Private directory for the selected mode's local evidence files.",
     )
     apply_parser.add_argument(
         "--provider",

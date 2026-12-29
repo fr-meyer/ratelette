@@ -141,4 +141,4 @@ ratelette snapshot \
   --output-state private/example-lodge/nowistay-current-state.json
 ```
 
-These evidence commands are read-only. The CLI can also generate local dry-run artifacts without writing to a provider.
+All evidence commands are read-only. Use the [local apply modes](write-path-design.md) to preview a request, check prerequisites or compare snapshots. These commands leave provider state unchanged.

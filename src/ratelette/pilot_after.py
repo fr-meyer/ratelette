@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_archive import PilotEvidenceArchive, PilotEvidenceHandle
@@ -97,6 +98,7 @@ def collect_and_archive_pilot_after(
     *, collector: GcpPilotEvidenceCollector, archive: PilotEvidenceArchive,
     journal: PilotExecutionJournal, handle: PilotExecutionHandle,
     approved_plan: dict, before: CollectedPilotEvidence,
+    before_collection: Callable[[], None] | None = None,
 ) -> PilotAfterEvidenceResult:
     """Read after state only for a sealed execution, then bind it into the archive.
 
@@ -170,10 +172,15 @@ def collect_and_archive_pilot_after(
     except Exception:
         raise PilotAfterEvidenceError("after-archive-blocked") from None
     try:
+        if before_collection is not None:
+            before_collection()
         archive.reserve_after_collection_attempt(journal=journal, execution=handle)
     except Exception:
         raise PilotAfterEvidenceError("after-archive-blocked") from None
     try:
+        # A durable attempt marker can wait/fsync after the first owner check.
+        if before_collection is not None:
+            before_collection()
         after = collector.collect(stay_date=stay_date, phase="after")
     except Exception:
         raise PilotAfterEvidenceError("after-collection-unavailable") from None

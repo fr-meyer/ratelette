@@ -23,4 +23,4 @@ ratelette plan --evidence-manifest private/example-lodge/manifest.json
 ratelette plan --evidence-manifest private/example-lodge/manifest.json --format json
 ```
 
-Plans remain `review-only` and `writes_enabled=false`. A local dry run cannot change provider state.
+Plans remain `review-only` with `writes_enabled=false`. The [local apply modes](write-path-design.md) can preview a request or validate evidence without changing provider state.

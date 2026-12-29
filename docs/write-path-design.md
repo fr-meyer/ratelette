@@ -1,17 +1,21 @@
 # Write Path Design
 
-Provider writes remain disabled by default. Review any proposal to
-activate a writer separately from a change to planning or reporting.
+This document describes the checks for a proposed pricing change. The CLI
+only generates local evidence. The [PriceLabs writer](pricelabs-writer.md)
+and [guarded pilot runner](pilot-guarded-runner.md) are separate components
+and are disabled by default.
 
-## Current status
+## Current Status
 
-- The command line prepares dry-run requests and checks local evidence.
-- The guarded pilot runner has no live channel integration.
-- Approval exports and ledger records cannot authorize execution on their own.
+- [`--dry-run`](dry-run-apply.md) previews the proposed request.
+- [`--live-gate`](live-apply-gate.md) checks the plan, scope and supplied snapshots.
+- [`--evidence-report`](apply-evidence.md) compares local before and after evidence.
+- None of these modes sends an update or changes a provider setting.
+- Approval exports and ledgers alone cannot authorize execution.
 
-## Requirements for a provider writer
+## Required checks before live use
 
-Before enabling a provider writer, verify each of these conditions.
+Any proposal to activate a writer must establish all of the following.
 
 - explicit owner approval for that PR and provider;
 - a verified private deployment target with restricted access to live activation settings and operating records;

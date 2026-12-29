@@ -177,11 +177,11 @@ def seal_supplied_pilot_downstream(
         handle, assessment.status, assessment.blocking_codes)
 
 
-def inspect_sealed_pilot_downstream(
+def _read_bound_downstream(
     *, archive: PilotEvidenceArchive, journal: PilotExecutionJournal,
     execution: PilotExecutionHandle,
-) -> PilotDownstreamArchiveState:
-    """Verify the retained pair and recompute its manual assessment after restart."""
+):
+    """Check storage integrity and binding only, without certifying a current match."""
     saved, attempt = _source(archive, journal, execution)
     try:
         with archive._storage._locked() as root_fd:
@@ -218,14 +218,27 @@ def inspect_sealed_pilot_downstream(
                > _time(record["recorded_at"])
             or _time(record["recorded_at"]) > datetime.now(timezone.utc)):
             raise ValueError()
+        handle = PilotDownstreamEvidenceHandle(
+            execution.execution_id, attempt.immediate_archive_hash,
+            attempt.marker_hash, envelope["record_hash"])
+        return handle, record, price, later
+    except Exception:
+        raise PilotDownstreamArchiveError("downstream-archive-invalid") from None
+
+
+def inspect_sealed_pilot_downstream(
+    *, archive: PilotEvidenceArchive, journal: PilotExecutionJournal,
+    execution: PilotExecutionHandle,
+) -> PilotDownstreamArchiveState:
+    """Verify the retained pair and recompute its manual assessment after restart."""
+    handle, record, price, later = _read_bound_downstream(
+        archive=archive, journal=journal, execution=execution)
+    try:
         assessment = assess_supplied_pilot_downstream(
             archive=archive, journal=journal, handle=execution,
             pricelabs_followup=price, nowistay_followup=later)
         if _freeze(asdict(assessment)) != record["assessment"]:
             raise ValueError()
-        handle = PilotDownstreamEvidenceHandle(
-            execution.execution_id, attempt.immediate_archive_hash,
-            attempt.marker_hash, envelope["record_hash"])
         return PilotDownstreamArchiveState(
             handle, assessment.status, assessment.blocking_codes)
     except Exception:
