@@ -7,11 +7,12 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import test_pilot_collection as collection_fixtures
+from test_pilot_decision_packet import freeze_decision_clock
 import test_pilot_private_gate_inputs as private_fixtures
 from ratelette.pilot_archive import PilotEvidenceArchive
 from ratelette.pilot_decision_packet import prepare_pilot_decision_packet
@@ -73,7 +74,7 @@ class PilotRunnerTests(unittest.TestCase):
         self.collector = self.base.fixture.collector
         self.read_opener = self.base.fixture.opener
         self.package = self.base.package
-        now = datetime.now(timezone.utc)
+        now = freeze_decision_clock(self)
         self.start, self.end = now + timedelta(minutes=1), now + timedelta(minutes=5)
         self.route = PilotWhatsAppRoute("main", "franck", "+821012345678", "+33123456789")
         self.packet = prepare_pilot_decision_packet(
