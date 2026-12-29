@@ -16,7 +16,9 @@ Ratelette must not start as an autonomous pricing writer. Production writes are 
 
 This repository currently contains the project charter, safety model, storage model, read-only provider adapters, local price range/report helpers, private evidence workspace loaders, disabled write machinery, and Speculoos metadata. The [supervised pilot runner source](docs/pilot-guarded-runner.md) binds an exact owner message to one packet and one guarded attempt. It is disabled by default and needs a separately reviewed native GCP ingress adapter; no live pilot runtime is deployed by this implementation.
 
-Hosted Mergeguez review is available for opted-in Speculoos PR branches and can be requested with an exact-head `@mergeguez review --sha <head-sha>` pull request comment. See `docs/hosted-review-loop.md` for the Ratelette operator boundary and merge loop.
+[Pullfrog review](docs/hosted-review-loop.md) covers the exact PR revision and its base before merging into `dev`.
+
+The six-month review now checks both provider calendars and rebuilds the approval package before reporting success. Use the [offline receipt verifier](docs/review-receipt.md) to check a saved run without contacting either provider.
 
 ## CLI Shape
 
