@@ -42,8 +42,12 @@ matching the packet and the `calendar.read` scope.
 
 The incoming message supplies no path, credential, scope, provider origin
 or launch configuration. Each [native effect](pilot-native-effects.md)
-requires a fresh owner check after any wait. Cancellation waits for child
-closure and effect settlement before the parent closes the descriptors.
+requires a fresh owner check after any wait. Startup and the worker share
+one monotonic deadline. The worker checks it before and after each owner
+assertion, even when a synchronous check delays the timeout callback.
+Late completion leaves the attempt unresolved and never triggers a retry.
+Cancellation waits for child closure and effect settlement before the
+parent closes the descriptors.
 
 ## Remaining integration checks
 

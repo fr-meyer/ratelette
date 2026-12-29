@@ -14,12 +14,14 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 const paths = new WeakMap();
+let openingApproval = false;
 let fakePosts = 0, live = true, revokeBefore, partial, delayedHttpClose = false, httpSettled = false;
 mock.module("../scripts/pilot-native-effect-io.mjs", { namedExports: {
   readPilotRecord: (roots, role, name) => readFileSync(join(paths.get(roots), role, name)),
   writePilotRecord: (roots, role, name, bytes, guard) => {
     if (revokeBefore && name.startsWith(revokeBefore)) live = false;
-    guard();
+    openingApproval = name.startsWith("approval_");
+    try { guard(); } finally { openingApproval = false; }
     const fd = openSync(join(paths.get(roots), role, name), C.O_CREAT | C.O_EXCL | C.O_WRONLY | C.O_NOFOLLOW, 0o600);
     try {
       if (partial && name.startsWith(partial)) { writeFileSync(fd, bytes.subarray(0, 10)); throw Error("fixture-partial"); }
@@ -67,7 +69,7 @@ const nativeInput = payload => ({ message: {
 
 async function run({ mode = "normal", revoke = null, partialRecord = null, missingCapability = false,
   delayedOwner = false, ownerError = false, externalAbort = false, replay = false,
-  ownerAfterPost = false, assertion = null } = {}) {
+  ownerAfterPost = false, assertion = null, parentDeadline, onClose } = {}) {
   const root = mkdtempSync(join(tmp, "native-pump-")), rootPaths = {};
   for (const role of ["approvals", "journal", "archive"]) {
     rootPaths[role] = join(root, role); mkdirSync(rootPaths[role], { mode: 0o700 });
@@ -81,6 +83,7 @@ async function run({ mode = "normal", revoke = null, partialRecord = null, missi
     stdio: ["pipe", "pipe", "pipe", ...descriptors.flatMap(x => [x.directory, x.lock])],
   });
   capturePilotNativeEffectWorker(child);
+  if (onClose) child.once("close", onClose);
   const deadline = setTimeout(() => child.kill("SIGKILL"), 90000);
   const clock = Date.now;
   let lateCallback, lateCalls = 0, result;
@@ -101,7 +104,7 @@ async function run({ mode = "normal", revoke = null, partialRecord = null, missi
     const args = { worker: child, roots, packetBytes: Buffer.from(facts.packet, "base64"),
       bodyBytes: Buffer.from(facts.body, "base64"), credential: "FAKE-NATIVE-KEY", payload: facts.payload,
       executeCurrentEffect, maxDurationMs: mode === "ignore-term" || delayedOwner ? 60 : 8000,
-      signal: controller.signal };
+      signal: controller.signal, parentDeadline };
     const route = Object.fromEntries(["account_id", "agent_id", "sender_e164", "receiver_e164"].map(key => [key, facts.payload[key]]));
     const claim = createRatelettePilotEffectClaim({ route, enabled: true, dispatch: async (payload, capability) => {
       assert.equal(capability.executeCurrentEffect, executeCurrentEffect);
@@ -142,6 +145,35 @@ for (const [kind, assertion] of [
     assert.ok(Object.values(result.files).every(files => !files.length));
   });
 }
+test("an owner check that reaches the worker deadline cannot create an approval", async t => {
+  // Advance monotonic time inside the last synchronous check before open.
+  // The event loop cannot run the timeout and the packet clock stays valid.
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const result = await run({ assertion: () => { if (openingApproval) now = 8000; } });
+  assert.equal(now, 8000);
+  assert.equal(result.files.approvals.length, 0);
+  assert.equal(result.result.code, "pilot-attempt-blocked-or-unresolved");
+  assert.equal(result.fakePosts, 0);
+  assert.ok(Object.values(result.files).every(files => !files.length));
+});
+test("startup refuses an expired parent deadline before asking the owner", async t => {
+  t.mock.method(performance, "now", () => 100);
+  let asked = false;
+  await assert.rejects(executePilotNativeStartup({ maxDurationMs: 8000, parentDeadline: 100,
+    executeCurrentEffect: effect => { asked = true; effect(() => {}); }, effect: () => {} }));
+  assert.equal(asked, false);
+});
+test("child closure past the starter deadline cannot report success or repeat the POST", async t => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const result = await run({ parentDeadline: 4000, onClose: () => { now = 4001; } });
+  assert.equal(now, 4001);
+  assert.equal(result.result.code, "pilot-attempt-blocked-or-unresolved");
+  assert.equal(result.fakePosts, 1);
+  assert.equal(result.files.approvals.length, 3);
+  assert.equal(result.files.journal.length, 4);
+});
 test("DTO fields cannot replace a missing live native capability", async () => {
   const result = await run({ missingCapability: true });
   assert.equal(result.result.code, "pilot-attempt-blocked-or-unresolved"); assert.equal(result.fakePosts, 0);

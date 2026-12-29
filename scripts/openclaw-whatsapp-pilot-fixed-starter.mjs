@@ -31,11 +31,11 @@ export function createRatelettePilotFixedStarter(configuration) {
     if (!fixed.enabled || busy || typeof executeCurrentEffect !== "function") throw blockedEffect();
     busy = true;
     let roots, operator, credential, nowistayCredential, worker, packetBytes, bodyBytes, key;
-    const deadline = performance.now() + fixed.maxDurationMs;
+    const budget = { maxDurationMs: fixed.maxDurationMs, parentDeadline: performance.now() + fixed.maxDurationMs };
     try {
       // The actual native owner scopes launch preparation; no cached Boolean,
       // packet DTO, signature, message field or environment value grants it.
-      await executePilotNativeStartup({ executeCurrentEffect, maxDurationMs: fixed.maxDurationMs, effect: assertCurrent => {
+      await executePilotNativeStartup({ executeCurrentEffect, ...budget, effect: assertCurrent => {
         assertCurrent(); verifyFixedInputs();
         operator = openPilotFixedInput(fixed.operatorInput);
         const input = parseEffectJson(operator.bytes);
@@ -78,10 +78,8 @@ export function createRatelettePilotFixedStarter(configuration) {
         capturePilotNativeEffectWorker(worker);
       } });
       if (!worker) throw blockedEffect();
-      const remaining = Math.floor(deadline - performance.now());
-      if (remaining < 1) throw blockedEffect();
       return await runPilotNativeEffectWorker({ worker, roots, packetBytes, bodyBytes,
-        credential: key, payload, executeCurrentEffect, maxDurationMs: remaining });
+        credential: key, payload, executeCurrentEffect, ...budget });
     } catch { throw blockedEffect(); }
     finally {
       // Pump joins child closure and submitted effect settlement before these
