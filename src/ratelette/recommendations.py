@@ -8,7 +8,10 @@ from typing import Any
 
 from ratelette.airbnb_reconciliation import (
     AirbnbReconciliationReport,
+    AirbnbTipDecision,
     STATUS_CANDIDATE_TARGET,
+    currencies_match,
+    latest_tip_candidates,
 )
 from ratelette.comparison import (
     FLAG_ABOVE_MAX,
@@ -23,7 +26,8 @@ PRICE_RECOMMENDATION_SCHEMA = "ratelette.price_recommendations/v1"
 
 REASON_CURRENT_BELOW_LOCAL_MIN = "current-below-local-min"
 REASON_CURRENT_ABOVE_LOCAL_MAX = "current-above-local-max"
-REASON_AIRBNB_TIP_COMPATIBLE = "airbnb-tip-compatible"
+REASON_AIRBNB_TIP_OBJECTIVE = "airbnb-tip-objective"
+REASON_AIRBNB_TIP_COMPATIBLE = REASON_AIRBNB_TIP_OBJECTIVE
 
 
 @dataclass(frozen=True)
@@ -67,7 +71,7 @@ def build_price_recommendations(
 
     for item in comparison.items:
         price_range = item.price_range
-        if price_range is None:
+        if price_range is None or not currencies_match(item.current.currency, price_range.currency):
             continue
         key = (item.current.listing_id, item.current.stay_date)
         if FLAG_BELOW_FLOOR in item.flags:
@@ -90,20 +94,38 @@ def build_price_recommendations(
             )
 
     if airbnb is not None:
+        grouped: dict[tuple[str, date], list[AirbnbTipDecision]] = {}
         for decision in airbnb.decisions:
-            if decision.status != STATUS_CANDIDATE_TARGET or decision.candidate_target is None:
-                continue
-            stay_date = parse_date(decision.date, "date")
-            key = (decision.listing_id, stay_date)
+            key = (decision.listing_id, parse_date(decision.date, "date"))
+            grouped.setdefault(key, []).append(decision)
+
+        for key, decisions in grouped.items():
             item = comparison_index.get(key)
-            if item is None or item.current.price == decision.candidate_target:
+            if item is None or item.price_range is None:
+                continue
+            # Select before checking eligibility or price equality. An older
+            # objective must not survive a newer hold or an already-matched tip.
+            latest = latest_tip_candidates(decisions, evidence=lambda row: row.evidence)
+            if len(latest) != 1:
+                recommendations.pop(key, None)
+                continue
+            decision = latest[0]
+            if decision.price_tip is None:
+                continue
+            recommendations.pop(key, None)
+            if (
+                decision.status != STATUS_CANDIDATE_TARGET
+                or decision.candidate_target is None
+                or not currencies_match(decision.currency, item.current.currency, item.price_range.currency)
+                or item.current.price == decision.candidate_target
+            ):
                 continue
             evidence_ref = decision.evidence.screenshot_ref or f"airbnb-tip:{decision.date}"
             recommendations[key] = PriceRecommendation(
                 listing_id=decision.listing_id,
-                stay_date=stay_date,
+                stay_date=item.current.stay_date,
                 target_price=decision.candidate_target,
-                reason=REASON_AIRBNB_TIP_COMPATIBLE,
+                reason=REASON_AIRBNB_TIP_OBJECTIVE,
                 evidence_ref=evidence_ref,
                 source="airbnb-tip",
             )

@@ -9,7 +9,7 @@ from typing import Any
 from ratelette.plans import PlanChange, PlanEnvelope, RISK_LARGE_DELTA
 from ratelette.ranges import parse_reference_date
 from ratelette.recommendations import (
-    REASON_AIRBNB_TIP_COMPATIBLE,
+    REASON_AIRBNB_TIP_OBJECTIVE,
     REASON_CURRENT_ABOVE_LOCAL_MAX,
     REASON_CURRENT_BELOW_LOCAL_MIN,
 )
@@ -175,7 +175,7 @@ def classify_review_reasons(change: PlanChange, *, urgency: str, tags: list[str]
         reasons.append(TAG_CHRISTMAS_MARKET)
     if TAG_EVENT_OR_HOLIDAY in tags:
         reasons.append(TAG_EVENT_OR_HOLIDAY)
-    if change.reason == REASON_AIRBNB_TIP_COMPATIBLE and RISK_LARGE_DELTA in change.risk_flags:
+    if change.reason == REASON_AIRBNB_TIP_OBJECTIVE and RISK_LARGE_DELTA in change.risk_flags:
         reasons.append("airbnb-tip-large-delta")
     return sorted(set(reasons))
 
@@ -195,7 +195,7 @@ def priority_score(
     }[urgency]
     if change.reason == REASON_CURRENT_BELOW_LOCAL_MIN:
         score += 30
-    elif change.reason == REASON_AIRBNB_TIP_COMPATIBLE:
+    elif change.reason == REASON_AIRBNB_TIP_OBJECTIVE:
         score += 20
     elif change.reason == REASON_CURRENT_ABOVE_LOCAL_MAX:
         score += 20
@@ -265,7 +265,7 @@ def build_action_buckets(
         ],
         BUCKET_AIRBNB_TIP_LARGE_DELTA: [
             item for item in items
-            if item.change.reason == REASON_AIRBNB_TIP_COMPATIBLE
+            if item.change.reason == REASON_AIRBNB_TIP_OBJECTIVE
             and RISK_LARGE_DELTA in item.change.risk_flags
         ],
     }

@@ -1,12 +1,13 @@
 import json
 import unittest
+from dataclasses import replace
+from decimal import Decimal
 
 from ratelette.airbnb_reconciliation import (
     FLAG_ABOVE_MAX,
     FLAG_BELOW_FLOOR,
     FLAG_MISSING_RANGE,
     STATUS_CANDIDATE_TARGET,
-    STATUS_CONFLICT,
     STATUS_NEEDS_REVIEW,
     reconcile_airbnb_tips,
     render_airbnb_reconciliation_json,
@@ -46,25 +47,50 @@ class AirbnbReconciliationTests(unittest.TestCase):
         self.assertEqual(str(decision.candidate_target), "250")
         self.assertFalse(report.auto_follow_enabled)
 
-    def test_below_floor_tip_is_conflict(self):
+    def test_below_floor_tip_remains_candidate_target_with_review_flag(self):
         report = reconcile_airbnb_tips(
             self.tips("170"),
             [self.make_range()],
             listing_id="demo-listing",
         )
 
-        self.assertEqual(report.decisions[0].status, STATUS_CONFLICT)
-        self.assertIn(FLAG_BELOW_FLOOR, report.decisions[0].flags)
+        decision = report.decisions[0]
+        self.assertEqual(decision.status, STATUS_CANDIDATE_TARGET)
+        self.assertEqual(str(decision.candidate_target), "170")
+        self.assertIn(FLAG_BELOW_FLOOR, decision.flags)
 
-    def test_above_max_tip_is_conflict(self):
+    def test_above_max_tip_remains_candidate_target_with_review_flag(self):
         report = reconcile_airbnb_tips(
             self.tips("350"),
             [self.make_range()],
             listing_id="demo-listing",
         )
 
-        self.assertEqual(report.decisions[0].status, STATUS_CONFLICT)
-        self.assertIn(FLAG_ABOVE_MAX, report.decisions[0].flags)
+        decision = report.decisions[0]
+        self.assertEqual(decision.status, STATUS_CANDIDATE_TARGET)
+        self.assertEqual(str(decision.candidate_target), "350")
+        self.assertIn(FLAG_ABOVE_MAX, decision.flags)
+
+    def test_foreign_tip_retains_its_currency_and_is_not_compared_to_local_bounds(self):
+        tips = parse_price_tip_csv("date,price_tip,currency\n2026-12-24,350,USD\n")
+        report = reconcile_airbnb_tips(tips, [self.make_range()], listing_id="demo-listing")
+
+        decision, = report.as_dict()["decisions"]
+        self.assertEqual(decision["status"], STATUS_NEEDS_REVIEW)
+        self.assertIn("currency-mismatch", decision["flags"])
+        self.assertNotIn(FLAG_ABOVE_MAX, decision["flags"])
+        self.assertIsNone(decision["candidate_target"])
+        self.assertEqual((decision["price_tip"], decision["currency"]), ("350", "USD"))
+        self.assertEqual(decision["evidence"]["currency"], "USD")
+        self.assertEqual(decision["range"]["currency"], "EUR")
+
+    def test_direct_invalid_tip_amounts_cannot_bypass_import_validation(self):
+        tip, = self.tips()
+        for amount in ("0", "-1", "Infinity", "NaN"):
+            with self.subTest(amount=amount), self.assertRaisesRegex(ValueError, "finite and positive"):
+                reconcile_airbnb_tips(
+                    [replace(tip, price_tip=Decimal(amount))], [self.make_range()], listing_id="demo-listing"
+                )
 
     def test_missing_range_needs_review(self):
         report = reconcile_airbnb_tips(

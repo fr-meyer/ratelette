@@ -14,7 +14,10 @@ Real exports, screenshots, provider payloads, listing IDs, reservation data, gue
 
 ## Manifest
 
-Create a JSON manifest next to the private files. The listing and property identifiers below belong to a fictional example.
+Create a JSON manifest next to the private files. These examples use the
+fictional Example Lodge, with listing `example-lodge` and property `987654`.
+They are offline examples only. Use independently verified identifiers for
+any authorized live read.
 
 ```json
 {
@@ -24,7 +27,8 @@ Create a JSON manifest next to the private files. The listing and property ident
   "files": {
     "ranges": ["ranges.csv"],
     "current_prices": ["current-prices.csv"],
-    "airbnb_tips": ["airbnb-tips.csv"]
+    "airbnb_tips": ["airbnb-tips.csv"],
+    "booking_history": ["booking-history.csv"]
   }
 }
 ```
@@ -56,6 +60,20 @@ Paths are resolved relative to the manifest file. Absolute paths are accepted fo
 
 Screenshot files themselves should remain private and ignored. The committed code stores only references supplied in private manifests or report output.
 
+`booking_history` accepts CSV or JSON rows with:
+
+- `listing_id`
+- `stay_date` or `date`
+- `occupancy_status` or `status`
+- `currency`
+- `adr` and/or `revenue` for booked rows
+- `nights`
+- `source`
+- `evidence_ref`
+- `observed_at` or `evidence_observed_at`
+
+The booking-history importer rejects guest/private columns such as guest names, emails, phone numbers, message text, and addresses.
+
 ## CLI
 
 Generate a private evidence summary:
@@ -77,16 +95,50 @@ Generate Airbnb price-tip reconciliation:
 ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report airbnb-reconciliation
 ```
 
-Normalize a private Nowistay read-only export into a current-price CSV that can be referenced by the manifest:
+Generate a booking-history, ADR, and occupancy summary:
+
+```bash
+ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report booking-history
+```
+
+Generate reviewable local ranges from private evidence:
+
+```bash
+ratelette analyze --evidence-manifest private/example-lodge/manifest.json --report generated-ranges
+```
+
+Apply a private strategy config to generated ranges:
+
+```bash
+ratelette analyze \
+  --evidence-manifest private/example-lodge/manifest.json \
+  --report strategy-ranges \
+  --strategy-config private/example-lodge/strategy.json
+```
+
+Build a private daily workflow manifest:
+
+```bash
+ratelette workflow \
+  --daily-snapshot \
+  --listing example-lodge \
+  --property-id 987654 \
+  --work-dir private/example-lodge/daily \
+  --run-date 2030-02-01 \
+  --evidence-manifest private/example-lodge/daily/2030-02-01/evidence-manifest.json \
+  --strategy-config private/example-lodge/strategy.json
+```
+
+Normalize private local Nowistay calendar JSON into a current-price CSV that can be referenced by the manifest:
 
 ```bash
 ratelette snapshot \
   --listing example-lodge \
   --property-id 987654 \
-  --nowistay-export private/example-lodge/nowistay-calendar.json \
+  --nowistay-input private/example-lodge/nowistay-calendar.json \
   --observed-at 2030-02-01T10:00:00Z \
   --output-current-prices private/example-lodge/current-prices-nowistay.csv \
   --output-state private/example-lodge/nowistay-current-state.json
 ```
 
-All commands are read-only. There is still no provider write or `apply` command.
+All evidence commands are read-only. Use the [local apply modes](write-path-design.md) to preview a request, check prerequisites or compare snapshots. These commands leave provider state unchanged.
