@@ -32,6 +32,15 @@ local calendar before relying on a report.
 
 ## Verification
 
+For offline review, use normalized snapshots with the requested listing ID
+on both files, the requested property ID on both files when specified and
+the requested PMS on the PriceLabs file. Conflicting scope or duplicate
+provider dates stop the review before it writes a package. The review
+holds dates with unconfirmed availability, missing listing prices or
+incompatible currencies. It never converts amounts. A nonzero override in
+`price`, `final_price` or `listing_price` precludes a min/max-only proposal,
+even when the override omits its price type.
+
 Check the reviewed source with offline tests and static, architecture and shell
 checks first. Obtain separate permission for any live read. The runner performs
 a one-date provider canary, a PriceLabs read-only snapshot, a Nowistay public

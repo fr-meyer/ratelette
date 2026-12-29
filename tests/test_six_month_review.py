@@ -33,6 +33,9 @@ LISTING_ID = "demo-listing"
 class SixMonthReviewTests(unittest.TestCase):
     def pricelabs_state(self):
         return {
+            "listing_id": LISTING_ID,
+            "property_id": "demo-property",
+            "pms": "channex",
             "items": [
                 {"stay_date": "2026-07-11", "currency": "EUR", "price": "91"},
                 {"stay_date": "2026-07-12", "currency": "EUR", "price": "100"},
@@ -87,6 +90,8 @@ class SixMonthReviewTests(unittest.TestCase):
 
     def nowistay_state(self):
         return {
+            "listing_id": LISTING_ID,
+            "property_id": "demo-property",
             "items": [
                 {"stay_date": "2026-07-11", "available": True, "min_stay": 2},
                 {"stay_date": "2026-07-12", "available": True, "min_stay": 2},
@@ -377,10 +382,14 @@ class SixMonthReviewTests(unittest.TestCase):
                 )
             pricelabs_overrides.append(row)
         pricelabs_state = {
+            "listing_id": LISTING_ID,
             "items": [{"stay_date": stay_date, "currency": "EUR", "price": "100"} for stay_date in dates],
             "snapshot": {"overrides": {"overrides": pricelabs_overrides}},
         }
-        nowistay_state = {"items": [{"stay_date": stay_date, "available": True} for stay_date in dates]}
+        nowistay_state = {
+            "listing_id": LISTING_ID,
+            "items": [{"stay_date": stay_date, "available": True} for stay_date in dates],
+        }
         ranges = [
             LocalRangeState(
                 listing_id=LISTING_ID,
@@ -439,6 +448,7 @@ class SixMonthReviewTests(unittest.TestCase):
         review = build_six_month_review(
             listing_id=LISTING_ID,
             pricelabs_state={
+                "listing_id": LISTING_ID,
                 "items": [{"stay_date": stay_date, "currency": "EUR", "price": "120"}],
                 "snapshot": {
                     "overrides": {
@@ -455,7 +465,7 @@ class SixMonthReviewTests(unittest.TestCase):
                     }
                 },
             },
-            nowistay_state={"items": [{"stay_date": stay_date, "available": True}]},
+            nowistay_state={"listing_id": LISTING_ID, "items": [{"stay_date": stay_date, "available": True}]},
             local_ranges=[
                 LocalRangeState(
                     listing_id=LISTING_ID,

@@ -775,6 +775,9 @@ class CliTests(unittest.TestCase):
             pricelabs_state.write_text(
                 json.dumps(
                     {
+                        "listing_id": "demo-listing",
+                        "property_id": "demo-property",
+                        "pms": "channex",
                         "items": [
                             {"stay_date": "2026-07-11", "currency": "EUR", "price": "100"},
                             {"stay_date": "2026-07-12", "currency": "EUR", "price": "95"},
@@ -794,6 +797,8 @@ class CliTests(unittest.TestCase):
             nowistay_state.write_text(
                 json.dumps(
                     {
+                        "listing_id": "demo-listing",
+                        "property_id": "demo-property",
                         "items": [
                             {"stay_date": "2026-07-11", "available": True},
                             {"stay_date": "2026-07-12", "available": True},
@@ -854,6 +859,65 @@ class CliTests(unittest.TestCase):
             self.assertEqual(approval["pms"], "channex")
             review = json.loads((output_dir / "six-month-review.json").read_text(encoding="utf-8"))
             self.assertEqual(review["pms"], "channex")
+
+    def test_six_month_review_rejects_foreign_or_missing_snapshot_scope_before_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = "2030-04-10"
+            scope = {"listing_id": "example-lodge", "property_id": "987654"}
+            prices = {**scope, "pms": "demo-pms",
+                      "items": [{"stay_date": day, "currency": "EUR", "price": "100"}],
+                      "snapshot": {"listing": {"id": "example-lodge", "pms": "demo-pms"},
+                                   "overrides": {"overrides": [{"date": day, "min_price": "90"}]}}}
+            calendar = {**scope, "items": [{"stay_date": day, "available": True}]}
+            (root / "ranges.csv").write_text(
+                f"date,proposed_local_min_eur,proposed_target_eur,proposed_high_eur\n{day},90,120,140\n"
+            )
+            args = (
+                "operator", "--six-month-review", "--listing", scope["listing_id"],
+                "--pricelabs-state", str(root / "prices.json"), "--nowistay-state", str(root / "calendar.json"),
+                "--ranges", str(root / "ranges.csv"), "--start-date", day, "--end-date", day,
+                "--output-dir", str(root / "review"), "--format", "json",
+            )
+
+            def run(*options):
+                (root / "prices.json").write_text(json.dumps(prices))
+                (root / "calendar.json").write_text(json.dumps(calendar))
+                return self.run_cli_with_stderr(*args, *options)
+
+            def assert_blocked(*options):
+                code, output, error = run(*options)
+                self.assertEqual(code, 2)
+                self.assertEqual(output, "")
+                self.assertIn("snapshot scope", error)
+                self.assertNotIn("foreign", error)
+                self.assertFalse((root / "review").exists())
+
+            requested = ("--property-id", scope["property_id"], "--pms", "demo-pms")
+            for provider, state in (("prices", prices), ("calendar", calendar)):
+                for field in ("listing_id", "property_id", "pms"):
+                    with self.subTest(provider=provider, field=field), patch.dict(state):
+                        state[field] = "foreign"
+                        assert_blocked(*requested)
+                        state.pop(field)
+                        if field != "pms" or state is prices:
+                            assert_blocked(*requested)
+            for row, field, value in (
+                (prices, "property_id", 987654),
+                (calendar, "listing_id", None),
+                (prices["items"][0], "pms", "foreign"),
+                (calendar["items"][0], "listing_id", "foreign"),
+                (prices["snapshot"]["listing"], "id", "foreign"),
+                (prices["snapshot"]["overrides"]["overrides"][0], "propertyId", "foreign"),
+            ):
+                with self.subTest(field=field, value=value), patch.dict(row, {field: value}):
+                    assert_blocked(*requested)
+            with patch.dict(calendar, property_id="foreign"):
+                assert_blocked()
+            code, output, error = run()
+            self.assertEqual(code, 0, error)
+            self.assertFalse(json.loads(output)["provider_writes_enabled"])
+            self.assertTrue((root / "review" / "approval-package.json").is_file())
 
     def test_snapshot_pricelabs_live_resolves_openclaw_auth_profile_when_env_is_absent(self):
         captured = {}
