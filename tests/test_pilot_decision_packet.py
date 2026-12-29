@@ -3,6 +3,7 @@ import json
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import test_pilot_before as fixtures
 from ratelette.pilot_decision_packet import (
@@ -12,12 +13,21 @@ from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_journal import _digest
 
 
+def freeze_decision_clock(test):
+    # Keep the synthetic approval after the ledger entry and before the stay.
+    current = datetime(2026, 10, 10, 12, tzinfo=timezone.utc)
+    clock = patch("ratelette.pilot_decision_packet._utc_now", return_value=current)
+    clock.start()
+    test.addCleanup(clock.stop)
+    return current
+
+
 class PilotDecisionPacketTests(unittest.TestCase):
     def setUp(self):
         self.fixture = fixtures.PilotBeforeTests(methodName="runTest")
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
-        self.now = datetime.now(timezone.utc)
+        self.now = freeze_decision_clock(self)
         self.args = dict(
             package=self.fixture.package,
             reason="synthetic bounds",

@@ -51,6 +51,10 @@ class PilotDecisionPacket:
         return json.loads(self._data)
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def prepare_pilot_decision_packet(
     *, package: PilotApprovalPackage, reason: str, execution_id: str,
     window_start: datetime, window_end: datetime,
@@ -65,7 +69,7 @@ def prepare_pilot_decision_packet(
     live-pilot decision; possessing the packet does not authorize execution.
     """
     try:
-        current = datetime.now(timezone.utc)
+        current = _utc_now()
         if (type(package) is not PilotApprovalPackage
             or type(execution_id) is not str
             or not _SAFE_ID.fullmatch(execution_id)
