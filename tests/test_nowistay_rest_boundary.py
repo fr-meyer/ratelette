@@ -15,7 +15,9 @@ class NowistayRestBoundaryTests(unittest.TestCase):
         forbidden = "nowistay__get_calendar_" + "ari"
         for suffix in (".js", ".mjs", ".cjs"):
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                # A checkout below a directory named "private" must still be scanned.
+                root = Path(directory) / "private" / "checkout"
+                root.mkdir(parents=True)
                 scripts = root / "scripts"
                 source = root / "src"
                 scripts.mkdir()

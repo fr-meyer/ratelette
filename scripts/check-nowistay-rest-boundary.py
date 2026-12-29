@@ -37,9 +37,9 @@ for root_name in SEARCH_ROOTS:
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
             continue
-        if path.resolve() == THIS_FILE or "speculoos" in path.parts or "private" in path.parts:
-            continue
         relative_path = path.relative_to(ROOT)
+        if path.resolve() == THIS_FILE or {"speculoos", "private"}.intersection(relative_path.parts):
+            continue
         text = path.read_text(encoding="utf-8", errors="strict")
         if relative_path in DEPRECATED_CLI_ALIAS_PATHS:
             text = text.replace(DEPRECATED_CLI_ALIAS, "")

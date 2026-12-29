@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import test_pilot_collection as collection_fixtures
 from ratelette.approval_ledger import approval_entry_from_plan, plan_hash
 from ratelette.pilot_before import PilotBeforeError, check_pilot_before
-from ratelette.pilot_collection import CollectedPilotEvidence, _canonical, _digest
+from ratelette.pilot_collection import CollectedPilotEvidence, LEGACY_SCHEMA, _canonical, _digest
 from ratelette.pilot_package import PilotApprovalPackage
 from ratelette.pricelabs_writer import (
     PriceLabsClearFinalPriceKeepMinMaxBatch,
@@ -74,6 +74,12 @@ class PilotBeforeTests(unittest.TestCase):
         self.assertIs(result.source_authentication_proven, False)
         self.assertIs(result.automatic_retry_allowed, False)
         self.assertEqual(len(self.fixture.opener.calls), calls)
+
+    def test_legacy_label_on_current_rest_evidence_blocks_before_reservation(self):
+        relabeled = self.changed_packet(
+            lambda data: data.update(schema_version=LEGACY_SCHEMA))
+        with self.assertRaisesRegex(PilotBeforeError, "^before-admission-blocked$"):
+            check_pilot_before(package=self.package, batch=self.batch, before=relabeled)
 
     def test_stale_and_future_collection_block(self):
         completed = datetime.fromisoformat(

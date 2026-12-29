@@ -84,17 +84,20 @@ python_json() {
   PYTHONPATH=src python3 -m ratelette.cli "$@" --format json
 }
 
-pricelabs_key_file_args=()
+pricelabs_key_args=(--pricelabs-api-key-env "$PRICELABS_API_KEY_ENV")
 if [[ -s "$PRICELABS_API_KEY_FILE" ]]; then
-  pricelabs_key_file_args+=(--pricelabs-api-key-file "$PRICELABS_API_KEY_FILE")
+  pricelabs_key_args+=(--pricelabs-api-key-file "$PRICELABS_API_KEY_FILE")
 fi
 
-nowistay_credential_file_args=()
+nowistay_credential_args=(
+  --nowistay-client-id-env "$NOWISTAY_CLIENT_ID_ENV"
+  --nowistay-client-secret-env "$NOWISTAY_CLIENT_SECRET_ENV"
+)
 if [[ -n "$NOWISTAY_CLIENT_ID_FILE" && -s "$NOWISTAY_CLIENT_ID_FILE" ]]; then
-  nowistay_credential_file_args+=(--nowistay-client-id-file "$NOWISTAY_CLIENT_ID_FILE")
+  nowistay_credential_args+=(--nowistay-client-id-file "$NOWISTAY_CLIENT_ID_FILE")
 fi
 if [[ -n "$NOWISTAY_CLIENT_SECRET_FILE" && -s "$NOWISTAY_CLIENT_SECRET_FILE" ]]; then
-  nowistay_credential_file_args+=(--nowistay-client-secret-file "$NOWISTAY_CLIENT_SECRET_FILE")
+  nowistay_credential_args+=(--nowistay-client-secret-file "$NOWISTAY_CLIENT_SECRET_FILE")
 fi
 
 PYTHONPATH=src python3 -m ratelette.provider_canary \
@@ -103,11 +106,8 @@ PYTHONPATH=src python3 -m ratelette.provider_canary \
   --pms "$PMS" \
   --stay-date "$START_DATE" \
   --currency "$CURRENCY" \
-  --nowistay-client-id-env "$NOWISTAY_CLIENT_ID_ENV" \
-  --nowistay-client-secret-env "$NOWISTAY_CLIENT_SECRET_ENV" \
-  ${nowistay_credential_file_args[@]+"${nowistay_credential_file_args[@]}"} \
-  --pricelabs-api-key-env "$PRICELABS_API_KEY_ENV" \
-  ${pricelabs_key_file_args[@]+"${pricelabs_key_file_args[@]}"} \
+  "${nowistay_credential_args[@]}" \
+  "${pricelabs_key_args[@]}" \
   --pricelabs-auth-profile "$PRICELABS_AUTH_PROFILE" \
   --pricelabs-auth-profiles-path "$PRICELABS_AUTH_PROFILES_PATH" \
   --openclaw-config-path "$OPENCLAW_CONFIG_PATH" \
@@ -116,13 +116,13 @@ PYTHONPATH=src python3 -m ratelette.provider_canary \
 mkdir -p "$REVIEW_DIR"
 
 python_json snapshot \
+  --currency "$CURRENCY" \
   --pricelabs-live \
   --listing "$LISTING_ID" \
   --property-id "$PROPERTY_ID" \
   --pms "$PMS" \
   --observed-at "$GENERATED_AT" \
-  --pricelabs-api-key-env "$PRICELABS_API_KEY_ENV" \
-  ${pricelabs_key_file_args[@]+"${pricelabs_key_file_args[@]}"} \
+  "${pricelabs_key_args[@]}" \
   --pricelabs-auth-profile "$PRICELABS_AUTH_PROFILE" \
   --pricelabs-auth-profiles-path "$PRICELABS_AUTH_PROFILES_PATH" \
   --openclaw-config-path "$OPENCLAW_CONFIG_PATH" \
@@ -131,14 +131,13 @@ python_json snapshot \
   > "$RUN_DIR/pricelabs-snapshot-result.json"
 
 python_json snapshot \
+  --currency "$CURRENCY" \
   --nowistay-live \
   --listing "$LISTING_ID" \
   --property-id "$PROPERTY_ID" \
   --start-date "$START_DATE" \
   --end-date "$END_DATE" \
-  --nowistay-client-id-env "$NOWISTAY_CLIENT_ID_ENV" \
-  --nowistay-client-secret-env "$NOWISTAY_CLIENT_SECRET_ENV" \
-  ${nowistay_credential_file_args[@]+"${nowistay_credential_file_args[@]}"} \
+  "${nowistay_credential_args[@]}" \
   --output-state "$RUN_DIR/nowistay-state.json" \
   > "$RUN_DIR/nowistay-snapshot-result.json"
 

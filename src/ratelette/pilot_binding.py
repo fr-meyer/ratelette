@@ -11,7 +11,11 @@ from typing import Any
 from ratelette.approval_ledger import plan_hash
 from ratelette.pilot_archive import PilotEvidenceArchive, PilotEvidenceHandle
 from ratelette.pilot_collection import (
-    CollectedPilotEvidence, SCHEMA as COLLECTION_SCHEMA, _canonical, _digest,
+    CollectedPilotEvidence,
+    LEGACY_SCHEMA as LEGACY_COLLECTION_SCHEMA,
+    SCHEMA as COLLECTION_SCHEMA,
+    _canonical,
+    _digest,
 )
 from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal, PilotJournalError
 
@@ -71,7 +75,9 @@ def _time(value: Any) -> datetime:
 
 def _packet(
     value: CollectedPilotEvidence, *, phase: str, expected_scope: dict[str, str],
+    allow_legacy_archive: bool = False,
 ) -> tuple[dict[str, Any], datetime, datetime]:
+    """Live checks require current evidence. Only a sealed archive may import v1."""
     try:
         if type(value) is not CollectedPilotEvidence or not isinstance(value._data, bytes):
             raise ValueError()
@@ -79,7 +85,9 @@ def _packet(
             raise ValueError()
         data = value.as_dict()
         if (not isinstance(data, dict) or set(data) != _PACKET_KEYS
-            or data["schema_version"] != COLLECTION_SCHEMA or data["mode"] != "read-only"
+            or (data["schema_version"] != COLLECTION_SCHEMA
+                and not (allow_legacy_archive and data["schema_version"] == LEGACY_COLLECTION_SCHEMA))
+            or data["mode"] != "read-only"
             or data["phase"] != phase or data["scope"] != expected_scope
             or any(data[key] is not False for key in _FALSE_FLAGS)
             or hashlib.sha256(_canonical(data)).hexdigest() != value.record_hash):
@@ -141,8 +149,10 @@ def archive_collected_pilot_pair(
             "listing_id": scope["listing_id"], "pms": scope["pms"],
             "property_id": property_id, "currency": currency, "stay_date": dates[0],
         }
-        before_data, before_start, before_end = _packet(before, phase="before", expected_scope=expected)
-        after_data, after_start, after_end = _packet(after, phase="after", expected_scope=expected)
+        before_data, before_start, before_end = _packet(
+            before, phase="before", expected_scope=expected, allow_legacy_archive=True)
+        after_data, after_start, after_end = _packet(
+            after, phase="after", expected_scope=expected, allow_legacy_archive=True)
         boundary = _time(dispatch["recorded_at"]) if dispatch is not None else _time(receipt["recorded_at"])
         receipt_at = _time(receipt["recorded_at"])
         if not (before_start <= before_end <= boundary <= receipt_at <= after_start <= after_end):
@@ -170,7 +180,11 @@ def archive_collected_pilot_pair(
             "after": _collection_record(after_data, after.record_hash),
         },
         nowistay_sources={
-            "before": "nowistay-public-rest",
-            "after": "nowistay-public-rest",
+            phase: (
+                "nowistay-readonly"
+                if data["schema_version"] == LEGACY_COLLECTION_SCHEMA
+                else "nowistay-public-rest"
+            )
+            for phase, data in (("before", before_data), ("after", after_data))
         },
     )
