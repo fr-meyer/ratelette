@@ -108,10 +108,13 @@ def _check_preapproval(packet, prior, fresh_bounds, draft, identity, identity_ha
         "observed_at", "evidence_ref", "overrides", "listing_price_row",
     }
     for envelope, earliest in ((prior, dispatch - MAX_AFTER_AGE), (fresh, started)):
-        row, = envelope["overrides"]
-        listing = envelope["listing_price_row"]
-        if (set(envelope) - allowed
-            or set(row) - {"date", "min_price", "max_price", "min_price_type", "max_price_type",
+        rows = envelope.get("overrides")
+        listing = envelope.get("listing_price_row")
+        if (set(envelope) - allowed or type(rows) is not list or len(rows) != 1
+            or type(rows[0]) is not dict or type(listing) is not dict):
+            return "preapproval-override-invalid"
+        row = rows[0]
+        if (set(row) - {"date", "min_price", "max_price", "min_price_type", "max_price_type",
                            "currency", "observed_at", "price", "price_type"}
             or isinstance(row.get("price"), bool) or row.get("price") not in (None, 0, "0")
             or set(listing) - {"date", "currency", "price", "observed_at"}):
