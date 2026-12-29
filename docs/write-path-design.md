@@ -1,18 +1,21 @@
 # Write Path Design
 
-This document defines the future Ratelette write path. Provider writes remain out of scope. The current code may include disabled/dry-run behavior, but write-capable adapters require a later explicitly approved Speculoos task.
+This document describes the checks for a proposed pricing change. The CLI
+only generates local evidence. The [PriceLabs writer](pricelabs-writer.md)
+and [guarded pilot runner](pilot-guarded-runner.md) are separate components
+and are disabled by default.
 
 ## Current Status
 
-- Provider writes are disabled.
-- `ratelette apply` supports local `--dry-run` artifacts only.
-- No production write adapter is implemented.
-- No provider settings are changed by Ratelette.
-- Approval exports and ledgers are review artifacts, not execution authority.
+- [`--dry-run`](dry-run-apply.md) previews the proposed request.
+- [`--live-gate`](live-apply-gate.md) checks the plan, scope and supplied snapshots.
+- [`--evidence-report`](apply-evidence.md) compares local before and after evidence.
+- None of these modes sends an update or changes a provider setting.
+- Approval exports and ledgers alone cannot authorize execution.
 
-## Required Gates Before Any Write-Capable Adapter
+## Required checks before live use
 
-Before Ratelette can include a provider writer, a future PR must prove all of these:
+Any proposal to activate a writer must establish all of the following.
 
 - explicit Example Owner approval for that PR and provider;
 - private repository target confirmed;

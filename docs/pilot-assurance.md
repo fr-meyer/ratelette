@@ -25,11 +25,9 @@ The [guarded runner](pilot-guarded-runner.md) collects a fresh before
 observation **after** consuming the owner decision. The rollback digest
 covers the whole original override envelope, including observation times.
 Even unchanged bounds can therefore yield a different digest on that fresh
-read. The offline rehearsal retains the exact preapproval observation. Live
-use would require a separately retained immutable preapproval snapshot and
-an explicit drift comparison with the fresh observation, including ownership,
-revision, scope and both bounds. This module keeps the existing exact hash
-check and cannot supply that missing integration.
+read. Version 1 requires the archived observation itself to have the
+approved digest. Version 2 can compare separately retained evidence offline.
+The runner does not capture these additional inputs or apply this comparison.
 
 At commit time independently retain the digest of the redacted commit
 observation. Supply that digest as `commit_hash`. Never derive the expected
@@ -39,7 +37,7 @@ with one having identical prices.
 ## Supplied observation
 
 Pass the original `archive`, `journal` and `execution` handle and a redacted
-`observation` dictionary. The only top-level fields are `schema_version`
+`observation` dictionary. The version 1 fields are `schema_version`
 (`ratelette.pilot_assurance/v1`), `downstream_archive_hash` (the sealed
 pair's record hash), `draft`, `commit`, `current` and `guest`. The scope hash
 covers the complete collection scope including listing, PMS, property, stay
@@ -56,6 +54,39 @@ date and currency.
 Both timestamps require explicit time zones. The current observation follows
 the sealed pair, and the guest observation follows the current one. All
 three must fall within the last five minutes. Past stay dates are refused.
+
+## Comparing a preapproval snapshot with a fresh read
+
+For `ratelette.pilot_assurance/v2`, keep all the fields above, change
+`schema_version` and add `fresh_identity`. Supply two additional keyword
+arguments to `assess_pilot_assurance` separately from the observation.
+
+* `preapproval_override` is the private, immutable `override_state` dictionary
+  retained before approval. Its complete digest must equal both the approved
+  `pilot_rollback_scope.before_override_hash` and the pinned draft's
+  `before_override_hash`. Retain the timestamps and evidence reference.
+  Never supply a raw provider response.
+* `fresh_identity_hash` is the independently retained digest of the entire
+  redacted `fresh_identity` object from the fresh read. Bind `execution_id`,
+  `draft_hash`, `override_hash` and `observed_at` to the same execution,
+  approved draft, full archived fresh override and its exact timestamp.
+  Include `owner_hash` and `revision_hash` from independent evidence for
+  that read. They must match the approved draft's owner and base revision.
+  Never compute the expected digest from the observation under review.
+
+The original observation must precede or coincide with the journaled approval.
+Fresh collection starts at or after approval and finishes by dispatch. Both
+override envelopes must be within the five minutes before dispatch. Any
+fresh row timestamps must fall between collection start and observation.
+The listing, PMS, property, currency, stay date, source, listing price and
+both fixed bounds must agree. Missing limits, additional controls, an
+unbound identity or a different owner or revision all require investigation.
+Equal prices alone establish no ownership.
+
+This comparison never changes the recovery decision. Distinct envelope
+digests leave the existing recovery check at `approved-rollback-scope-mismatch`
+even when all version 2 comparisons agree. Neither version authenticates the
+external evidence, authorizes dispatch or provides a live recovery path.
 
 ## Restart behavior
 

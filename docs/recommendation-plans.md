@@ -23,4 +23,4 @@ ratelette plan --evidence-manifest private/example-lodge/manifest.json
 ratelette plan --evidence-manifest private/example-lodge/manifest.json --format json
 ```
 
-Plans remain `review-only` and `writes_enabled=false`. `ratelette apply` can only generate disabled local dry-run artifacts; there is still no provider write path.
+Plans remain `review-only` with `writes_enabled=false`. The [local apply modes](write-path-design.md) can preview a request or validate evidence without changing provider state.

@@ -56,4 +56,4 @@ ratelette analyze \
   --range-ceiling-ratio 1.15
 ```
 
-The output is for review and later planning steps only. `ratelette apply` can only generate disabled local dry-run artifacts and cannot write provider state.
+The output is for review and planning. All three [local apply modes](write-path-design.md) leave provider state unchanged.

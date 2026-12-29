@@ -12,7 +12,7 @@ from unittest.mock import patch
 import test_pilot_after as support
 from ratelette.approval_ledger import approval_entry_from_plan, plan_hash
 from ratelette.pilot_archive import _digest
-from ratelette.pilot_assurance import SCHEMA, assess_pilot_assurance
+from ratelette.pilot_assurance import DRIFT_SCHEMA, SCHEMA, assess_pilot_assurance
 from ratelette.pilot_downstream_archive import (
     PilotDownstreamArchiveError, inspect_sealed_pilot_downstream, seal_supplied_pilot_downstream,
 )
@@ -45,15 +45,15 @@ class PilotAssuranceTests(unittest.TestCase):
         offline.start()
         self.addCleanup(offline.stop)
 
-    def prepare(self):
+    def prepare(self, *, drift=False, edit_prior=None, edit_fresh=None):
         fixture = support.PilotAfterEvidenceTests(methodName="runTest")
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
         day = datetime.now(timezone.utc).date() + timedelta(days=180)
         with patch("test_pilot_collection.DAY", day.isoformat()):
-            return self.prepare_for_day(fixture, day)
+            return self.prepare_for_day(fixture, day, drift, edit_prior, edit_fresh)
 
-    def prepare_for_day(self, fixture, day):
+    def prepare_for_day(self, fixture, day, drift, edit_prior, edit_fresh):
         run = fixture.fixture
         provider = run.fixture
         prices = provider.opener.responses["/listing_prices"]["data"][0]["prices"]
@@ -67,6 +67,8 @@ class PilotAssuranceTests(unittest.TestCase):
             {"method": "POST", "path": run.batch.path(), "body": run.batch.as_body()}))
         run.before = provider.collect("before")
         original = run.before.as_dict()
+        if edit_prior:
+            edit_prior(original["override_state"])
         scope = _digest(original["scope"])
         before_hash = _digest(original["override_state"])
         draft = {
@@ -91,6 +93,11 @@ class PilotAssuranceTests(unittest.TestCase):
         gate = replace(run.gate, exact_dates=run.batch.dates(),
                        approved_at=entry.decided_at, plan_hash=plan_hash(run.plan),
                        approval_reference="approval-ledger:" + plan_hash(run.plan))
+        if drift:
+            with patch.dict(override):
+                if edit_fresh:
+                    edit_fresh(override)
+                run.before = provider.collect("before")
         run.handle = run.journal.reserve(
             batch=run.batch, gate=gate, approved_plan=run.plan, approval_entry=entry)
         fixture.seal()
@@ -114,6 +121,15 @@ class PilotAssuranceTests(unittest.TestCase):
                         "observed_at": stamp},
             "guest": {"terms": terms, "bookable": True, "nightly_price": "190", "observed_at": stamp},
         }
+        if drift:
+            fresh = run.before.as_dict()["override_state"]
+            identity = {
+                "execution_id": run.handle.execution_id, "draft_hash": _digest(draft),
+                "override_hash": _digest(fresh), "observed_at": fresh["observed_at"],
+                "owner_hash": draft["owner_hash"], "revision_hash": draft["base_revision_hash"],
+            }
+            observation.update(schema_version=DRIFT_SCHEMA, fresh_identity=identity)
+            args.update(preapproval_override=original["override_state"], fresh_identity_hash=_digest(identity))
         return {**args, "observation": observation, "commit_hash": _digest(commit)}
 
     def assert_manual(self, report):
@@ -132,6 +148,132 @@ class PilotAssuranceTests(unittest.TestCase):
         self.assert_manual(asdict(report))
         args["observation"]["current"]["owner_hash"] = _digest("foreign")
         self.assertEqual(assess_pilot_assurance(**args).blocking_code, "owner-revision-conflict")
+
+    def test_distinct_observations_can_agree_without_changing_recovery(self):
+        args = self.prepare(drift=True)
+        archive, journal, execution = args["archive"], args["journal"], args["execution"]
+        handle = archive.find_sealed_handle(journal=journal, execution=execution)
+        packet = archive.inspect(journal=journal, handle=handle)
+        fresh, prior = packet["normalized_snapshots"]["override_before"], args["preapproval_override"]
+        self.assertNotEqual(prior["observed_at"], fresh["observed_at"])
+        self.assertNotEqual(_digest(prior), _digest(fresh))
+        self.assertEqual(prior["overrides"], fresh["overrides"])
+        self.assertEqual(packet["recovery"]["status"], "investigation-required")
+        self.assertEqual(packet["recovery"]["blocking_codes"], ["approved-rollback-scope-mismatch"])
+        result = assess_pilot_assurance(**args)
+        self.assertEqual(result.blocking_code, "independent-verification-required")
+        self.assertFalse(result.hold_retained)
+        self.assert_manual(asdict(result))
+        self.assertEqual(archive.inspect(journal=journal, handle=handle), packet)
+        # V1 cannot use V2 inputs or substitute the earlier hash for the archived one.
+        args["observation"].update(schema_version=SCHEMA)
+        args["observation"].pop("fresh_identity")
+        self.assertEqual(assess_pilot_assurance(**args).blocking_code, "observation-unbound")
+        args.pop("preapproval_override")
+        args.pop("fresh_identity_hash")
+        self.assertEqual(assess_pilot_assurance(**args).blocking_code, "draft-ownership-unproven")
+
+    def test_predispatch_owner_or_revision_drift_is_retained_despite_matching_bounds(self):
+        for key in ("owner_hash", "revision_hash"):
+            with self.subTest(key=key):
+                args = self.prepare(drift=True)
+                identity = args["observation"]["fresh_identity"]
+                identity[key] = _digest("replacement")
+                args["fresh_identity_hash"] = _digest(identity)
+                report = assess_pilot_assurance(**args)
+                self.assertEqual(report.blocking_code, "predispatch-owner-revision-conflict")
+                self.assertTrue(report.hold_retained)
+                self.assert_manual(asdict(report))
+                source = {k: args[k] for k in ("archive", "journal", "execution")}
+                self.assertEqual(assess_pilot_assurance(**source), report)
+
+    def test_each_bound_is_compared_against_the_original(self):
+        for change in (dict(min_price=121), dict(max_price=301)):
+            with self.subTest(change=change):
+                args = self.prepare(drift=True, edit_fresh=lambda row: row.update(change))
+                result = assess_pilot_assurance(**args)
+                self.assertEqual(result.blocking_code, "predispatch-bounds-changed")
+                self.assertTrue(result.hold_retained)
+                self.assert_manual(asdict(result))
+
+    def test_fresh_nested_timestamps_cannot_predate_collection(self):
+        # The current collector forbids timestamps on raw rows. Exercise the
+        # optional verifier fields on a private copy without editing the archive.
+        from ratelette.pilot_assurance import _check_preapproval
+        args = self.prepare(drift=True)
+        archive, journal = args["archive"], args["journal"]
+        handle = archive.find_sealed_handle(journal=journal, execution=args["execution"])
+        packet = archive.inspect(journal=journal, handle=handle)
+        prior, observation = args["preapproval_override"], args["observation"]
+        fresh = packet["normalized_snapshots"]["override_before"]
+        for row in (fresh["overrides"][0], fresh["listing_price_row"]):
+            with patch.dict(row, observed_at=prior["observed_at"]):
+                packet["snapshot_hashes"]["override_before"] = _digest(fresh)
+                identity = dict(observation["fresh_identity"], override_hash=_digest(fresh))
+                code = _check_preapproval(packet, prior, (120, 300), observation["draft"], identity, _digest(identity))
+                self.assertEqual(code, "preapproval-override-invalid")
+
+    def test_fresh_extra_controls_are_rejected(self):
+        args = self.prepare(drift=True, edit_fresh=lambda row: row.update(update_children=False))
+        result = assess_pilot_assurance(**args)
+        self.assertEqual(result.blocking_code, "invalid-observation")
+        self.assertTrue(result.hold_retained)
+        self.assert_manual(asdict(result))
+
+    def test_fresh_identity_needs_an_independent_digest_and_exact_observation(self):
+        for key in ("execution_id", "draft_hash", "override_hash", "observed_at", "missing", "wrong"):
+            with self.subTest(key=key):
+                args = self.prepare(drift=True)
+                identity = args["observation"]["fresh_identity"]
+                if key == "missing":
+                    args.pop("fresh_identity_hash")
+                elif key == "wrong":
+                    args["fresh_identity_hash"] = _digest("another observation")
+                else:
+                    original = args["preapproval_override"]
+                    identity[key] = original["observed_at"] if key == "observed_at" else _digest(original)
+                    args["fresh_identity_hash"] = _digest(identity)
+                result = assess_pilot_assurance(**args)
+                self.assertEqual(result.blocking_code, "fresh-identity-unbound")
+                self.assertTrue(result.hold_retained)
+                self.assert_manual(asdict(result))
+
+    def test_preapproval_source_must_be_present_and_immutable(self):
+        for key in ("missing", "observed_at", "evidence_ref"):
+            with self.subTest(key=key):
+                args = self.prepare(drift=True)
+                if key == "missing":
+                    args.pop("preapproval_override")
+                    expected = "preapproval-override-invalid"
+                else:
+                    args["preapproval_override"][key] = args["observation"]["fresh_identity"]["observed_at"]
+                    expected = "draft-ownership-unproven"
+                result = assess_pilot_assurance(**args)
+                self.assertEqual(result.blocking_code, expected)
+                self.assertTrue(result.hold_retained)
+                self.assert_manual(asdict(result))
+
+    def test_invalid_original_is_refused_even_when_its_digest_is_approved(self):
+        for change in (
+            lambda p: p.update(observed_at=(datetime.now(timezone.utc) - timedelta(minutes=6)).isoformat()),
+            lambda p: p.update(observed_at=(datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()),
+            lambda p: p.update(source="another-source"),
+            lambda p: p.update(property_id="foreign"),
+            lambda p: p.update(currency="USD"),
+            lambda p: p["overrides"][0].update(date="1999-01-01"),
+            lambda p: p["overrides"][0].pop("min_price"),
+            lambda p: p["overrides"][0].pop("max_price_type"),
+            lambda p: p["overrides"][0].update(min_price_type="percent"),
+            lambda p: p["overrides"][0].update(min_price=300, max_price=120),
+            lambda p: p["overrides"][0].update(update_children=False),
+            lambda p: p["overrides"][0].update(price=180),
+            lambda p: p["listing_price_row"].update(price="179"),
+        ):
+            with self.subTest(line=change.__code__.co_firstlineno):
+                result = assess_pilot_assurance(**self.prepare(drift=True, edit_prior=change))
+                self.assertIn(result.blocking_code, {"invalid-observation", "preapproval-override-invalid"})
+                self.assertTrue(result.hold_retained)
+                self.assert_manual(asdict(result))
 
     def test_refusals_survive_two_fresh_processes_and_replacement_inputs(self):
         rows, expected, journals = [], [], {}

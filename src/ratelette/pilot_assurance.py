@@ -13,13 +13,16 @@ from ratelette.pilot_downstream_archive import (
 )
 from ratelette.pilot_journal import PilotExecutionHandle, PilotExecutionJournal
 from ratelette.pilot_recovery import _before_bounds
-from ratelette.pilot_verification import MAX_AFTER_AGE, _money, _time
+from ratelette.pilot_verification import MAX_AFTER_AGE, _money, _override, _time
 
 SCHEMA = "ratelette.pilot_assurance/v1"
+DRIFT_SCHEMA = "ratelette.pilot_assurance/v2"
 _HOLDS = {
     "draft-ownership-unproven", "commit-unbound", "owner-revision-conflict",
     "partial-reversal", "bounds-changed", "guest-terms-mismatch",
     "guest-quote-mismatch", "observation-time-invalid", "invalid-observation",
+    "preapproval-override-invalid", "fresh-identity-unbound",
+    "predispatch-owner-revision-conflict", "predispatch-bounds-changed",
 }
 
 
@@ -86,14 +89,76 @@ def _hold(archive, journal, execution, immediate, code=None, downstream=None):
     return None
 
 
-def _compare(packet, pair, observation, commit_hash):
+def _check_preapproval(packet, prior, fresh_bounds, draft, identity, identity_hash):
+    """Compare two independently bound observations without rewriting either."""
+    states = packet["normalized_snapshots"]
+    fresh = states["override_before"]
+    before = packet["collection_records"]["before"]
+    scope = before["scope"]
+    records = packet["journal_records"]
+    approved = _time(records["intent"]["approved_at"])
+    dispatch = _time(records["dispatch"]["recorded_at"])
+    started = _time(before["collection_started_at"])
+    if not (dispatch - MAX_AFTER_AGE <= _time(prior["observed_at"]) <= approved
+            <= started <= _time(fresh["observed_at"]) <= dispatch):
+        return "preapproval-override-invalid"
+    allowed = {
+        "schema_version", "listing_id", "pms", "property_id", "currency", "source",
+        "mode", "writes_enabled", "provider_writes_enabled", "isError", "errors",
+        "observed_at", "evidence_ref", "overrides", "listing_price_row",
+    }
+    for envelope, earliest in ((prior, dispatch - MAX_AFTER_AGE), (fresh, started)):
+        row, = envelope["overrides"]
+        listing = envelope["listing_price_row"]
+        if (set(envelope) - allowed
+            or set(row) - {"date", "min_price", "max_price", "min_price_type", "max_price_type",
+                           "currency", "observed_at", "price", "price_type"}
+            or isinstance(row.get("price"), bool) or row.get("price") not in (None, 0, "0")
+            or set(listing) - {"date", "currency", "price", "observed_at"}):
+            return "preapproval-override-invalid"
+        if any("observed_at" in item and _time(item["observed_at"]) < earliest
+               for item in (row, listing)):
+            return "preapproval-override-invalid"
+    # The preapproval listing must agree with the independently normalized
+    # fresh price. Neither timestamp is substituted to make that check pass.
+    row, = prior["overrides"]
+    bounds = _money(row["min_price"]), _money(row["max_price"])
+    if bounds[0] > bounds[1]:
+        return "preapproval-override-invalid"
+    _override(prior, scope=scope, currency=scope["currency"], minimum=bounds[0], maximum=bounds[1],
+              pricelabs_row=states["pricelabs_before"]["items"][0],
+              receipt=dispatch - MAX_AFTER_AGE, now=approved)
+    binding = {
+        "execution_id": packet["execution_id"], "draft_hash": _digest(draft),
+        "override_hash": packet["snapshot_hashes"]["override_before"], "observed_at": fresh["observed_at"],
+    }
+    if (type(identity) is not dict or not _hash(identity_hash) or _digest(identity) != identity_hash
+        or set(identity) != set(binding) | {"owner_hash", "revision_hash"}
+        or not _hash(identity.get("owner_hash")) or not _hash(identity.get("revision_hash"))
+        or any(identity[key] != value for key, value in binding.items())):
+        return "fresh-identity-unbound"
+    if identity["owner_hash"] != draft["owner_hash"] or identity["revision_hash"] != draft["base_revision_hash"]:
+        return "predispatch-owner-revision-conflict"
+    if bounds != fresh_bounds:
+        return "predispatch-bounds-changed"
+    return None
+
+
+def _compare(packet, pair, observation, commit_hash, preapproval_override=None, fresh_identity_hash=None):
     plan, saved = packet["approved_plan"], packet["journal_records"]
     intent, states = saved["intent"], packet["normalized_snapshots"]
     scope = packet["collection_records"]["before"]["scope"]
     scope_hash = _digest(scope)
     day = scope["stay_date"]
     applied, = intent["request"]["body"]["overrides"]
-    original_hash = packet["snapshot_hashes"]["override_before"]
+    compare_prior = observation["schema_version"] == DRIFT_SCHEMA
+    if compare_prior:
+        if type(preapproval_override) is not dict:
+            return "preapproval-override-invalid"
+        prior = _freeze(preapproval_override)
+        original_hash = _digest(prior)
+    else:
+        original_hash = packet["snapshot_hashes"]["override_before"]
     pins = plan.get("pilot_assurance_scope")
     if (plan.get("pilot_rollback_scope") != {
             "policy": "restore-existing-minmax-only", "before_override_hash": original_hash}
@@ -111,6 +176,11 @@ def _compare(packet, pair, observation, commit_hash):
         or draft["request_hash"] != intent["scope"]["request_hash"]
         or draft["unpublished"] is not True or draft["atomic_commit_or_discard"] is not True):
         return "draft-ownership-unproven"
+    if compare_prior:
+        reason = _check_preapproval(
+            packet, prior, original, draft, observation.get("fresh_identity"), fresh_identity_hash)
+        if reason:
+            return reason
     # The independently retained commit digest pins the revision assigned at
     # publication. A later observation cannot nominate its own expected version.
     commit = observation.get("commit")
@@ -162,6 +232,7 @@ def _compare(packet, pair, observation, commit_hash):
 def assess_pilot_assurance(
     *, archive: PilotEvidenceArchive, journal: PilotExecutionJournal, execution: PilotExecutionHandle,
     observation: dict | None = None, commit_hash: str | None = None,
+    preapproval_override: dict | None = None, fresh_identity_hash: str | None = None,
 ) -> PilotAssuranceAssessment:
     """Check external attestations or rediscover a previous refusal after restart.
 
@@ -195,12 +266,17 @@ def assess_pilot_assurance(
             or _digest(pair["assessment"]) != _digest(asdict(historical))):
             return unresolved
         supplied = _freeze(observation)
-        if (type(supplied) is not dict or supplied.get("schema_version") != SCHEMA
+        allowed = {"schema_version", "downstream_archive_hash", "draft", "commit", "current", "guest"}
+        if type(supplied) is dict and supplied.get("schema_version") == DRIFT_SCHEMA:
+            allowed.add("fresh_identity")
+        elif preapproval_override is not None or fresh_identity_hash is not None:
+            return PilotAssuranceAssessment("observation-unbound")
+        if (type(supplied) is not dict or supplied.get("schema_version") not in (SCHEMA, DRIFT_SCHEMA)
             or supplied.get("downstream_archive_hash") != downstream.record_hash
-            or set(supplied) - {"schema_version", "downstream_archive_hash", "draft", "commit", "current", "guest"}):
+            or set(supplied) - allowed):
             return PilotAssuranceAssessment("observation-unbound")
         try:
-            code = _compare(packet, pair, supplied, commit_hash)
+            code = _compare(packet, pair, supplied, commit_hash, preapproval_override, fresh_identity_hash)
         except (ValueError, KeyError, IndexError, TypeError, ArithmeticError):
             code = "invalid-observation"
         if code is None:
